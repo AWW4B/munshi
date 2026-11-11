@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+pythonpath = [".", "protocol", "agent", "cloud"]
+testpaths = ["protocol/tests", "agent/tests", "cloud/tests", "tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["live_llm: calls the real Anthropic API (needs ANTHROPIC_API_KEY)"]

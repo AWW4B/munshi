@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munshi Admin</title>
+<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app/styles.css">
+</head>
+<body>
+<header class="bar">
+  <span class="brand">Munshi · Systoso admin</span>
+  <button id="logout" class="link" hidden>Log out</button>
+</header>
+<main>
+  <section id="login-view" hidden>
+    <h1>Staff log in</h1>
+    <form id="login-form">
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Log in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="admin-view" class="grid" hidden>
+    <p id="notice" role="status" aria-live="polite"></p>
+
+    <div class="card">
+      <h2>New customer (tenant)</h2>
+      <form id="tenant-form" class="row">
+        <label>Business name <input name="name" required maxlength="120"></label>
+        <label>Plan <select name="plan"><option>pilot</option><option>basic</option><option>pro</option></select></label>
+        <label>Monthly questions <input name="quota" type="number" min="0" value="1000" required></label>
+        <button class="primary" type="submit">Create</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Customers</h2>
+      <div id="tenants"></div>
+    </div>
+
+    <div class="card">
+      <h2>Shop agents</h2>
+      <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Shop</th><th>Status</th><th>Online</th><th>Version</th><th>Last seen</th><th></th></tr></thead><tbody id="agents"></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>Usage this month</h2>
+      <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Plan</th><th>Quota</th><th>Questions</th><th>Failed</th><th>AI-planned</th><th>Avg ms</th></tr></thead><tbody id="usage"></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>Audit log</h2>
+      <div class="table-wrap"><table><thead><tr><th>When</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div>
+    </div>
+  </section>
+</main>
+<script src="/admin/admin.js" type="module"></script>
+</body>
+</html>

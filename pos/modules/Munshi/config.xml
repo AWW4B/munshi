@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<module>
+    <namespace>Munshi</namespace>
+    <version>1.0</version>
+    <author>Systoso</author>
+    <name>Munshi</name>
+    <description>
+        <locale lang="en">Munshi audit trail and credit-sale tooling for the Munshi connector agent</locale>
+    </description>
+</module>

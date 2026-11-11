@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Munshi</title>
+<link rel="manifest" href="/app/manifest.json">
+<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app/styles.css">
+</head>
+<body>
+<header class="bar">
+  <span class="brand">Munshi</span>
+  <span id="shop-status" class="status" hidden></span>
+  <button id="logout" class="link" hidden>Log out</button>
+</header>
+
+<main>
+  <section id="login-view" hidden>
+    <h1>Log in</h1>
+    <form id="login-form" autocomplete="on">
+      <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+      <button type="submit" class="primary">Log in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="ask-view" hidden>
+    <form id="ask-form" class="ask">
+      <label for="question" class="sr-only">Your question</label>
+      <input id="question" name="question" maxlength="500" placeholder="Who owes me more than 50,000?" autocomplete="off" required>
+      <button type="button" id="mic" class="icon" aria-label="Speak your question" hidden>🎤</button>
+      <button type="submit" class="primary">Ask</button>
+    </form>
+    <div class="chips" id="examples"></div>
+    <div id="answer" aria-live="polite"></div>
+    <details id="history-box">
+      <summary>Recent questions</summary>
+      <ul id="history"></ul>
+    </details>
+  </section>
+</main>
+<script src="/app/app.js" type="module"></script>
+</body>
+</html>

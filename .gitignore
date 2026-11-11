@@ -1,0 +1,11 @@
+# Local environments, dev data and generated credentials
+.venv/
+.dev/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+dist/
+build/

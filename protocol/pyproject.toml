@@ -1,0 +1,12 @@
+[project]
+name = "munshi-protocol"
+version = "1.0.0"
+description = "Query spec and dataset allowlist shared by the Munshi cloud and shop agent"
+requires-python = ">=3.11"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["munshi_protocol"]
