@@ -1,18 +1,21 @@
-// Caches only the app shell so the PWA opens on a weak connection. API responses
-// (shop data) are never cached on the phone.
-const CACHE = "munshi-shell-v2";
-const SHELL = ["/app/", "/app/app.js", "/common/common.js", "/app/styles.css", "/app/manifest.json", "/app/icon.svg"];
+// Keeps the app shell available on a weak connection: network first, cached copy when offline.
+// API responses (shop data) are never cached on the device.
+const CACHE = "munshi-shell-v3";
 
-self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))));
+self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))))
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 );
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || !SHELL.includes(url.pathname)) return;
-  event.respondWith(fetch(event.request).then((response) => {
-    const copy = response.clone();
-    caches.open(CACHE).then((c) => c.put(event.request, copy));
-    return response;
-  }).catch(() => caches.match(event.request)));
+  const shell = url.origin === location.origin && (url.pathname.startsWith("/app/") || url.pathname.startsWith("/common/"));
+  if (event.request.method !== "GET" || !shell) return;
+  event.respondWith(
+    fetch(event.request)
+      .then((response) => {
+        if (response.ok) { const copy = response.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)); }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
+  );
 });

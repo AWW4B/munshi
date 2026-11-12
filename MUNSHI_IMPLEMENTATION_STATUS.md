@@ -323,3 +323,60 @@ Shop PC install (elevated PowerShell):
 Cloud deploy: `pip install ./protocol ./cloud`, set `MUNSHI_DB_PATH`, `MUNSHI_HOST`, `MUNSHI_PORT`, `ANTHROPIC_API_KEY`, and optionally `MUNSHI_MIN_AGENT_VERSION` and `MUNSHI_AGENT_UPDATE_{VERSION,URL,SHA256}`. Run `python -m munshi_cloud serve` behind a TLS reverse proxy (nginx or Caddy) that forwards `/agent/ws` as a WebSocket.
 
 Agent update package: zip the `munshi_agent/` and `munshi_protocol/` folders, publish it over HTTPS, and set the three `MUNSHI_AGENT_UPDATE_*` variables. Connected agents below that version stage it, restart under the service supervisor, and roll back automatically if the new version fails to authenticate twice.
+
+## 10. Frontend (design system, experiences, and the backend contract)
+
+Plain JavaScript modules and CSS, no build step and no dependencies, served from `cloud/munshi_cloud/static/`. Backend code, API contracts, databases and business logic were not changed.
+
+### Look and feel
+
+- "The khata, refined": warm paper canvas, ink text, hairline rules, one banyan-green accent used only for actions, selection and state. Money owed is terracotta and warnings are amber, never alarm red.
+- Albert Sans (variable, OFL-licensed, self-hosted from the `Skills` folder) for everything. Albert Sans has no tabular figures, so money columns are right-aligned but digits are not fixed-width.
+- Light and dark themes follow the device. Every text and background pair meets WCAG AA (checked by a test).
+- Motion is limited to 120–240 ms ease-out: press feedback on buttons, drawer and sheet entrances, and a quiet page fade. Nothing animates on high-frequency actions. `prefers-reduced-motion` has explicit fallbacks.
+- English and Urdu (right-to-left, logical CSS properties throughout). All 535 interface strings have an Urdu translation in `common/strings-ur.js`. **A native Urdu speaker should review the wording.**
+
+### Structure
+
+| Path | What it is |
+|---|---|
+| `static/common/` | `tokens.css`, `base.css`, `components.css`, `lib.js` (DOM helper, dialogs, menus, tabs, formatters), `icons.js` (one 1.6 px stroke family), `i18n.js`, `voice.js`, `api.js`, `data.js` (data layer), `samples.js`, `answer.js` |
+| `static/app/` | Sign-in and the shop app entry (`main.js`). After sign-in it picks the experience by width: under 720 px the mobile one, otherwise the desktop one |
+| `static/app/mobile/` | The mobile experience: one screen to talk to Munshi. Mic in the thumb zone, type and photo as the two side actions, answers with source records, read-back and Yes / Change / No for entries |
+| `static/app/desktop/` | The desktop console: Today, Ask, Customers, Money, Stock, Reports, Settings (shop, team, reminders and alerts, connections, privacy, plan, activity), Add menu (New entry, Import a file, Scan a bill) |
+| `static/admin/` | The staff console: Overview, Customers, Shop computers, Usage and billing, Messaging, AI quality, Audit log |
+
+### How unbuilt features are shown
+
+Every screen is complete today. `common/data.js` tries, in order: the real endpoint, a bridge over the existing `/api/ask` catalogue queries (live shop data), then sample data. Sample data is used only when an endpoint answers 404/405/501 and is always tagged **Preview**. Changes made against unbuilt endpoints say "Preview only: nothing was saved." Set `CONFIG.allowSample = false` in `data.js` to ship without any sample data. When a backend endpoint starts answering, its screen goes live with no frontend change.
+
+Live today: Today, Customers (ageing), Stock (low and expiring), Reports (sales and best sellers), Ask, activity (your questions), shop computer status, and all staff-console customer, shop, user, agent, usage and audit functions. Everything else is Preview until its endpoint exists.
+
+The Today, Customers, Stock and Reports screens fill themselves by asking the catalogue questions on the owner's behalf (cached for 10 minutes, hidden from "Recent questions"). They count against the monthly question quota. A dedicated summary endpoint would remove that cost.
+
+### Endpoints the screens expect
+
+All JSON, authenticated, scoped to the signed-in tenant. The exact shapes are documented at the top of `common/data.js` and `admin/data.js`.
+
+| Area | Endpoints |
+|---|---|
+| Customers and reminders | `GET /api/customers`, `GET /api/customers/{id}`, `POST /api/customers/{id}/credit-limit`, `GET\|POST /api/reminders` |
+| Entries | `GET /api/entries?kind=`, `POST /api/entries/draft` (text or fields), `POST /api/entries/{id}/confirm`, `POST /api/entries/{id}/undo`, `GET /api/approvals`, `POST /api/approvals/{id}` |
+| Stock and reports | `GET /api/stock`, `POST /api/stock/adjust`, `GET /api/reports`, `GET /api/explain` |
+| Add data | `POST /api/import/preview`, `POST /api/import/commit`, `POST /api/scan` |
+| Account | `GET\|POST /api/settings`, `GET /api/team`, `POST /api/team/invite`, `GET /api/activity`, `GET /api/plan`, `GET /api/connections`, `GET /api/setup`, `POST /api/data/export`, `POST /api/data/delete` |
+| Staff | `GET /api/admin/overview`, `/messaging`, `/quality`, `/billing`, `POST /api/admin/agents/rollout` |
+| Ask | `POST /api/ask` may also return `{ kind: "draft", draft }` when a spoken sentence is an entry, not a question |
+
+### Tested
+
+- `tests/test_frontend_assets.py` (10 checks): every import and asset resolves, the HTML is CSP-safe, no markup is ever built from data (`innerHTML` is only used for our own static icons), every interface string has an Urdu translation with matching placeholders, colour tokens meet WCAG AA, reduced-motion rules exist, and the server serves the frontend. The whole suite: 106 passed, 4 skipped (live Claude).
+- In the in-app browser (Chromium): sign-in, mobile asking, records, typed voice-entry draft and menu sheet (375 px, light and dark, English and Urdu); every desktop route and tab (23) and every staff route (7) loaded with no script errors; Ask table, chart and Explain; customer drawer, reminder dialog, PIN-gated credit limit; New entry (say and fill-in) through review and confirm; import summary; dark mode; right-to-left on desktop and mobile.
+
+### Not tested, so do not assume it works
+
+- The microphone and spoken replies (the browser's speech API was not exercised); real Urdu recognition quality.
+- A real phone, Safari, Firefox, and a tablet-sized viewport; installing the PWA; offline behaviour of the service worker.
+- `prefers-reduced-motion` in a live browser (the CSS rules exist and are tested for presence only).
+- Keyboard-only and screen-reader walkthroughs beyond focus styles, labels and landmarks being present.
+- The NexoPOS point-of-sale screens themselves (the cashier UI at `pos/`) were not restyled. They are upstream's own Vue application; theming them needs NexoPOS's own build.

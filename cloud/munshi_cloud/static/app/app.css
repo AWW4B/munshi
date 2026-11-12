@@ -1,0 +1,24 @@
+/* Shop app: sign-in and the splash. Experience-specific styles live in mobile/ and desktop/. */
+
+.splash { display: grid; place-items: center; min-height: 100dvh; }
+.splash .brand-mark { width: 44px; height: 44px; animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.55; } }
+
+.login { display: grid; grid-template-rows: auto 1fr auto; min-height: 100dvh; padding: var(--s-5) var(--s-6); }
+.login-brand { font-size: var(--text-lg); }
+.login-main { display: grid; align-content: center; gap: var(--s-6); width: min(100%, 380px); margin-inline: auto; padding-block: var(--s-7); }
+.login-main h1 { font-size: var(--text-2xl); letter-spacing: -0.02em; }
+.login-main p { margin-top: var(--s-2); }
+.login-form { display: grid; gap: var(--s-4); }
+.login-form .btn { margin-top: var(--s-2); }
+.login-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); font-size: var(--text-sm); }
+.login-foot p { display: flex; align-items: center; gap: 6px; margin: 0; }
+
+@media (max-width: 719px) {
+  .login { padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+  .login-main { font-size: 1.0625rem; }
+  .login-form .input { min-height: 52px; font-size: 1.0625rem; }
+  .login-form .btn { min-height: 56px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .splash .brand-mark { animation: none; } }

@@ -1,0 +1,160 @@
+// Ask: a conversation with the shop's records. Every figure comes from the rows shown under the answer.
+import { h, icon, previewTag, toast, seg, fmtMoney, fmtNumber, ago, toCsv, downloadText, $ } from "/common/lib.js";
+import { t, speechLang } from "/common/i18n.js";
+import { canListen, canSpeak, listen, speak, stopSpeaking } from "/common/voice.js";
+import { cellText, label, spokenText, friendlyError } from "/common/answer.js";
+import { resultToast } from "/common/data.js";
+import { pageHead } from "../ui.js";
+
+const ROWS_SHOWN = 8;
+
+export default async function ask(page, route, ctx) {
+  const { me, data } = ctx;
+  const shop = me.shops?.[0];
+  const thread = h("div", { class: "convo", "aria-live": "polite" });
+  const recents = h("ul", { class: "list recents" });
+  let busy = false;
+  let session = null;
+
+  const input = h("input", { class: "ask-input", type: "text", dir: "auto", maxlength: 500, autocomplete: "off", "aria-label": t("Your question"), placeholder: t("Ask about customers, sales, stock or expiry") });
+  const mic = canListen && h("button", { class: "btn btn-quiet btn-icon", type: "button", "aria-label": t("Speak"), onclick: () => {
+    if (session) { session.stop(); return; }
+    mic.classList.add("is-live");
+    session = listen({ lang: speechLang(), onInterim: (x) => { input.value = x; }, onResult: (x) => { input.value = x; submit(x); }, onEnd: () => { session = null; mic.classList.remove("is-live"); }, onError: (c) => { if (c === "not-allowed") toast(t("Allow the microphone to speak to Munshi."), { tone: "error" }); } });
+  } }, icon("mic", 20));
+  const sendBtn = h("button", { class: "btn btn-primary", type: "button", onclick: () => submit(input.value) }, t("Ask"), icon("arrow-right", 18));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(input.value); });
+
+  const examples = (me.examples?.length ? me.examples : []).map((q) => h("button", { class: "chip", type: "button", dir: "auto", onclick: () => submit(q) }, q));
+  const hello = h("div", { class: "convo-empty" }, h("h2", null, t("What would you like to know?")), h("p", { class: "muted" }, t("Ask in English, Urdu or Roman Urdu. Every answer shows the records behind it.")), h("div", { class: "row" }, examples));
+
+  page.replaceChildren(
+    pageHead({ title: t("Ask"), subtitle: t("Your shop's records, in plain words.") }),
+    h("div", { class: "ask-layout" },
+      h("div", { class: "ask-main" }, thread, h("div", { class: "composer" }, h("div", { class: "ask-hero" }, input, mic, sendBtn))),
+      h("aside", { class: "ask-side" }, h("h2", null, t("Recent")), recents)));
+  thread.append(hello);
+
+  function addRecent(question) {
+    recents.querySelector(".recents-empty")?.remove();
+    recents.prepend(h("li", null, h("button", { class: "recent-btn", type: "button", onclick: () => submit(question), dir: "auto" }, question)));
+  }
+
+  /* ---------- Answer pieces ---------- */
+  const numericIndex = (msg) => msg.rows[0]?.findIndex((v, i) => i > 0 && typeof v === "number") ?? -1;
+  const chartable = (msg) => msg.kind === "result" && msg.rows.length >= 2 && msg.rows.length <= 12 && typeof msg.rows[0][0] === "string" && numericIndex(msg) > 0;
+
+  function table(msg, all) {
+    const rows = all ? msg.rows : msg.rows.slice(0, ROWS_SHOWN);
+    return h("div", { class: "table-wrap" }, h("table", { class: "table" },
+      h("thead", null, h("tr", null, msg.columns.map((c, i) => h("th", { class: typeof msg.rows[0][i] === "number" ? "num" : "" }, label(c))))),
+      h("tbody", null, rows.map((r) => h("tr", null, r.map((v, i) => h("td", { class: typeof v === "number" ? "num" : i === 0 ? "cell-main" : "", dir: typeof v === "string" ? "auto" : null }, cellText(v, msg.column_types?.[i]))))))));
+  }
+
+  function chart(msg) {
+    const k = numericIndex(msg);
+    const max = Math.max(...msg.rows.map((r) => r[k]), 1);
+    return h("div", { class: "hbars" }, msg.rows.map((r) => {
+      const m = h("div", { class: "meter" }, h("span"));
+      m.firstChild.style.transform = `scaleX(${Math.max(0.01, r[k] / max)})`;
+      return h("div", { class: "hbar" }, h("span", { class: "hbar-name", dir: "auto" }, r[0]), m, h("span", { class: "num hbar-val" }, cellText(r[k], msg.column_types?.[k])));
+    }));
+  }
+
+  function explainText(msg) {
+    const k = numericIndex(msg);
+    if (k < 0 || msg.rows.length < 2) return msg.answer;
+    const total = msg.rows.reduce((a, r) => a + r[k], 0);
+    const top = msg.rows.reduce((a, r) => (r[k] > a[k] ? r : a));
+    const share = Math.round((top[k] / total) * 100);
+    const money = msg.column_types?.[k] === "pkr";
+    const fmt = (v) => (money ? fmtMoney(v) : fmtNumber(v));
+    return t("{n} records, {total} in all. The biggest is {name} at {value}, which is {share}% of the total.", { n: msg.rows.length, total: fmt(total), name: top[0], value: fmt(top[k]), share });
+  }
+
+  function answerBlock(msg) {
+    const hasRows = msg.kind === "result" && msg.rows.length > 0;
+    const body = h("div", { class: "answer-body" });
+    let showAll = false;
+    let view = "table";
+    const paint = () => {
+      body.replaceChildren(view === "chart" ? chart(msg) : table(msg, showAll),
+        view === "table" && msg.rows.length > ROWS_SHOWN && h("button", { class: "link-btn", type: "button", onclick: () => { showAll = !showAll; paint(); } }, showAll ? t("Show fewer") : t("Show all {n}", { n: msg.rows.length })));
+    };
+    if (hasRows) paint();
+
+    const explanation = h("div", { class: "explanation", hidden: true });
+    const actions = h("div", { class: "answer-actions" },
+      canSpeak && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => speak(spokenText(msg), speechLang()) }, icon("speaker", 16), t("Listen")),
+      hasRows && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
+        const r = await data.explain("rows", explainText(msg));
+        explanation.replaceChildren(icon("info", 16), h("p", null, r.data.text), r.preview && previewTag());
+        explanation.hidden = false;
+        speak(r.data.text, speechLang());
+      } }, icon("info", 16), t("Explain")),
+      hasRows && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => downloadText("munshi-answer.csv", toCsv(msg.columns.map(label), msg.rows.map((r) => r.map((v, i) => cellText(v, msg.column_types?.[i]))))) }, icon("download", 16), t("Download")),
+      hasRows && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => toast(`${t("Preview only")}: ${t("sharing on WhatsApp is not connected yet.")}`) }, icon("share", 16), t("Share")));
+
+    return h("div", { class: "answer" },
+      h("p", { class: "answer-lead", dir: "auto" }, msg.answer),
+      hasRows && chartable(msg) && seg([{ id: "table", label: t("Table") }, { id: "chart", label: t("Chart") }], "table", (id) => { view = id; paint(); }).el,
+      body, explanation,
+      hasRows && h("p", { class: "answer-source faint" }, t("From your shop records"), " · ", msg.route === "llm" ? t("AI-planned lookup") : t("standard lookup"), msg.truncated ? ` · ${t("first {n} shown", { n: msg.rows.length })}` : ""),
+      actions);
+  }
+
+  function draftBlock(msg) {
+    const d = msg.draft;
+    const card = h("div", { class: "draft" });
+    const paint = (outcome) => {
+      if (outcome) { card.replaceChildren(h("div", { class: "draft-done" }, icon(outcome === "saved" ? "check" : "x", 20), outcome === "saved" ? t("Saved") : t("Cancelled"), msg.preview && previewTag(t("Sample draft. Nothing is saved yet.")))); return; }
+      card.replaceChildren(
+        h("div", { class: "draft-head" }, h("b", null, d.kind), msg.preview && previewTag(t("Sample draft. Nothing is saved yet."))),
+        h("h3", { dir: "auto" }, d.party),
+        h("ul", { class: "list" }, d.lines.map((l) => h("li", null, h("span", { class: "grow" }, `${l.quantity} ${l.unit} ${l.product}`), h("span", { class: "num muted" }, `${fmtMoney(l.price)} ${t("each")}`)))),
+        h("div", { class: "draft-total" }, h("span", null, t("Total")), h("b", { class: "num" }, fmtMoney(d.total))),
+        h("div", { class: "answer-actions" },
+          h("button", { class: "btn btn-primary", type: "button", onclick: async () => { const r = await data.confirmDraft(d.id); resultToast(r, t("Saved"), t("Preview only: nothing was saved.")); paint("saved"); } }, t("Confirm")),
+          h("button", { class: "btn btn-secondary", type: "button", onclick: () => { paint("cancelled"); input.value = d.heard ?? ""; input.focus(); } }, t("Change")),
+          h("button", { class: "btn btn-quiet", type: "button", onclick: () => paint("cancelled") }, t("Cancel")),
+          canSpeak && h("button", { class: "btn btn-quiet", type: "button", onclick: () => speak(d.spoken, speechLang()) }, icon("speaker", 16), t("Read it back"))));
+    };
+    paint();
+    return card;
+  }
+
+  function problemBlock(error, retry) {
+    const info = friendlyError(error);
+    return h("div", { class: "banner banner-warn", role: "alert" }, icon("alert", 18), h("div", null, h("b", null, info.title), h("p", null, info.body)), info.retry && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: retry }, t("Try again")));
+  }
+
+  async function submit(question) {
+    question = (question ?? "").trim();
+    if (!question || busy) return;
+    busy = true;
+    stopSpeaking();
+    hello.remove();
+    input.value = "";
+    const slot = h("div", { class: "exchange-a" }, h("span", { class: "sk sk-w-60" }), h("span", { class: "sk sk-w-30" }));
+    const exchange = h("section", { class: "exchange" }, h("p", { class: "exchange-q", dir: "auto" }, question), slot);
+    thread.append(exchange);
+    exchange.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    try {
+      const msg = await data.ask(question, shop?.id);
+      slot.replaceChildren(msg.kind === "draft" ? draftBlock(msg) : answerBlock(msg));
+      addRecent(question);
+    } catch (error) {
+      slot.replaceChildren(problemBlock(error, () => { exchange.remove(); busy = false; submit(question); }));
+    }
+    busy = false;
+    exchange.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
+
+  recents.append(h("li", { class: "recents-empty muted" }, t("Your questions will appear here.")));
+  data.history().then((items) => {
+    if (items.length) recents.replaceChildren(...items.slice(0, 10).map((i) => h("li", null, h("button", { class: "recent-btn", type: "button", onclick: () => submit(i.question), dir: "auto" }, h("span", null, i.question), h("small", { class: "faint" }, ago(i.created_at))))));
+  }).catch(() => {});
+
+  if (route.query.q) submit(route.query.q); else input.focus();
+  return () => { session?.abort(); stopSpeaking(); };
+}

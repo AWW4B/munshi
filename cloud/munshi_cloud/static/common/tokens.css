@@ -1,0 +1,102 @@
+/* Munshi design tokens. One palette, one type family, one motion vocabulary, shared by every surface. */
+
+@font-face {
+  font-family: "Albert Sans";
+  src: url("/common/fonts/albertsans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --font-sans: "Albert Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  --font-urdu: "Albert Sans", "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+
+  /* Paper and ink. The sunken layer is the second neutral, used for the sidebar and quiet fills. */
+  --canvas: #fbfaf6;
+  --sunken: #f4f1ea;
+  --surface: #ffffff;
+  --ink: #1d1b18;
+  --ink-2: #5a564e;
+  --ink-3: #6b665c;
+  --rule: #e7e3d9;
+  --rule-strong: #d6d1c4;
+
+  /* The single accent: banyan green. Actions, selection and state only. */
+  --accent: #1e5a47;
+  --accent-hover: #174a3a;
+  --accent-soft: #e6efea;
+  --accent-ink: #174a3a;
+  --on-accent: #fbfaf6;
+
+  /* Signals. Money owed is terracotta, never alarm red. */
+  --owe: #a2452d;
+  --owe-soft: #f6e8e3;
+  --warn: #84560a;
+  --warn-soft: #f6ecd3;
+
+  --scrim: rgb(29 27 24 / 0.38);
+  --shadow-pop: 0 1px 2px rgb(29 27 24 / 0.06), 0 12px 32px -12px rgb(29 27 24 / 0.22);
+  --shadow-sheet: 0 -8px 40px -12px rgb(29 27 24 / 0.28);
+
+  /* Type scale: fixed rem steps, ratio ~1.17. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.875rem;
+  --text-3xl: 2.375rem;
+
+  /* Space: 4px base. */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 4.5rem;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  /* Motion. Strong ease-out for entrances, drawer curve for sheets. Nothing above 300ms. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur: 220ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #141412;
+    --sunken: #10100f;
+    --surface: #1c1b19;
+    --ink: #ece9e1;
+    --ink-2: #a8a398;
+    --ink-3: #8d887e;
+    --rule: #2a2926;
+    --rule-strong: #3a3935;
+
+    --accent: #62b99a;
+    --accent-hover: #7cc9ac;
+    --accent-soft: #1b2a24;
+    --accent-ink: #8fd4b8;
+    --on-accent: #0e1a15;
+
+    --owe: #e68a70;
+    --owe-soft: #2e1d18;
+    --warn: #e2b25c;
+    --warn-soft: #2b2314;
+
+    --scrim: rgb(0 0 0 / 0.55);
+    --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+    --shadow-sheet: 0 -8px 40px -12px rgb(0 0 0 / 0.6);
+  }
+}
