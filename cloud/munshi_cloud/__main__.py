@@ -2,6 +2,9 @@
 
     python -m munshi_cloud serve
     python -m munshi_cloud create-staff --username ops   (password read from MUNSHI_STAFF_PASSWORD or prompted)
+    python -m munshi_cloud check-config                  (what is configured; verifies each configured provider's credentials)
+    python -m munshi_cloud eval [--mode offline|live]    (measure the assistant against the evaluation cases)
+    python -m munshi_cloud bench                         (measure latency and overheads)
 """
 
 from __future__ import annotations
@@ -22,10 +25,29 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="munshi-cloud")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("serve")
+    sub.add_parser("check-config")
+    ev = sub.add_parser("eval")
+    ev.add_argument("--mode", choices=["offline", "live"], default="offline")
+    ev.add_argument("--category")
+    ev.add_argument("--out")
+    sub.add_parser("bench")
     staff = sub.add_parser("create-staff")
     staff.add_argument("--username", required=True)
     args = parser.parse_args(argv)
     settings = Settings.from_env()
+
+    if args.command == "check-config":
+        from .checkconfig import run
+
+        return run()
+    if args.command == "eval":
+        from .evals.runner import main as run_eval
+
+        return run_eval(["--mode", args.mode] + (["--category", args.category] if args.category else []) + (["--out", args.out] if args.out else []))
+    if args.command == "bench":
+        from .evals.bench import main as run_bench
+
+        return run_bench()
 
     if args.command == "create-staff":
         password = os.environ.get("MUNSHI_STAFF_PASSWORD") or getpass.getpass(f"Password (min {MIN_PASSWORD_LENGTH} chars): ")

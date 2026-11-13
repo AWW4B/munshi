@@ -14,7 +14,7 @@ const VIEWS = { today: "today", ask: "ask", customers: "customers", money: "mone
 
 export function startDesktop(root, ctx) {
   const { me, data } = ctx;
-  const canWrite = me.role === "owner" || me.role === "accountant";
+  const canWrite = me.role === "owner" || me.role === "accountant" || me.role === "salesman";   // the people the server lets record entries
   const shop = me.shops?.[0];
   const page = h("div", { class: "dx-page", id: "main", tabindex: "-1" });
   const banners = h("div", { class: "dx-banners" });

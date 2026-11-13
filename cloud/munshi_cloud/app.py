@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from dataclasses import dataclass
@@ -9,10 +10,23 @@ from pathlib import Path
 
 from aiohttp import web
 
-from .api import HUB, LIMITER, PLANNER, STORE, RateLimiter, add_routes
+from .account import add_account_routes
+from .adminapi import add_admin_routes
+from .aiconfig import AIConfig, load_ai_config
+from .api import AICONFIG, ASSISTANT, HUB, LIMITER, MESSAGING, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
+from .assistant import Assistant
 from .gateway import AgentHub, UpdateOffer
-from .planner import Planner
+from .llm import LLMClient
+from .imports import add_import_routes
+from .jobs import setup_jobs
+from .logsafe import install as install_log_filter
+from .messaging import build_provider
+from .reminders import add_reminder_routes
+from .shopapi import add_shop_routes
+from .shopdata import ShopData
+from .speech import SpeechService
 from .store import Store
+from .telemetry import Telemetry
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -24,7 +38,6 @@ class Settings:
     port: int = 8080
     min_agent_version: str = "1.0.0"
     agent_update: UpdateOffer | None = None
-    llm_enabled: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -39,7 +52,6 @@ class Settings:
             port=int(os.environ.get("MUNSHI_PORT", cls.port)),
             min_agent_version=os.environ.get("MUNSHI_MIN_AGENT_VERSION", cls.min_agent_version),
             agent_update=update,
-            llm_enabled=bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")),
         )
 
 
@@ -50,7 +62,7 @@ async def security_headers(request: web.Request, handler):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault(
-        "Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        "Content-Security-Policy", "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
     if request.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
@@ -59,21 +71,51 @@ async def security_headers(request: web.Request, handler):
     return response
 
 
-def create_app(settings: Settings, planner: Planner | None = None, store: Store | None = None) -> web.Application:
-    app = web.Application(middlewares=[security_headers], client_max_size=64 * 1024)
-    app[STORE] = store or Store(settings.db_path)
-    app[HUB] = AgentHub(app[STORE], settings.min_agent_version, settings.agent_update)
-    if planner is None:
-        client = None
-        if settings.llm_enabled:
-            import anthropic
+@web.middleware
+async def json_errors(request: web.Request, handler):
+    """An unexpected exception becomes a JSON 500 with a fixed message. The details go to the log (which scrubs secrets), never to the client."""
+    try:
+        return await handler(request)
+    except (web.HTTPException, asyncio.CancelledError):
+        raise
+    except Exception:  # noqa: BLE001 - this is the last line of defence
+        logging.getLogger("munshi.http").exception("unhandled error on %s %s", request.method, request.path)
+        if request.path.startswith(("/api/", "/webhooks/")):
+            return web.json_response({"error": "Something went wrong on our side. Please try again."}, status=500)
+        raise
 
-            client = anthropic.AsyncAnthropic()
-        planner = Planner(client)
-    app[PLANNER] = planner
+
+def create_app(settings: Settings, store: Store | None = None, ai_config: AIConfig | None = None, llm=None, manager_llm=None,
+               compaction_llm=None, speech: SpeechService | None = None, messaging=None) -> web.Application:
+    """Build the application. Every collaborator can be injected, which is how the tests run with no network:
+    `llm` replaces the primary model client, and the memory supervisor and compaction engine default to the same one."""
+    # Uploads (audio, images, CSV) need room; JSON routes enforce their own 64 KB limit in api._json_body.
+    app = web.Application(middlewares=[security_headers, json_errors], client_max_size=11 * 1024 * 1024)
+    config = ai_config or load_ai_config()
+    app[STORE] = store = store or Store(settings.db_path)
+    app[HUB] = hub = AgentHub(store, settings.min_agent_version, settings.agent_update)
+    primary = llm or LLMClient(config.primary, "primary")
+    app[AICONFIG] = config
+    app[SPEECH] = speech or SpeechService(config)
+    app[TELEMETRY] = telemetry = Telemetry(store, config.privacy)
+    app[SHOP] = shop = ShopData(store)
+    app[ASSISTANT] = assistant = Assistant(
+        store=store, hub=hub, config=config, primary=primary,
+        manager_llm=manager_llm or llm or LLMClient(config.memory_manager, "memory_manager"),
+        compaction_llm=compaction_llm or llm or LLMClient(config.compaction, "compaction"),
+        speech=app[SPEECH], telemetry=telemetry, shop=shop)
     app[LIMITER] = RateLimiter()
+    telemetry.purge()
+    app.on_cleanup.append(lambda _: assistant.drain())
+    app[MESSAGING] = messaging or build_provider()
     add_routes(app)
-    app.router.add_get("/agent/ws", app[HUB].handle)
+    add_shop_routes(app)
+    add_reminder_routes(app)
+    add_account_routes(app)
+    add_admin_routes(app)
+    add_import_routes(app)
+    setup_jobs(app)
+    app.router.add_get("/agent/ws", hub.handle)
     app.router.add_get("/", _root)
     app.router.add_get("/app/", _page("app"))
     app.router.add_get("/admin/", _page("admin"))
@@ -96,3 +138,4 @@ def _page(name: str):
 
 def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    install_log_filter()

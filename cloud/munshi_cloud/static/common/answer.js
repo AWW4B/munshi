@@ -27,6 +27,17 @@ export function spokenText(msg) {
 
 export const isEntryDraft = (msg) => msg.kind === "draft";
 
+/**
+ * What to tell the owner when an action (not a question) fails. The server's own sentence is used whenever it gave a specific
+ * reason (wrong PIN, reminder limit, file too large...). Connection and server problems get the app's translated wording.
+ */
+export function actionErrorText(error) {
+  const specific = [400, 403, 404, 409, 413, 415, 422, 423, 429];
+  if (specific.includes(error?.status) && error.message) return error.message;
+  const info = friendlyError(error ?? {});
+  return `${info.title}. ${info.body}`;
+}
+
 export function friendlyError(error) {
   switch (error.status) {
     case 0: return { title: t("No internet connection"), body: t("Check your connection and try again."), retry: true };

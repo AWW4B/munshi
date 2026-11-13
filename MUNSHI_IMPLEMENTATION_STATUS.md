@@ -380,3 +380,29 @@ All JSON, authenticated, scoped to the signed-in tenant. The exact shapes are do
 - `prefers-reduced-motion` in a live browser (the CSS rules exist and are tested for presence only).
 - Keyboard-only and screen-reader walkthroughs beyond focus styles, labels and landmarks being present.
 - The NexoPOS point-of-sale screens themselves (the cashier UI at `pos/`) were not restyled. They are upstream's own Vue application; theming them needs NexoPOS's own build.
+
+## 11. Integration phase (13 Nov 2026): AI, memory, speech, messaging and the missing endpoints
+
+Full report: `docs/IMPLEMENTATION_REPORT.md`. Plan, decisions and setup checklist: `docs/blueprint/` (start at `00_README.md`).
+
+**State:** 549 tests pass, 7 are skipped (live-provider tests; they need `OPENAI_API_KEY`). Offline evaluation: 72 of 72 deterministic cases pass; 45 cases that need a model are skipped, not counted as passes. Nothing that talks to OpenAI, xAI, Azure or WhatsApp has been run against the real service (no credentials); each is tested against scripted fakes of its documented request shape.
+
+**What exists now**
+- `aiconfig.py` is the only place that names a model, provider, key or threshold. `llm.py` (OpenAI, Anthropic), `speech.py` (xAI, Azure, per-language routing), `messaging.py` (Meta WhatsApp Cloud API, Twilio), all behind interfaces.
+- `assistant.py` is the conversation pipeline behind `/api/ask`: language, memory context, interpretation (one model call), the confirmation gate, lookup or entry draft, answer wording with every figure written by code, request log.
+- `memory/` implements semantic, episodic, procedural, thread, session and working memory, a supervising agent, a feedback loop and human-in-the-loop controls, and a compaction engine (triggered at the smaller of 60% of the context window and 8,000 tokens).
+- `shopapi.py`, `reads.py`, `reminders.py`, `account.py`, `adminapi.py`, `imports.py`, `jobs.py` provide the endpoints the screens already called, replacing the sample data.
+- `evals/` holds the evaluation cases, runner and benchmark. `telemetry.py` records every request and every model or speech call.
+
+**Run**
+```
+python -m munshi_cloud check-config          # what is configured; verifies each configured provider; never prints a key
+python -m munshi_cloud eval --mode offline   # deterministic cases, no model
+python -m munshi_cloud eval --mode live      # needs the primary model's key; run once per candidate model
+python -m munshi_cloud bench                 # measured latency and overheads
+```
+Copy `.env.example` to `.env`; it lists every setting. `.env` is git-ignored.
+
+**Measured (in process, no network):** memory retrieval p95 5.4 ms; pipeline overhead for a catalogue question p95 2.9 ms. Model, speech and compaction latencies are not measured (no keys).
+
+**Not done:** the developer monitoring portal (separate branch, waits for the main-line work to be committed); POS write-back (decision D4); recording retention; cookie sessions.

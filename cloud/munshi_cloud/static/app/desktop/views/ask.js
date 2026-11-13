@@ -2,7 +2,7 @@
 import { h, icon, previewTag, toast, seg, fmtMoney, fmtNumber, ago, toCsv, downloadText, $ } from "/common/lib.js";
 import { t, speechLang } from "/common/i18n.js";
 import { canListen, canSpeak, listen, speak, stopSpeaking } from "/common/voice.js";
-import { cellText, label, spokenText, friendlyError } from "/common/answer.js";
+import { actionErrorText, cellText, label, spokenText, friendlyError } from "/common/answer.js";
 import { resultToast } from "/common/data.js";
 import { pageHead } from "../ui.js";
 
@@ -20,7 +20,7 @@ export default async function ask(page, route, ctx) {
   const mic = canListen && h("button", { class: "btn btn-quiet btn-icon", type: "button", "aria-label": t("Speak"), onclick: () => {
     if (session) { session.stop(); return; }
     mic.classList.add("is-live");
-    session = listen({ lang: speechLang(), onInterim: (x) => { input.value = x; }, onResult: (x) => { input.value = x; submit(x); }, onEnd: () => { session = null; mic.classList.remove("is-live"); }, onError: (c) => { if (c === "not-allowed") toast(t("Allow the microphone to speak to Munshi."), { tone: "error" }); } });
+    session = listen({ lang: speechLang(), onInterim: (x) => { input.value = x; }, onResult: (x, confidence) => { input.value = x; submit(x, confidence); }, onEnd: () => { session = null; mic.classList.remove("is-live"); }, onError: (c) => { if (c === "not-allowed") toast(t("Allow the microphone to speak to Munshi."), { tone: "error" }); } });
   } }, icon("mic", 20));
   const sendBtn = h("button", { class: "btn btn-primary", type: "button", onclick: () => submit(input.value) }, t("Ask"), icon("arrow-right", 18));
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(input.value); });
@@ -114,7 +114,7 @@ export default async function ask(page, route, ctx) {
         h("ul", { class: "list" }, d.lines.map((l) => h("li", null, h("span", { class: "grow" }, `${l.quantity} ${l.unit} ${l.product}`), h("span", { class: "num muted" }, `${fmtMoney(l.price)} ${t("each")}`)))),
         h("div", { class: "draft-total" }, h("span", null, t("Total")), h("b", { class: "num" }, fmtMoney(d.total))),
         h("div", { class: "answer-actions" },
-          h("button", { class: "btn btn-primary", type: "button", onclick: async () => { const r = await data.confirmDraft(d.id); resultToast(r, t("Saved"), t("Preview only: nothing was saved.")); paint("saved"); } }, t("Confirm")),
+          h("button", { class: "btn btn-primary", type: "button", onclick: async () => { try { const r = await data.confirmDraft(d.id); resultToast(r, t("Saved"), t("Preview only: nothing was saved.")); paint("saved"); } catch (error) { toast(actionErrorText(error), { tone: "error" }); } } }, t("Confirm")),
           h("button", { class: "btn btn-secondary", type: "button", onclick: () => { paint("cancelled"); input.value = d.heard ?? ""; input.focus(); } }, t("Change")),
           h("button", { class: "btn btn-quiet", type: "button", onclick: () => paint("cancelled") }, t("Cancel")),
           canSpeak && h("button", { class: "btn btn-quiet", type: "button", onclick: () => speak(d.spoken, speechLang()) }, icon("speaker", 16), t("Read it back"))));
@@ -123,12 +123,26 @@ export default async function ask(page, route, ctx) {
     return card;
   }
 
+  /** "Did you mean ...?" shown when Munshi is not sure what was said. Yes runs what it understood; Change lets the owner say it again. */
+  function confirmBlock(msg, slot) {
+    return h("div", { class: "draft", role: "group", "aria-label": t("Is this right?") },
+      h("p", { class: "answer-lead", dir: "auto" }, msg.answer),
+      h("div", { class: "answer-actions" },
+        h("button", { class: "btn btn-primary", type: "button", onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { const next = await data.confirmAsk(msg.confirm_token, shop?.id); slot.replaceChildren(next.kind === "draft" ? draftBlock(next) : next.kind === "confirm" ? confirmBlock(next, slot) : answerBlock(next)); }
+          catch (error) { slot.replaceChildren(problemBlock(error, () => slot.replaceChildren(confirmBlock(msg, slot)))); }
+        } }, t("Yes")),
+        h("button", { class: "btn btn-secondary", type: "button", onclick: () => { input.value = msg.heard ?? ""; input.focus(); } }, t("Change")),
+        canSpeak && h("button", { class: "btn btn-quiet", type: "button", onclick: () => speak(msg.answer, speechLang()) }, icon("speaker", 16), t("Read it back"))));
+  }
+
   function problemBlock(error, retry) {
     const info = friendlyError(error);
     return h("div", { class: "banner banner-warn", role: "alert" }, icon("alert", 18), h("div", null, h("b", null, info.title), h("p", null, info.body)), info.retry && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: retry }, t("Try again")));
   }
 
-  async function submit(question) {
+  async function submit(question, sttConfidence = 0) {
     question = (question ?? "").trim();
     if (!question || busy) return;
     busy = true;
@@ -140,8 +154,8 @@ export default async function ask(page, route, ctx) {
     thread.append(exchange);
     exchange.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     try {
-      const msg = await data.ask(question, shop?.id);
-      slot.replaceChildren(msg.kind === "draft" ? draftBlock(msg) : answerBlock(msg));
+      const msg = await data.ask(question, shop?.id, { sttConfidence });
+      slot.replaceChildren(msg.kind === "draft" ? draftBlock(msg) : msg.kind === "confirm" ? confirmBlock(msg, slot) : answerBlock(msg));
       addRecent(question);
     } catch (error) {
       slot.replaceChildren(problemBlock(error, () => { exchange.remove(); busy = false; submit(question); }));

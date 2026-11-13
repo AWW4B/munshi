@@ -1,5 +1,11 @@
 // Urdu translations, keyed by the English source string. Wording should be reviewed by a native speaker before launch.
 export const UR = {
+ "Current PIN": "موجودہ پن",
+ "Done": "ہو گیا",
+ "Give this one-time code to your team member. It works for 7 days.": "یہ ایک بار کا کوڈ اپنے ساتھی کو دیں۔ یہ 7 دن تک چلتا ہے۔",
+ "Invitation code": "دعوت کا کوڈ",
+ "They enter it when they join. WhatsApp could not send it for you.": "وہ شامل ہوتے وقت اسے لکھیں گے۔ واٹس ایپ آپ کے لیے اسے بھیج نہیں سکا۔",
+ "Your export has been downloaded.": "آپ کا ڈیٹا ڈاؤن لوڈ ہو گیا ہے۔",
  "0 to 30 days": "0 سے 30 دن",
  "1 day ago": "1 دن پہلے",
  "31 to 60 days": "31 سے 60 دن",

@@ -3,7 +3,7 @@ name = "munshi-cloud"
 version = "1.0.0"
 description = "Munshi cloud: auth, tenancy, agent gateway, AI query planning, phone app and admin dashboard"
 requires-python = ">=3.11"
-dependencies = ["munshi-protocol==1.0.0", "aiohttp>=3.9", "anthropic>=2.8"]
+dependencies = ["munshi-protocol==1.0.0", "aiohttp>=3.9", "anthropic>=2.8", "tzdata>=2024.1; sys_platform == 'win32'"]
 
 [project.scripts]
 munshi-cloud = "munshi_cloud.__main__:main"
@@ -13,7 +13,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["munshi_cloud"]
+packages = ["munshi_cloud", "munshi_cloud.memory", "munshi_cloud.prompts"]
 
 [tool.setuptools.package-data]
 munshi_cloud = ["static/app/*", "static/admin/*", "static/common/*"]

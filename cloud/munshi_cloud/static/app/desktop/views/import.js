@@ -80,12 +80,13 @@ export default async function importView(page, route, ctx) {
           h("td", null, h("span", { class: `tag ${r.confidence >= 0.8 ? "tag-ok" : "tag-warn"}` }, r.confidence >= 0.8 ? t("Sure") : t("Check this line"))))))),),
       h("div", { class: "spread" }, h("span", { class: "muted" }, t("Total of the lines you keep")), totalEl),
       h("div", { class: "row" }, h("button", { class: "btn btn-secondary", type: "button", onclick: choose }, t("Try another photo")),
-        actionButton(t("Save these lines"), "check", async () => finish({ lines: picked.size }, preview, true), { variant: "primary" }))));
+        actionButton(t("Save these lines"), "check", async () => finish({ draftId: d.draft_id, keep: [...picked] }, preview, true), { variant: "primary" }))));
   }
 
   /* ---------- Step 3: done ---------- */
   async function finish(d, preview, scan = false) {
-    const r = scan ? await data.confirmDraft("scan") : await data.importCommit();
+    // A scan answered from labelled sample data has no real batch to confirm, so it stays a preview.
+    const r = scan ? (d.draftId ? await data.confirmScan(d.draftId, d.keep) : { ok: true, preview: true, data: {} }) : await data.importCommit();
     stage.replaceChildren(steps(3), h("div", { class: "stack" },
       h("div", { class: "done-mark" }, icon("check", 28)),
       h("h2", null, r.preview ? t("That is how it will look") : t("All done")),

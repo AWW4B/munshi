@@ -38,7 +38,7 @@ export default async function agents(page, route, ctx) {
     const v = h("input", { class: "input num", placeholder: "1.1.0" });
     const u = h("input", { class: "input", placeholder: "https://downloads.example/agent-1.1.0.zip" });
     const s = h("input", { class: "input", placeholder: "SHA-256 of the package" });
-    return h("section", null, sectionHead("Roll out an update", { preview: true }),
+    return h("section", null, sectionHead("Roll out an update"),
       h("p", { class: "muted" }, "Connected shop computers download the package, check its fingerprint, restart on the new version and roll back by themselves if it fails to reconnect."),
       h("form", { class: "rollout", onsubmit: async (e) => { e.preventDefault(); const r = await data.rollout({ version: v.value, url: u.value, sha256: s.value }); toast(r.preview ? "Preview only: nothing was rolled out." : "Rollout started"); } },
         field({ label: "Version", control: v }), field({ label: "Package address", control: u }), field({ label: "Fingerprint", control: s }), h("button", { class: "btn btn-secondary", type: "submit" }, icon("upload", 18), "Roll out")));

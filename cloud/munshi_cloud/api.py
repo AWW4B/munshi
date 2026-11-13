@@ -4,29 +4,38 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from collections import defaultdict, deque
 from functools import wraps
 
 from aiohttp import web
-from munshi_protocol import SpecError, validate_spec
-
-from . import answers, catalogue
+from . import catalogue
+from .aiconfig import AIConfig
+from .assistant import Assistant
 from .gateway import AgentError, AgentHub, AgentUnavailable
-from .planner import Planner, PlannerUnavailable
+from .shopdata import ShopData
+from .speech import SpeechService
+from .telemetry import Telemetry
 from .security import DUMMY_PASSWORD_HASH, MAX_USERNAME_LENGTH, MIN_PASSWORD_LENGTH, hash_password, verify_password
 from .store import Store
 
 STORE = web.AppKey("store", Store)
 HUB = web.AppKey("hub", AgentHub)
-PLANNER = web.AppKey("planner", Planner)
+ASSISTANT = web.AppKey("assistant", Assistant)
+AICONFIG = web.AppKey("aiconfig", AIConfig)
+SPEECH = web.AppKey("speech", SpeechService)
+TELEMETRY = web.AppKey("telemetry", Telemetry)
+SHOP = web.AppKey("shop", ShopData)
+MESSAGING = web.AppKey("messaging", object)
 LIMITER = web.AppKey("limiter", object)
 USER = web.RequestKey("user", dict)
 TOKEN = web.RequestKey("token", str)
 
-TENANT_ROLES = ("owner", "accountant", "viewer")  # display order: the first is the default for new users
+TENANT_ROLES = ("owner", "accountant", "salesman", "viewer")  # display order: the first is the default for new users
 MAX_QUESTION_CHARS = 500
-CONTEXT_WINDOW_S = 30 * 60
+MAX_JSON_BYTES = 64 * 1024
+MAX_AUDIO_UPLOAD = 10 * 1024 * 1024
 
 
 class RateLimiter:
@@ -53,6 +62,8 @@ def _error(status: int, message: str) -> web.Response:
 
 
 async def _json_body(request: web.Request) -> dict:
+    if (request.content_length or 0) > MAX_JSON_BYTES:
+        raise web.HTTPRequestEntityTooLarge(max_size=MAX_JSON_BYTES, actual_size=request.content_length, text=json.dumps({"error": "Request too large."}), content_type="application/json")
     try:
         body = await request.json()
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -119,10 +130,31 @@ async def me(request: web.Request) -> web.Response:
     shops = []
     if user["tenant_id"]:
         shops = [{"id": s["id"], "name": s["name"], "online": hub.is_connected(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
-    return web.json_response({"username": user["username"], "role": user["role"], "shops": shops, "examples": list(catalogue.EXAMPLES)})
+    out = {"username": user["username"], "role": user["role"], "shops": shops, "examples": list(catalogue.EXAMPLES),
+           # What the app may rely on. sample_data_allowed is false in production: a screen whose feature is not available says so instead of inventing data.
+           "sample_data_allowed": os.environ.get("MUNSHI_ALLOW_SAMPLE_DATA", "").strip().lower() in {"1", "true", "yes", "on"},
+           "speech": request.app[SPEECH].capabilities(), "languages": list(request.app[AICONFIG].languages)}
+    if user["tenant_id"]:
+        owner = user["id"] if user["role"] == "owner" else request.app[SHOP].owner_id(user["tenant_id"])
+        out["pin_set"] = bool(owner and request.app[SHOP].has_pin(owner))
+        out["language"] = request.app[SHOP].settings(user["tenant_id"]).get("answerLanguage", "auto")
+    return web.json_response(out)
 
 
 # Owner questions
+
+
+def _respond(out: dict) -> web.Response:
+    """A pipeline result becomes an HTTP response. Failures that carry a status keep the {"error"} shape the app already handles."""
+    status = out.pop("status_code", None)
+    if status:
+        return _error(status, out.get("answer", "Something went wrong."))
+    return web.json_response(out)
+
+
+def _pick_shop(request: web.Request, shop_id):
+    store, user = request.app[STORE], request[USER]
+    return next((s for s in store.shops_for_tenant(user["tenant_id"]) if not shop_id or s["id"] == shop_id), None)
 
 
 @requires(*TENANT_ROLES)
@@ -132,87 +164,107 @@ async def ask(request: web.Request) -> web.Response:
         return _error(429, "Too many questions. Wait a minute.")
     body = await _json_body(request)
     question = str(body.get("question", "")).strip()
-    if not 1 <= len(question) <= MAX_QUESTION_CHARS:
+    confirm_token = body.get("confirm_token")
+    answering_confirmation = isinstance(confirm_token, str) and confirm_token
+    if len(question) > MAX_QUESTION_CHARS or (not question and not answering_confirmation):
         return _error(400, f"Ask a question of 1 to {MAX_QUESTION_CHARS} characters.")
-
-    shop_id = body.get("shop_id")
-    shop = next((s for s in store.shops_for_tenant(user["tenant_id"]) if not shop_id or s["id"] == shop_id), None)
+    shop = _pick_shop(request, body.get("shop_id"))
     if shop is None:
         return _error(404, "Shop not found.")
-    tenant = store.get_tenant(user["tenant_id"])
-    if store.queries_this_month(tenant["id"]) >= tenant["monthly_query_quota"]:
-        return _error(402, "Monthly question limit reached for your plan.")
+    stt = body.get("stt_confidence")
+    out = await request.app[ASSISTANT].handle(
+        user=user, token=request[TOKEN], tenant=store.get_tenant(user["tenant_id"]), shop=shop, text=question,
+        client_stt_confidence=float(stt) if isinstance(stt, (int, float)) and not isinstance(stt, bool) else None,
+        client_language=body.get("language") if body.get("language") in request.app[AICONFIG].languages else None,
+        thread_id=body.get("thread_id") if isinstance(body.get("thread_id"), str) else None,
+        confirm_token=confirm_token if answering_confirmation else None, confirm=body.get("confirm") is True)
+    return _respond(out)
 
-    planner = request.app[PLANNER]
-    matched = catalogue.match(question)
-    route, model = ("catalogue", None) if matched else ("llm", planner.model)
-    entry = {"tenant_id": tenant["id"], "shop_id": shop["id"], "user_id": user["id"], "question": question, "route": route, "model": model}
 
-    def record(status: str, **extra) -> None:
-        store.log_query(**entry, status=status, **extra)
-
-    def reply(answer: str) -> web.Response:
-        return web.json_response({"kind": "message", "answer": answer})
-
+@requires(*TENANT_ROLES)
+async def ask_voice(request: web.Request) -> web.Response:
+    """The same pipeline, starting from a recording: multipart with an `audio` file and optional `shop_id`, `language`, `thread_id`."""
+    user, store = request[USER], request.app[STORE]
+    if not request.app[SPEECH].can_transcribe:
+        return _error(501, "Speech to text is not configured.")
+    if not request.app[LIMITER].allow(f"ask:{user['id']}", 30, 60):
+        return _error(429, "Too many questions. Wait a minute.")
+    fields, audio, audio_type = {}, None, ""
     try:
-        if matched:
-            spec = catalogue.build(*matched)
-        else:
-            if not planner.enabled:
-                record("unsupported", error="planner disabled")
-                return reply(HELP_TEXT)
-            try:
-                plan = await planner.plan(question, _recent_context(store, user["id"]))
-            except PlannerUnavailable as exc:
-                record("error", error=str(exc)[:500])
-                return _error(503, "The assistant is busy. Please try again shortly.")
-            if plan.action in {"clarify", "unsupported"}:
-                record(plan.action)
-                return reply(plan.message or HELP_TEXT)
-            spec = catalogue.build(plan.catalogue_id, plan.params or {}) if plan.action == "catalogue" else plan.spec
-        spec = validate_spec(spec)
-    except SpecError as exc:
-        record("rejected", error=str(exc)[:500])
-        return reply(f"I couldn't turn that into a safe lookup ({exc}) Try asking another way.")
-
-    output_types = spec.pop("output_types")
-    try:
-        result = await request.app[HUB].query(shop["id"], spec)
-    except AgentUnavailable:
-        record("offline", spec=spec)
-        return _error(503, "Your shop computer is offline. Make sure it is on and connected to the internet.")
-    except AgentError as exc:
-        record("error", spec=spec, error=f"{exc.code}: {exc}"[:500])
-        return _error(502, str(exc))
-
-    rows = answers.normalise_rows(result["rows"], output_types)
-    record("ok", spec=spec, row_count=len(rows), elapsed_ms=result.get("elapsed_ms"))
-    return web.json_response(
-        {
-            "kind": "result",
-            "answer": answers.summarise(result["columns"], output_types, rows, result["truncated"]),
-            "columns": result["columns"],
-            "column_types": output_types,
-            "rows": rows,
-            "truncated": result["truncated"],
-            "route": route,
-        }
-    )
+        reader = await request.multipart()
+        async for part in reader:
+            if part.name == "audio":
+                audio_type = part.headers.get("Content-Type", "")
+                audio = bytes(await part.read(decode=False))
+                if len(audio) > MAX_AUDIO_UPLOAD:
+                    return _error(413, "The recording is too long.")
+            elif part.name in {"shop_id", "language", "thread_id"}:
+                fields[part.name] = (await part.text())[:80]
+    except (ValueError, AssertionError):
+        return _error(400, "Send the recording as multipart form data.")
+    if not audio or not _looks_like_audio(audio):
+        return _error(415, "That does not look like an audio recording.")
+    shop = _pick_shop(request, fields.get("shop_id"))
+    if shop is None:
+        return _error(404, "Shop not found.")
+    out = await request.app[ASSISTANT].handle(
+        user=user, token=request[TOKEN], tenant=store.get_tenant(user["tenant_id"]), shop=shop, audio=audio, audio_type=audio_type or "audio/webm",
+        client_language=fields.get("language") if fields.get("language") in request.app[AICONFIG].languages else None, thread_id=fields.get("thread_id"))
+    return _respond(out)
 
 
-HELP_TEXT = "Try asking: " + ", ".join(f"'{e}'" for e in catalogue.EXAMPLES) + "."
-
-
-def _recent_context(store: Store, user_id: str) -> list[tuple[str, dict]]:
-    cutoff = time.time() - CONTEXT_WINDOW_S
-    rows = [r for r in store.query_history(user_id, 3) if r["status"] == "ok" and r["spec"] and r["created_at"] >= cutoff]
-    return [(r["question"], json.loads(r["spec"])) for r in reversed(rows)]
+def _looks_like_audio(data: bytes) -> bool:
+    """Magic bytes for the formats browsers record: webm/matroska, ogg, wav, mp4/m4a, mp3, flac, aac."""
+    return data[:4] in {b"\x1a\x45\xdf\xa3", b"OggS", b"RIFF", b"fLaC"} or data[4:8] == b"ftyp" or data[:3] == b"ID3" or data[:2] in {b"\xff\xfb", b"\xff\xf1", b"\xff\xf3"}
 
 
 @requires(*TENANT_ROLES)
 async def history(request: web.Request) -> web.Response:
     rows = request.app[STORE].query_history(request[USER]["id"], 30)
     return web.json_response([{k: r[k] for k in ("question", "status", "row_count", "created_at")} for r in rows])
+
+
+@requires(*TENANT_ROLES)
+async def feedback(request: web.Request) -> web.Response:
+    """Thumbs up or down, or "that was wrong", on an earlier answer. Feeds the memory feedback loop and the quality metrics."""
+    body = await _json_body(request)
+    kind, request_id = body.get("kind"), body.get("request_id")
+    if kind not in {"up", "down", "correction"} or not isinstance(request_id, str):
+        return _error(400, "Send request_id and kind (up, down or correction).")
+    if not request.app[ASSISTANT].feedback(request[USER], request_id, kind, str(body.get("detail", ""))[:500] or None):
+        return _error(404, "Unknown request.")
+    return web.json_response({"ok": True})
+
+
+@requires(*TENANT_ROLES)
+async def speech_status(request: web.Request) -> web.Response:
+    return web.json_response(request.app[SPEECH].capabilities())
+
+
+@requires(*TENANT_ROLES)
+async def speech_synthesize(request: web.Request) -> web.Response:
+    """Text to speech for one answer. Optional request_id attaches the cost and timing to that request in the log."""
+    from .llm import Trace
+    from .speech import SpeechError, SpeechNotConfigured
+
+    user = request[USER]
+    if not request.app[LIMITER].allow(f"tts:{user['id']}", 30, 60):
+        return _error(429, "Too many requests. Wait a minute.")
+    body = await _json_body(request)
+    text, language = str(body.get("text", "")).strip(), body.get("language")
+    if not text or len(text) > 2000 or language not in request.app[AICONFIG].languages:
+        return _error(400, "Send text (up to 2000 characters) and a language (ur, en, pa or ps).")
+    trace = Trace()
+    try:
+        speech = await request.app[SPEECH].synthesize(text, language, trace=trace)
+    except SpeechNotConfigured:
+        return _error(501, "Text to speech is not configured.")
+    except SpeechError as exc:
+        return _error(502, str(exc))
+    request_id = body.get("request_id")
+    if isinstance(request_id, str) and request.app[TELEMETRY].request_owner(request_id) == user["id"]:
+        request.app[TELEMETRY].add_call(request_id, trace.calls[0], "tts_ms")
+    return web.Response(body=speech.audio, content_type=speech.content_type, headers={"Cache-Control": "no-store"})
 
 
 # Systoso administration
@@ -367,6 +419,10 @@ def add_routes(app: web.Application) -> None:
     app.router.add_get("/api/me", me)
     app.router.add_post("/api/ask", ask)
     app.router.add_get("/api/history", history)
+    app.router.add_post("/api/ask/voice", ask_voice)
+    app.router.add_post("/api/feedback", feedback)
+    app.router.add_get("/api/speech", speech_status)
+    app.router.add_post("/api/speech/synthesize", speech_synthesize)
     app.router.add_get("/api/admin/tenants", list_tenants)
     app.router.add_post("/api/admin/tenants", create_tenant)
     app.router.add_post("/api/admin/tenants/{tenant_id}/status", set_tenant_status)

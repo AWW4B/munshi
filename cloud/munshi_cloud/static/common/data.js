@@ -20,15 +20,18 @@
 //   GET  /api/stock                      -> { items: [{ id, name, sku, category, unit, quantity, low_stock_level, price, next_expiry, batches }] }
 //   POST /api/stock/adjust                 { product_id, change, reason }
 //   GET  /api/reports?period=            -> { sales, topProducts, daily, slow, insights }
-//   GET  /api/explain?topic=             -> { text }
+//   POST /api/explain { topic, text, language } -> { text }   (501 when no AI model is configured)
+//   GET  /api/today -> { sales, receivable, lowStock, expiring, customers, approvals, setup }   GET /api/setup -> { steps }
+//   POST /api/pin { pin, current_pin? }   POST /api/ask/voice (multipart audio)   POST /api/feedback { request_id, kind }
+//   POST /api/team/join (public)   GET /api/memory  POST /api/memory  POST /api/memory/{id}/confirm|forget
 //   POST /api/import/preview (multipart) -> { file, found, mapping, issues }   POST /api/import/commit
-//   POST /api/scan (multipart image)     -> { page, rows }
+//   POST /api/scan (multipart image)     -> { draft_id, page, rows }   confirm all or some lines: POST /api/entries/{draft_id}/confirm { keep }
 //   GET|POST /api/settings  GET /api/team  POST /api/team/invite  GET /api/activity  GET /api/plan  GET /api/connections
 //   POST /api/data/export  POST /api/data/delete
 // POST /api/ask may also return { kind: "draft", draft } when a spoken sentence is a transaction, not a question.
 import { isUnavailable } from "/common/api.js";
-import { t } from "/common/i18n.js";
-import { toast } from "/common/lib.js";
+import { t, getLang } from "/common/i18n.js";
+import { toast, downloadText } from "/common/lib.js";
 import * as S from "/common/samples.js";
 
 export const CONFIG = { allowSample: true };
@@ -52,6 +55,9 @@ const num = (v) => (typeof v === "number" ? v : Number(v) || 0);
 const rowsAsObjects = (res) => res.rows.map((r) => Object.fromEntries(res.columns.map((c, i) => [c, r[i]])));
 
 export function createData(api, getMe) {
+  // The conversation continues across questions, and a confirmation card waits for its answer (docs/blueprint/03 section 2.1).
+  let threadId = null;
+  let pendingConfirm = null;
   // Endpoints that answered "not built yet" are remembered for the session, so the console stays quiet.
   const GONE_KEY = "munshi.gone";
   const gone = new Set((() => { try { return JSON.parse(sessionStorage.getItem(GONE_KEY) || "[]"); } catch { return []; } })());
@@ -87,6 +93,20 @@ export function createData(api, getMe) {
     return { ok: true, preview: true, data: await simulate() };
   }
 
+  /** Like mutate, for a file. Until the endpoint exists (or its feature is not configured) the result is a labelled sample. */
+  async function mutateUpload(path, file, simulate, options) {
+    let notConfigured = null;   // the server's own reason, when the route exists but the feature is not set up ("needs the AI assistant...")
+    if (!sampleOn() && !gone.has(path)) {
+      try { return { ok: true, preview: false, data: await api.upload(path, file, options) }; }
+      catch (e) {
+        if (!isUnavailable(e)) throw e;
+        if (e.json) notConfigured = e.message; else markGone(path);   // a missing route stays missing; a feature that is not configured is asked about each time
+      }
+    }
+    if (!sampleOn() && !CONFIG.allowSample) throw Object.assign(new Error(notConfigured ?? t("This is not available yet.")), { status: 501 });
+    return { ok: true, preview: true, data: await simulate() };
+  }
+
   /* Catalogue answers, cached for ten minutes so a screen refresh does not spend the owner's question quota. */
   async function askRows(question, ttl = 10 * 60_000) {
     const key = `munshi.q:${question}`;
@@ -99,7 +119,8 @@ export function createData(api, getMe) {
     try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), value })); } catch { /* ignore */ }
     return value;
   }
-  const clearCache = () => { try { for (const k of Object.keys(sessionStorage)) if (k.startsWith("munshi.q:")) sessionStorage.removeItem(k); } catch { /* ignore */ } };
+  const resetConversation = () => { threadId = null; pendingConfirm = null; };
+  const clearCache = () => { resetConversation(); try { for (const k of Object.keys(sessionStorage)) if (k.startsWith("munshi.q:")) sessionStorage.removeItem(k); } catch { /* ignore */ } };
 
   const mapCustomers = (res) => rowsAsObjects(res).map((r) => ({
     id: r.customer_name, name: r.customer_name, phone: null, credit_limit: null, last_sale_date: null, opted_out: false,
@@ -115,14 +136,34 @@ export function createData(api, getMe) {
     resolve, mutate,
 
     /* ---------- Asking ---------- */
-    async ask(question, shopId) {
-      const res = await api.post("/api/ask", { question, ...(shopId ? { shop_id: shopId } : {}) });
-      if (res.kind === "message" && ENTRY_WORDS.test(question) && /\d/.test(question)) {
+    async ask(question, shopId, opts = {}) {
+      const body = { question, ...(shopId ? { shop_id: shopId } : {}), ...(threadId ? { thread_id: threadId } : {}), ...(opts.sttConfidence ? { stt_confidence: opts.sttConfidence } : {}) };
+      // Typing something new while a "did you mean...?" card is open means the owner is correcting it.
+      if (pendingConfirm && question) { body.confirm_token = pendingConfirm; body.confirm = false; }
+      pendingConfirm = null;
+      return this._ask(await api.post("/api/ask", body), question);
+    },
+    /** The owner pressed Yes on a confirmation card: run exactly what was understood. */
+    async confirmAsk(token, shopId) {
+      pendingConfirm = null;
+      return this._ask(await api.post("/api/ask", { question: "", confirm_token: token, confirm: true, ...(threadId ? { thread_id: threadId } : {}), ...(shopId ? { shop_id: shopId } : {}) }), "");
+    },
+    /** A recording, sent whole: the server transcribes it and keeps the recogniser's own confidence. */
+    async askVoice(blob, shopId) {
+      const res = await api.upload("/api/ask/voice", new File([blob], "speech", { type: blob.type }), { field: "audio", maxBytes: 10 * 1024 * 1024 });
+      return this._ask(res, "");
+    },
+    async _ask(res, question) {
+      if (res.thread_id) threadId = res.thread_id;
+      if (res.kind === "confirm") pendingConfirm = res.confirm_token;
+      // Older servers do not classify sentences; only then does the app guess that a sentence with a number is a transaction.
+      if (!res.request_id && res.kind === "message" && question && ENTRY_WORDS.test(question) && /\d/.test(question)) {
         const draft = await this.draftEntry(question);
         return { kind: "draft", draft: draft.data, preview: draft.preview, answer: draft.data.spoken };
       }
       return { ...res, preview: false };
     },
+    feedback(requestId, kind, detail) { return api.post("/api/feedback", { request_id: requestId, kind, detail }); },
     async history() {
       const items = await api.get("/api/history");
       return items.filter((i) => !SYSTEM_QUESTIONS.has(i.question));
@@ -133,12 +174,20 @@ export function createData(api, getMe) {
     },
     confirmDraft(id) { return mutate(`/api/entries/${id}/confirm`, {}); },
     undoEntry(id) { return mutate(`/api/entries/${id}/undo`, {}); },
-    explain(topic, fallback) {
-      return resolve(`/api/explain?topic=${topic}`, { bridge: fallback ? async () => ({ text: fallback }) : null, sample: async () => ({ text: S.explain(topic) }) });
+    async explain(topic, text) {
+      if (!sampleOn() && text && !gone.has("/api/explain")) {
+        try { return { data: await api.post("/api/explain", { topic, text, language: getLang() }), preview: false }; }
+        catch (e) { if (!isUnavailable(e)) throw e; markGone("/api/explain"); }   // 501: no AI model configured, so the sentence is read out as it is
+      }
+      return resolve(null, { bridge: text ? async () => ({ text }) : null, sample: async () => ({ text: S.explain(topic) }) });
     },
 
     /* ---------- Today ---------- */
     async today() {
+      if (!sampleOn()) {
+        const live = await tryGet("/api/today");
+        if (live.ok) return { data: { ...live.data, approvals: { ...live.data.approvals, preview: false }, setup: { ...live.data.setup, preview: false } }, preview: false };
+      }
       const me = getMe();
       const core = sampleOn() ? null : await Promise.all([askRows(Q.salesToday), askRows(Q.receivables), askRows(Q.low), askRows(Q.expiring), askRows(Q.ageing)]);
       const approvals = await resolve("/api/approvals", { sample: async () => ({ items: S.approvals() }) });
@@ -189,6 +238,10 @@ export function createData(api, getMe) {
 
     /* ---------- Stock ---------- */
     async stock() {
+      if (!sampleOn()) {
+        const live = await tryGet("/api/stock");
+        if (live.ok) return { low: { rows: live.data.low.rows, preview: false }, expiring: { rows: live.data.expiring.rows, preview: false }, all: { items: live.data.items, preview: false } };
+      }
       const [low, expiring] = sampleOn() ? [null, null] : await Promise.all([askRows(Q.low), askRows(Q.expiring)]);
       const all = await resolve("/api/stock", { sample: async () => ({ items: S.stockAll() }) });
       const sample = S.stockAll();
@@ -202,8 +255,12 @@ export function createData(api, getMe) {
 
     /* ---------- Reports ---------- */
     async reports(period) {
+      if (!sampleOn()) {
+        const real = await tryGet(`/api/reports?period=${period}`);
+        if (real.ok) { const r = real.data; return { preview: false, sales: r.sales, topProducts: r.topProducts, extras: { daily: r.daily, slow: r.slow, insights: r.insights, preview: false } }; }
+      }
       const live = !sampleOn();
-      const [cur, prev, top] = live ? await Promise.all([askRows(period === "last" ? Q.lastMonth : Q.thisMonth), askRows(period === "last" ? null : Q.lastMonth), askRows(Q.top)]) : [null, null, null];
+      const [cur, prev, top] = live ? await Promise.all([askRows(period === "last" ? Q.lastMonth : Q.thisMonth), (period === "last" ? null : askRows(Q.lastMonth)), askRows(Q.top)]) : [null, null, null];
       const extras = await resolve("/api/reports", { sample: async () => ({ daily: S.salesByDay(), slow: S.slowMovers(), insights: S.insights() }) });
       const c = cur ? rowsAsObjects(cur)[0] ?? {} : { total_sales: 3184000, number_of_sales: 402, on_credit: 912000 };
       const p = prev ? rowsAsObjects(prev)[0] ?? {} : { total_sales: 3620000 };
@@ -218,9 +275,11 @@ export function createData(api, getMe) {
     },
 
     /* ---------- Add data ---------- */
-    importPreview(file) { return mutate("/api/import/preview", { name: file.name, size: file.size }, () => S.importPreview(file.name)); },
+    importPreview(file) { return mutateUpload("/api/import/preview", file, () => S.importPreview(file.name)); },
     importCommit() { return mutate("/api/import/commit", {}); },
-    scanBill(file) { return mutate("/api/scan", { name: file.name, size: file.size }, () => S.scanDraft()); },
+    scanBill(file) { return mutateUpload("/api/scan", file, () => S.scanDraft(), { maxBytes: 4 * 1024 * 1024 }); },
+    /** Save the lines the owner kept from a scanned page (all of them when keep is omitted). */
+    confirmScan(draftId, keep) { return mutate(`/api/entries/${draftId}/confirm`, keep ? { keep } : {}); },
 
     /* ---------- Settings ---------- */
     async settings() {
@@ -235,6 +294,7 @@ export function createData(api, getMe) {
     },
     team() { return resolve("/api/team", { sample: async () => ({ items: S.team() }) }); },
     invite(phone, role) { return mutate("/api/team/invite", { phone, role }); },
+    setPin(pin, currentPin) { return mutate("/api/pin", { pin, ...(currentPin ? { current_pin: currentPin } : {}) }, () => { try { localStorage.setItem("munshi.preview.settings", JSON.stringify({ ...localSettings(), pinSet: true })); } catch { /* ignore */ } return {}; }); },
     async activity() {
       return resolve("/api/activity", {
         bridge: async () => {
@@ -252,7 +312,11 @@ export function createData(api, getMe) {
       const shop = me.shops?.[0];
       return { ...r.data, shopComputer: { name: shop?.name ?? "-", online: Boolean(shop?.online) }, preview: r.preview };
     },
-    exportData() { return mutate("/api/data/export", {}); },
+    async exportData() {
+      const r = await mutate("/api/data/export", {});
+      if (!r.preview) downloadText("munshi-export.json", JSON.stringify(r.data, null, 2), "application/json");
+      return r;
+    },
     deleteData(pin) { return mutate("/api/data/delete", { pin }); },
   };
 }

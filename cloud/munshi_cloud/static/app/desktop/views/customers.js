@@ -60,6 +60,7 @@ export default async function customers(page, route, ctx) {
   /* ---------- Customer drawer ---------- */
   function openCustomer(c) {
     const ledgerHost = h("div");
+    const stmtHead = sectionHead(t("Statement"));
     const limitHost = h("div");
     const paintLimit = () => limitHost.replaceChildren(c.credit_limit
       ? h("div", { class: "stack" }, h("div", { class: "spread" }, h("span", { class: "muted" }, t("Credit limit")), h("b", { class: "num" }, fmtMoney(c.credit_limit))), meter(c.owed / c.credit_limit, c.owed > c.credit_limit ? "owe" : ""), h("p", { class: "hint" }, c.owed > c.credit_limit ? t("Over the limit by {amount}", { amount: fmtMoney(c.owed - c.credit_limit) }) : t("{amount} left before the limit", { amount: fmtMoney(c.credit_limit - c.owed) })))
@@ -73,12 +74,13 @@ export default async function customers(page, route, ctx) {
         h("button", { class: "btn btn-secondary", type: "button", disabled: !ctx.canWrite, onclick: async () => (await import("../entry.js")).openEntry(ctx, { type: "payment", party: c.name }) }, icon("money", 18), t("Record payment")),
         h("button", { class: "btn btn-quiet", type: "button", onclick: () => toast(`${t("Preview only")}: ${t("sharing statements is not connected yet.")}`) }, icon("share", 18), t("Share statement"))),
       c.opted_out && h("div", { class: "banner" }, icon("info", 18), h("p", null, t("This customer asked not to receive reminders."))),
-      h("div", { class: "stack" }, limitHost, ctx.canWrite && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => changeLimit(c, paintLimit) }, icon("lock", 14), c.credit_limit ? t("Change limit") : t("Set a limit"))),
-      h("div", null, sectionHead(t("Statement"), { preview: true }), ledgerHost));
+      h("div", { class: "stack" }, limitHost, ctx.me.role === "owner" && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => changeLimit(c, paintLimit) }, icon("lock", 14), c.credit_limit ? t("Change limit") : t("Set a limit"))),
+      h("div", null, stmtHead, ledgerHost));
 
     const dlg = openDialog({ variant: "drawer", title: c.name, subtitle: c.phone ?? undefined, body, onClose: () => { closeDrawer = null; if (location.hash.startsWith("#/customers/")) go("customers", { replace: true }); } });
     closeDrawer = () => dlg.close();
-    loadInto(ledgerHost, ctx, () => data.customerLedger(c.id), ({ data: d }) => h("div", { class: "table-wrap" }, h("table", { class: "table" },
+    // The "Preview" tag belongs only to sample data, so it is added after the ledger has said which kind it is.
+    loadInto(ledgerHost, ctx, () => data.customerLedger(c.id).then((r) => { if (r.preview) stmtHead.firstElementChild.append(previewTag()); return r; }), ({ data: d }) => h("div", { class: "table-wrap" }, h("table", { class: "table" },
       h("thead", null, h("tr", null, h("th", null, t("Date")), h("th", null, t("What")), h("th", { class: "num" }, t("Amount")), h("th", { class: "num" }, t("Balance")))),
       h("tbody", null, d.ledger.slice(0, 8).map((r) => h("tr", null, h("td", { class: "num" }, fmtDate(r.date)), h("td", null, h("div", { class: "cell-main" }, t(r.kind)), h("div", { class: "cell-sub" }, r.ref)), h("td", { class: "num" }, r.debit ? moneyEl(r.debit) : h("span", { class: "delta-up" }, `- ${fmtMoney(r.credit)}`)), h("td", { class: "num" }, fmtMoney(r.balance))))))), { lines: 3 });
   }

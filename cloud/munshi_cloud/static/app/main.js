@@ -2,7 +2,8 @@
 // a phone-width screen gets the one-screen "talk" experience, anything wider gets the desktop console.
 import "/common/i18n.js";
 import { createClient } from "/common/api.js";
-import { createData } from "/common/data.js";
+import { CONFIG, createData } from "/common/data.js";
+import { configureServerSpeech } from "/common/voice.js";
 import { h, brandMark } from "/common/lib.js";
 import { renderLogin, renderStaffNotice } from "/app/login.js";
 
@@ -48,6 +49,10 @@ async function boot() {
   splash();
   try { me = await api.get("/api/me"); } catch { return showLogin(); }
   if (me.role === "staff") return renderStaffNotice(root, { onLogout: logout });
+  // The server says whether labelled sample data may stand in for a feature that is not available (never in production),
+  // and which speech services it has. Older servers send neither, which keeps the previous behaviour.
+  CONFIG.allowSample = me.sample_data_allowed !== false;
+  configureServerSpeech(me.speech, api);
   await start();
 }
 

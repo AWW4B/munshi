@@ -1,10 +1,8 @@
 import json
 
 import pytest
-from conftest import FakeAnthropic
 from munshi_cloud import answers, catalogue
 from munshi_cloud.numbers import parse_amount
-from munshi_cloud.planner import Planner
 from munshi_protocol import SpecError, validate_spec
 
 
@@ -38,7 +36,7 @@ def test_catalogue_matches(question, query_id, params):
     assert catalogue.match(question) == (query_id, params)
 
 
-def test_unmatched_question_goes_to_planner():
+def test_unmatched_question_goes_to_the_interpreter():
     assert catalogue.match("how many sales did Ahmed make last week") is None
 
 
@@ -77,24 +75,4 @@ def test_catalogue_rejects_missing_amount():
         catalogue.build("receivables_over", {"amount": 0})
 
 
-async def test_planner_spec_plan_and_request_shape():
-    spec = {"dataset": "sales", "select": [{"column": "total", "agg": "sum", "as": "t"}], "filters": [{"column": "customer_name", "op": "contains", "value": "Ahmed"}], "limit": 1}
-    fake = FakeAnthropic({"action": "spec", "catalogue_id": "", "amount": 0, "spec_json": json.dumps(spec), "message": ""})
-    plan = await Planner(fake).plan("Ahmed ne kitna khareeda?", [("aaj ki bikri", {"dataset": "sales"})])
-    assert plan.action == "spec" and plan.spec == spec
-    request = fake.requests[0]
-    assert request["model"] == "claude-opus-5-5"
-    assert request["fallbacks"] == "default"
-    assert request["output_config"]["format"]["type"] == "json_schema"
-    assert request["messages"][-1] == {"role": "user", "content": "Ahmed ne kitna khareeda?"}
-    assert "password" not in request["system"][0]["text"]
-
-
-async def test_planner_catalogue_and_refusal():
-    fake = FakeAnthropic({"action": "catalogue", "catalogue_id": "receivables_over", "amount": 75000, "spec_json": "", "message": ""})
-    plan = await Planner(fake).plan("x", [])
-    assert (plan.action, plan.catalogue_id, plan.params) == ("catalogue", "receivables_over", {"amount": 75000})
-    refused = await Planner(FakeAnthropic({}, stop_reason="refusal")).plan("x", [])
-    assert refused.action == "unsupported"
-    unknown = await Planner(FakeAnthropic({"action": "catalogue", "catalogue_id": "drop_tables", "amount": 0, "spec_json": "", "message": ""})).plan("x", [])
-    assert unknown.action == "unsupported"
+# The model-planned path (formerly the Planner) is covered by test_interpreter.py, test_llm.py and test_assistant.py.

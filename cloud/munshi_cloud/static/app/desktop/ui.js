@@ -1,7 +1,7 @@
 // Desktop-only building blocks: page header, loading wrapper, preview notes, shared dialogs.
 import { h, icon, skeleton, errorState, previewTag, toast, openDialog, field, setBusy, initials, fmtMoney, moneyEl, fmtDate } from "/common/lib.js";
 import { t } from "/common/i18n.js";
-import { friendlyError } from "/common/answer.js";
+import { actionErrorText, friendlyError } from "/common/answer.js";
 
 export function pageHead({ title, subtitle, actions }) {
   return h("header", { class: "page-head" },
@@ -71,7 +71,10 @@ export function mutationToast(result, doneMessage) {
 
 export function actionButton(label, iconName, onClick, { variant = "secondary", small = false } = {}) {
   const btn = h("button", { class: `btn btn-${variant}${small ? " btn-sm" : ""}`, type: "button" }, iconName && icon(iconName, small ? 16 : 18), label);
-  btn.addEventListener("click", async () => { setBusy(btn, true); try { await onClick(btn); } finally { setBusy(btn, false); } });
+  btn.addEventListener("click", async () => {
+    setBusy(btn, true);
+    try { await onClick(btn); } catch (error) { toast(actionErrorText(error), { tone: "error" }); } finally { setBusy(btn, false); }
+  });
   return btn;
 }
 

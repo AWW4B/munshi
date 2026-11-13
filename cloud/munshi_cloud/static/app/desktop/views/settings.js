@@ -56,7 +56,7 @@ export default async function settings(page, route, ctx) {
     return h("div", { class: "stack-lg" },
       block(t("People who can use Munshi"), body),
       block(t("Approval limit"), [h("p", { class: "muted" }, t("When a salesman records something above this amount, it waits for you to approve.")), h("div", { class: "row" }, approval.el, saveBtn(() => ({ approvalLimit: Number(approval.input.value) || 0 })))], { preview }),
-      block(t("Spoken PIN"), row(s.pinSet ? t("A PIN is set") : t("No PIN yet"), t("Asked before deleting data or changing a credit limit."), h("button", { class: "btn btn-secondary", type: "button", onclick: setPin }, icon("key", 18), s.pinSet ? t("Change PIN") : t("Set a PIN"))), { preview }),
+      block(t("Spoken PIN"), row(s.pinSet ? t("A PIN is set") : t("No PIN yet"), t("Asked before deleting data or changing a credit limit."), h("button", { class: "btn btn-secondary", type: "button", onclick: () => setPin(s.pinSet) }, icon("key", 18), s.pinSet ? t("Change PIN") : t("Set a PIN"))), { preview }),
       h("details", { class: "roles" }, h("summary", null, t("What can each role do?")),
         h("dl", { class: "facts" }, h("dt", null, t("Owner")), h("dd", null, t("Everything, including approvals, PIN and billing.")), h("dt", null, t("Accountant")), h("dd", null, t("Reviews and corrects entries, exports reports. Cannot change the PIN or plan.")), h("dt", null, t("Salesman")), h("dd", null, t("Records sales and collections. Large entries wait for approval.")), h("dt", null, t("Read-only")), h("dd", null, t("Can look and ask questions. Cannot record or change anything.")))));
   }
@@ -66,15 +66,31 @@ export default async function settings(page, route, ctx) {
     let role = "Salesman";
     const dlg = openDialog({ title: t("Invite someone"), subtitle: t("They get a message with a link to join."),
       body: h("div", { class: "stack" }, field({ label: t("Phone number"), control: phone }), field({ label: t("Role"), control: select({ options: [{ value: "Salesman", label: t("Salesman") }, { value: "Accountant", label: t("Accountant") }, { value: "Read-only", label: t("Read-only") }], value: role, onChange: (v) => { role = v; } }) })),
-      actions: [h("button", { class: "btn btn-secondary", type: "button", onclick: () => dlg.close() }, t("Cancel")), actionButton(t("Send invitation"), "whatsapp", async () => { if (!phone.value.trim()) { toast(t("Enter a phone number."), { tone: "error" }); return; } const r = await data.invite(phone.value, role); resultToast(r, t("Invitation sent"), `${t("Preview only")}: ${t("no invitation was sent.")}`); dlg.close(); }, { variant: "primary" })] });
+      actions: [h("button", { class: "btn btn-secondary", type: "button", onclick: () => dlg.close() }, t("Cancel")), actionButton(t("Send invitation"), "whatsapp", async () => { if (!phone.value.trim()) { toast(t("Enter a phone number."), { tone: "error" }); return; } const r = await data.invite(phone.value, role); dlg.close(); if (r.data?.code) showInviteCode(r.data.code); else resultToast(r, t("Invitation sent"), `${t("Preview only")}: ${t("no invitation was sent.")}`); }, { variant: "primary" })] });
     setTimeout(() => phone.focus(), 30);
   }
 
-  function setPin() {
-    const a = h("input", { class: "input num", type: "password", inputmode: "numeric", maxlength: 4, autocomplete: "new-password" });
-    const dlg = openDialog({ title: t("Set a PIN"), subtitle: t("Four digits. You will say or type it before sensitive changes."), body: field({ label: t("New PIN"), control: a }),
-      actions: [h("button", { class: "btn btn-secondary", type: "button", onclick: () => dlg.close() }, t("Cancel")), actionButton(t("Save PIN"), null, async () => { if (!/^\d{4}$/.test(a.value)) { toast(t("Enter 4 digits."), { tone: "error" }); return; } const r = await data.saveSettings({ pinSet: true }); resultToast(r, t("PIN saved")); dlg.close(); }, { variant: "primary" })] });
-    setTimeout(() => a.focus(), 30);
+  function showInviteCode(code) {
+    const dlg = openDialog({ title: t("Invitation code"), subtitle: t("Give this one-time code to your team member. It works for 7 days."),
+      body: h("div", { class: "stack" }, h("p", { class: "stat-value num", dir: "ltr" }, code), h("p", { class: "hint" }, t("They enter it when they join. WhatsApp could not send it for you."))),
+      actions: [h("button", { class: "btn btn-primary", type: "button", onclick: () => dlg.close() }, t("Done"))] });
+  }
+
+  function setPin(hasPin) {
+    const input = () => h("input", { class: "input num", type: "password", inputmode: "numeric", maxlength: 4, autocomplete: "new-password" });
+    const current = hasPin ? input() : null;
+    const a = input();
+    const dlg = openDialog({ title: hasPin ? t("Change PIN") : t("Set a PIN"), subtitle: t("Four digits. You will say or type it before sensitive changes."),
+      body: h("div", { class: "stack" }, current && field({ label: t("Current PIN"), control: current }), field({ label: t("New PIN"), control: a })),
+      actions: [h("button", { class: "btn btn-secondary", type: "button", onclick: () => dlg.close() }, t("Cancel")),
+        actionButton(t("Save PIN"), null, async () => {
+          if (!/^\d{4}$/.test(a.value) || (current && !/^\d{4}$/.test(current.value))) { toast(t("Enter 4 digits."), { tone: "error" }); return; }
+          const r = await data.setPin(a.value, current?.value);
+          resultToast(r, t("PIN saved"));
+          dlg.close();
+          ctx.restart();   // so "No PIN yet" becomes "A PIN is set" and the button offers to change it
+        }, { variant: "primary" })] });
+    setTimeout(() => (current ?? a).focus(), 30);
   }
 
   /* ---------- Reminders and alerts ---------- */
@@ -121,7 +137,7 @@ export default async function settings(page, route, ctx) {
     return h("div", { class: "stack-lg" },
       block(t("Voice recordings"), [h("p", { class: "muted" }, t("Recordings are deleted after Munshi has understood them, unless you choose to keep them.")), retention.el], { preview }),
       block(t("Your data"), [
-        row(t("Download everything"), t("Customers, products, entries and the activity log."), actionButton(t("Request export"), "download", async () => { const r = await data.exportData(); resultToast(r, t("We will message you when your export is ready."), `${t("Preview only")}: ${t("no export was started.")}`); })),
+        row(t("Download everything"), t("Customers, products, entries and the activity log."), actionButton(t("Request export"), "download", async () => { const r = await data.exportData(); resultToast(r, t("Your export has been downloaded."), `${t("Preview only")}: ${t("no export was started.")}`); })),
         row(t("Delete everything"), t("Removes your records from Munshi. This cannot be undone."), h("button", { class: "btn btn-danger", type: "button", onclick: wipe }, icon("trash", 18), t("Delete all my data")))], { preview }),
       h("p", { class: "hint" }, t("Munshi never states a number that did not come from your records. Customer details are removed from questions before they reach an AI service where possible.")));
   }

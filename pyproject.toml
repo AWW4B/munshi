@@ -3,4 +3,4 @@ pythonpath = [".", "protocol", "agent", "cloud"]
 testpaths = ["protocol/tests", "agent/tests", "cloud/tests", "tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = ["live_llm: calls the real Anthropic API (needs ANTHROPIC_API_KEY)"]
+markers = ["live_llm: calls the real configured model provider (needs its API key, OPENAI_API_KEY by default)"]

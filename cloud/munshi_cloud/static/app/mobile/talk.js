@@ -1,8 +1,8 @@
 // The mobile experience: one screen to talk to Munshi. Ask by voice or text, hear the answer, confirm entries.
 import { h, icon, brandMark, openDialog, toast, switchEl, seg, previewTag, skeleton, fmtMoney, ago } from "/common/lib.js";
 import { t, getLang, setLang, speechLang } from "/common/i18n.js";
-import { canListen, canSpeak, listen, speak, stopSpeaking } from "/common/voice.js";
-import { cellText, label, spokenText, friendlyError } from "/common/answer.js";
+import { canListen, canListenAny, canRecord, canSpeak, listen, recordAudio, speak, stopSpeaking } from "/common/voice.js";
+import { actionErrorText, cellText, label, spokenText, friendlyError } from "/common/answer.js";
 import { resultToast } from "/common/data.js";
 
 const pref = (key, fallback) => { try { const v = localStorage.getItem(`munshi.${key}`); return v === null ? fallback : v === "1"; } catch { return fallback; } };
@@ -57,7 +57,7 @@ export function startMobile(root, ctx) {
 
   function answerBlock(msg, spoken) {
     const hasRows = msg.kind === "result" && msg.rows.length > 0;
-    const listenBtn = canSpeak && h("button", { class: "btn btn-secondary", type: "button", onclick: () => speak(spokenText(msg), speechLang()) }, icon("speaker", 20), t("Listen"));
+    const listenBtn = canSpeak && h("button", { class: "btn btn-secondary", type: "button", onclick: () => speak(spokenText(msg), speechLang(), { requestId: msg.request_id }) }, icon("speaker", 20), t("Listen"));
     let open = false;
     let list = null;
     const toggle = hasRows ? h("button", { class: "btn btn-quiet", type: "button", "aria-expanded": "false" }, t("Show {n} records", { n: msg.rows.length }), icon("chevron-down", 18)) : null;
@@ -71,8 +71,28 @@ export function startMobile(root, ctx) {
       h("p", { class: `answer${msg.kind === "message" ? " plain" : ""}`, dir: "auto" }, msg.answer),
       (listenBtn || toggle) && h("div", { class: "mx-actions" }, listenBtn, toggle),
       hasRows && h("p", { class: "mx-source" }, t("From your shop records"), msg.truncated ? ` · ${t("first {n} shown", { n: msg.rows.length })}` : ""));
-    if ((spoken || state.voiceReplies) && msg.kind !== "message") speak(spokenText(msg), speechLang());
+    if ((spoken || state.voiceReplies) && msg.kind !== "message") speak(spokenText(msg), speechLang(), { requestId: msg.request_id });
     return block;
+  }
+
+  const show = (msg, spoken) => (msg.kind === "draft" ? draftBlock(msg) : msg.kind === "confirm" ? confirmBlock(msg) : answerBlock(msg, spoken));
+
+  /** "Did you mean ...?" when Munshi is not sure what was said. Yes runs what it understood; Change lets the owner say it again. */
+  function confirmBlock(msg) {
+    const card = h("section", { class: "mx-draft" });
+    card.append(
+      h("h3", { dir: "auto" }, msg.answer),
+      h("button", { class: "btn btn-quiet", type: "button", onclick: () => speak(msg.answer, speechLang(), { requestId: msg.request_id }) }, icon("speaker", 20), t("Hear it again")),
+      h("div", { class: "mx-confirm", role: "group", "aria-label": t("Is this right?") },
+        h("button", { class: "btn btn-primary", type: "button", onclick: async () => {
+          card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+          try { const next = await data.confirmAsk(msg.confirm_token, shop()?.id); card.replaceWith(show(next, true)); }
+          catch (error) { card.replaceWith(problemBlock(error, () => { thread.append(confirmBlock(msg)); })); }
+          scrollDown();
+        } }, t("Yes")),
+        h("button", { class: "btn btn-secondary", type: "button", onclick: () => { card.remove(); stopSpeaking(); startTyping(msg.heard); } }, t("Change"))));
+    if (state.voiceReplies) speak(msg.answer, speechLang(), { requestId: msg.request_id });
+    return card;
   }
 
   function problemBlock(error, retry) {
@@ -101,7 +121,7 @@ export function startMobile(root, ctx) {
         h("div", { class: "total" }, h("span", null, t("Total")), h("span", { class: "num" }, fmtMoney(draft.total))),
         h("button", { class: "btn btn-quiet", type: "button", onclick: () => speak(draft.spoken, speechLang()) }, icon("speaker", 20), t("Hear it again")),
         h("div", { class: "mx-confirm", role: "group", "aria-label": t("Is this right?") },
-          h("button", { class: "btn btn-primary", type: "button", onclick: async () => { if (finished) return; finished = true; const r = await data.confirmDraft(draft.id); resultToast(r, t("Saved"), t("Preview only: nothing was saved.")); paint("saved"); } }, t("Yes")),
+          h("button", { class: "btn btn-primary", type: "button", onclick: async () => { if (finished) return; finished = true; try { const r = await data.confirmDraft(draft.id); resultToast(r, t("Saved"), t("Preview only: nothing was saved.")); paint("saved"); } catch (error) { finished = false; toast(actionErrorText(error), { tone: "error" }); } } }, t("Yes")),
           h("button", { class: "btn btn-secondary", type: "button", onclick: () => { finished = true; paint("cancelled"); startTyping(draft.heard); } }, t("Change")),
           h("button", { class: "btn btn-secondary", type: "button", onclick: () => { finished = true; stopSpeaking(); paint("cancelled"); } }, t("No"))));
     };
@@ -110,7 +130,7 @@ export function startMobile(root, ctx) {
     return card;
   }
 
-  async function submit(question, { spoken = false } = {}) {
+  async function submit(question, { spoken = false, sttConfidence = 0 } = {}) {
     question = question.trim();
     if (!question || state.busy) return;
     state.busy = true;
@@ -120,11 +140,33 @@ export function startMobile(root, ctx) {
     thread.append(thinking);
     scrollDown();
     try {
-      const msg = await data.ask(question, shop()?.id);
+      const msg = await data.ask(question, shop()?.id, { sttConfidence });
       if (shop() && !shop().online) { shop().online = true; paintStatus(); }
-      thinking.replaceWith(msg.kind === "draft" ? draftBlock(msg) : answerBlock(msg, spoken));
+      thinking.replaceWith(show(msg, spoken));
     } catch (error) {
       thinking.replaceWith(problemBlock(error, () => { state.busy = false; submit(question, { spoken }); }));
+    }
+    state.busy = false;
+    state.asked += 1;
+    scrollDown();
+  }
+
+  async function submitVoice(blob) {
+    if (state.busy) return;
+    state.busy = true;
+    stopSpeaking();
+    thread.querySelector("[data-empty]")?.remove();
+    const bubble = h("div", { class: "mx-q", dir: "auto" }, "…");
+    const thinking = h("div", { class: "mx-thinking" }, h("span", { class: "bars-live" }, [1, 2, 3, 4, 5].map(() => h("i"))), t("Checking your shop records…"));
+    thread.append(bubble, thinking);
+    scrollDown();
+    try {
+      const msg = await data.askVoice(blob, shop()?.id);
+      if (shop() && !shop().online) { shop().online = true; paintStatus(); }
+      bubble.textContent = msg.heard || "…";                        // what the recogniser heard, as the owner's side of the conversation
+      thinking.replaceWith(show(msg, true));
+    } catch (error) {
+      thinking.replaceWith(problemBlock(error, () => { bubble.remove(); state.busy = false; submitVoice(blob); }));
     }
     state.busy = false;
     state.asked += 1;
@@ -138,27 +180,31 @@ export function startMobile(root, ctx) {
         h("button", { class: "side", type: "button", "aria-label": t("Type instead"), onclick: () => startTyping() }, icon("keyboard", 24)),
         h("button", { class: "mx-mic", type: "button", "aria-label": t("Tap to speak"), onclick: startListening }, icon("mic", 36)),
         h("button", { class: "side", type: "button", "aria-label": t("Photo of a bill"), onclick: pickPhoto }, icon("camera", 24))),
-      h("p", { class: "mx-hint" }, canListen ? t("Tap and speak") : t("Voice is not available in this browser. Type instead.")));
+      h("p", { class: "mx-hint" }, canListenAny() ? t("Tap and speak") : t("Voice is not available in this browser. Type instead.")));
   }
 
   function startListening() {
-    if (!canListen) { startTyping(); return; }
+    if (!canListenAny()) { startTyping(); return; }
     stopSpeaking();
     const transcript = h("div", { class: "mx-transcript", dir: "auto", "data-placeholder": t("Listening…") });
     let session;
     const done = () => { state.listening = null; idleDock(); };
-    session = listen({
-      lang: speechLang(),
-      onInterim: (text) => { transcript.textContent = text; },
-      onResult: (text) => { done(); submit(text, { spoken: true }); },
-      onEnd: () => { if (state.listening) done(); },
-      onError: (code) => {
-        done();
-        if (code === "not-allowed" || code === "service-not-allowed") toast(t("Allow the microphone to speak to Munshi."), { tone: "error" });
-        else if (code === "no-speech") toast(t("I did not hear anything. Try again."));
-        else if (code !== "aborted") toast(t("Voice did not work. You can type instead."), { tone: "error" });
-      },
-    });
+    const onError = (code) => {
+      done();
+      if (code === "not-allowed" || code === "service-not-allowed") toast(t("Allow the microphone to speak to Munshi."), { tone: "error" });
+      else if (code === "no-speech") toast(t("I did not hear anything. Try again."));
+      else if (code !== "aborted") toast(t("Voice did not work. You can type instead."), { tone: "error" });
+    };
+    // The server's speech service when it has one (it keeps the recogniser's own confidence); the browser's otherwise.
+    session = canRecord()
+      ? recordAudio({ onDone: (blob) => { done(); submitVoice(blob); }, onError })
+      : listen({
+        lang: speechLang(),
+        onInterim: (text) => { transcript.textContent = text; },
+        onResult: (text, confidence) => { done(); submit(text, { spoken: true, sttConfidence: confidence }); },
+        onEnd: () => { if (state.listening) done(); },
+        onError,
+      });
     state.listening = session;
     dock.replaceChildren(h("div", { class: "mx-listening" },
       h("span", { class: "bars-live" }, [1, 2, 3, 4, 5].map(() => h("i"))),
@@ -192,7 +238,7 @@ export function startMobile(root, ctx) {
         const r = await data.scanBill(file.files[0]);
         const rows = r.data.rows;
         const total = rows.reduce((a, x) => a + x.amount, 0);
-        thinking.replaceWith(draftBlock({ preview: r.preview, draft: { id: "scan", kind: t("From a photo"), party: r.data.page, lines: rows.map((x) => ({ product: x.party + ": " + x.detail, quantity: 1, unit: "", price: x.amount })), total, spoken: t("I found {n} entries on this page, {total} in all. Shall I save them?", { n: rows.length, total: fmtMoney(total) }), heard: "" } }));
+        thinking.replaceWith(draftBlock({ preview: r.preview, draft: { id: r.data.draft_id ?? "scan", kind: t("From a photo"), party: r.data.page, lines: rows.map((x) => ({ product: x.party + ": " + x.detail, quantity: 1, unit: "", price: x.amount })), total, spoken: t("I found {n} entries on this page, {total} in all. Shall I save them?", { n: rows.length, total: fmtMoney(total) }), heard: "" } }));
       } catch (error) { thinking.replaceWith(problemBlock(error, pickPhoto)); }
       scrollDown();
     });

@@ -22,10 +22,9 @@ from munshi_agent.config import ConfigStore
 from munshi_cloud.api import HUB, STORE
 from munshi_cloud.app import Settings, create_app
 from munshi_cloud.gateway import AgentError, UpdateOffer
-from munshi_cloud.planner import Planner
 from munshi_cloud.security import hash_password
 
-from conftest import FakeAnthropic, make_package
+from conftest import FakeLLM, interp, make_package
 
 STAFF_PASSWORD = "staff-password-123"
 OWNER_PASSWORD = "owner-password-123"
@@ -53,10 +52,11 @@ class Cloud:
 
 @pytest.fixture
 async def cloud(tmp_path):
-    plan = {"action": "spec", "catalogue_id": "", "amount": 0, "message": "",
-            "spec_json": json.dumps({"dataset": "sale_items", "select": [{"column": "product_name"}, {"column": "quantity", "agg": "sum", "as": "qty"}],
-                                     "group_by": ["product_name"], "order_by": [{"field": "qty", "dir": "desc"}], "limit": 3})}
-    app = create_app(Settings(db_path=str(tmp_path / "cloud.sqlite")), planner=Planner(FakeAnthropic(plan)))
+    spec = {"dataset": "sale_items", "select": [{"column": "product_name"}, {"column": "quantity", "agg": "sum", "as": "qty"}],
+            "group_by": ["product_name"], "order_by": [{"field": "qty", "dir": "desc"}], "limit": 3}
+    llm = FakeLLM(interpretation=interp(language="en", intent="query", action="spec", spec_json=json.dumps(spec), interpretation_english="Which items sold the most pieces"),
+                  answer_template=RuntimeError("answers are written by code in these tests"))
+    app = create_app(Settings(db_path=str(tmp_path / "cloud.sqlite")), llm=llm)
     app[STORE].create_user(None, "ops", hash_password(STAFF_PASSWORD), "staff")
     server = TestServer(app)
     await server.start_server()

@@ -50,6 +50,42 @@ CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log BEGI
 CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 """
 
+
+SCHEMA_MIGRATIONS = """
+CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
+"""
+
+
+def _rebuild_users_with_salesman(conn: sqlite3.Connection) -> None:
+    """SQLite cannot alter a CHECK constraint, so use its documented 12-step rebuild (create, copy, drop, rename)."""
+    conn.execute(
+        """CREATE TABLE users_new (
+            id TEXT PRIMARY KEY, tenant_id TEXT REFERENCES tenants(id), username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('staff','owner','accountant','salesman','viewer')),
+            active INTEGER NOT NULL DEFAULT 1, failed_logins INTEGER NOT NULL DEFAULT 0, locked_until REAL NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL)"""
+    )
+    conn.execute(
+        "INSERT INTO users_new (id, tenant_id, username, password_hash, role, active, failed_logins, locked_until, created_at) "
+        "SELECT id, tenant_id, username, password_hash, role, active, failed_logins, locked_until, created_at FROM users"
+    )
+    conn.execute("DROP TABLE users")
+    conn.execute("ALTER TABLE users_new RENAME TO users")
+
+
+def _add_user_profile_columns(conn: sqlite3.Connection) -> None:
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+    for column in ("phone", "display_name"):
+        if column not in existing:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
+
+
+# (version, steps). A step list is a list of SQL statements or one callable taking the connection. Never edit an applied migration.
+MIGRATIONS: list[tuple[int, object]] = [
+    (1, _rebuild_users_with_salesman),
+    (2, _add_user_profile_columns),
+]
+
 ENROLLMENT_TTL_S = 24 * 3600
 SESSION_TTL_S = 7 * 24 * 3600
 MAX_FAILED_LOGINS = 5
@@ -65,6 +101,47 @@ class Store:
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(SCHEMA)
+        self._conn.executescript(SCHEMA_MIGRATIONS)
+        self.migrate(MIGRATIONS)
+
+    def extend(self, schema: str) -> None:
+        """Let feature modules (telemetry, memory, shop records) add their own tables to the same database. Idempotent."""
+        with self._lock:
+            self._conn.executescript(schema)
+
+    def migrate(self, migrations) -> list[int]:
+        """Apply each migration that has not been recorded, in ascending order, each in its own transaction.
+
+        A failing migration rolls back completely and leaves no version row, so it is retried on the next start.
+        Foreign keys are switched off around each one (required by SQLite's table-rebuild procedure) and the result
+        is checked with foreign_key_check before it commits.
+        """
+        applied_now = []
+        with self._lock:
+            done = {row[0] for row in self._conn.execute("SELECT version FROM schema_migrations")}
+            for version, steps in sorted(migrations, key=lambda m: m[0]):
+                if version in done:
+                    continue
+                self._conn.execute("PRAGMA foreign_keys=OFF")
+                try:
+                    self._conn.execute("BEGIN IMMEDIATE")
+                    try:
+                        if callable(steps):
+                            steps(self._conn)
+                        else:
+                            for statement in steps:
+                                self._conn.execute(statement)
+                        if self._conn.execute("PRAGMA foreign_key_check").fetchall():
+                            raise sqlite3.IntegrityError(f"migration {version} left dangling foreign keys")
+                        self._conn.execute("INSERT INTO schema_migrations VALUES (?, ?)", (version, time.time()))
+                        self._conn.execute("COMMIT")
+                    except BaseException:
+                        self._conn.execute("ROLLBACK")
+                        raise
+                finally:
+                    self._conn.execute("PRAGMA foreign_keys=ON")
+                applied_now.append(version)
+        return applied_now
 
     @contextmanager
     def _tx(self):
@@ -168,6 +245,17 @@ class Store:
             c.execute("UPDATE users SET active = ? WHERE id = ?", (int(active), user_id))
             if not active:
                 c.execute("UPDATE sessions SET revoked = 1 WHERE user_id = ?", (user_id,))
+
+    def set_user_profile(self, user_id: str, phone: str | None, display_name: str | None) -> None:
+        with self._tx() as c:
+            c.execute("UPDATE users SET phone = ?, display_name = ? WHERE id = ?", (phone, display_name, user_id))
+
+    def tenant_users(self, tenant_id: str) -> list[dict]:
+        """Users of one tenant with when they last signed in. Never includes password hashes."""
+        return self._all(
+            """SELECT u.id, u.username, u.display_name, u.phone, u.role, u.active, u.created_at,
+                      (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_active
+               FROM users u WHERE u.tenant_id = ? ORDER BY u.created_at""", (tenant_id,))
 
     def get_user(self, user_id: str) -> dict | None:
         return self._one("SELECT id, tenant_id, username, role, active FROM users WHERE id = ?", (user_id,))
