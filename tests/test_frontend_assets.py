@@ -44,6 +44,10 @@ def test_routed_views_exist():
         assert (STATIC / "app" / "desktop" / "views" / f"{name}.js").is_file(), name
     for name in ("overview", "customers", "agents", "usage", "messaging", "quality", "audit"):
         assert (STATIC / "admin" / "views" / f"{name}.js").is_file(), name
+    nav = re.findall(r'id: "(\w+)", label:', (STATIC / "dev" / "main.js").read_text(encoding="utf-8"))
+    assert len(nav) == 9, nav
+    for name in nav:   # the developer portal (plugin) imports its views by name at runtime, so a typo would only show in a browser
+        assert (STATIC / "dev" / "views" / f"{name}.js").is_file(), name
 
 
 @pytest.mark.parametrize("path", HTML, ids=lambda p: str(p.relative_to(STATIC)))

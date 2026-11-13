@@ -31,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--category")
     ev.add_argument("--out")
     sub.add_parser("bench")
+    dev = sub.add_parser("create-developer")
+    dev.add_argument("--username", required=True)
+    dev.add_argument("--role", choices=["dev_viewer", "dev_analyst", "dev_admin"], default="dev_admin")
     staff = sub.add_parser("create-staff")
     staff.add_argument("--username", required=True)
     args = parser.parse_args(argv)
@@ -48,6 +51,17 @@ def main(argv: list[str] | None = None) -> int:
         from .evals.bench import main as run_bench
 
         return run_bench()
+
+    if args.command == "create-developer":
+        from .devportal.auth import DevAuth
+
+        password = os.environ.get("MUNSHI_DEV_PASSWORD") or getpass.getpass(f"Password (min {MIN_PASSWORD_LENGTH} chars): ")
+        try:
+            user = DevAuth(Store(settings.db_path)).create_user(args.username, password, args.role)
+        except ValueError as exc:
+            sys.exit(str(exc))
+        print(f"Created developer {user['username']} ({user['role']}).")
+        return 0
 
     if args.command == "create-staff":
         password = os.environ.get("MUNSHI_STAFF_PASSWORD") or getpass.getpass(f"Password (min {MIN_PASSWORD_LENGTH} chars): ")

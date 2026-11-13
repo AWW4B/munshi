@@ -406,3 +406,13 @@ Copy `.env.example` to `.env`; it lists every setting. `.env` is git-ignored.
 **Measured (in process, no network):** memory retrieval p95 5.4 ms; pipeline overhead for a catalogue question p95 2.9 ms. Model, speech and compaction latencies are not measured (no keys).
 
 **Not done:** the developer monitoring portal (separate branch, waits for the main-line work to be committed); POS write-back (decision D4); recording retention; cookie sessions.
+
+## 12. Developer monitoring portal (13 Nov 2026), branch `munshi/module/developer-portal`
+
+A separate, opt-in plugin (`MUNSHI_PLUGINS=munshi_cloud.devportal`, `MUNSHI_DEV_PORTAL=1`) with its own accounts, sessions, audit log and UI at `/dev/`: request logs, token usage and cost, latency percentiles, errors, quality (confidence, confirmations, corrections, memory effectiveness), evaluation history and runs, compaction history, live feed. Roles `dev_viewer < dev_analyst < dev_admin`; text redacted for analysts; raw text only for admins with a recorded reason; append-only audit; IP allow-list.
+
+- Full description, security design, API and deployment: `docs/DEVELOPER_PORTAL.md`.
+- Tests: 31 in `cloud/tests/test_devportal.py` (opt-in, login/lockout, token isolation both ways, role matrix, audit immutability, redaction, reveal, KPI/usage/performance/error/quality numbers, filters and SQL safety, settings persistence, developer management, evaluation trigger, SSE). Full suite on the branch: 555 passed, 33 skipped (live-provider and NexoPOS-database tests).
+- Verified in the embedded browser against a seeded database: sign-in and wrong-password message, all nine pages, request drawer, reveal (too-short reason rejected, valid reason shown and audited), viewer role gating and redirect, live feed receiving a request inserted while open.
+- Main-line files touched: `app.py` (plugin loader), `__main__.py` (`create-developer`), `evals/runner.py` (persist runs; case count fix), `pyproject.toml` (**packaging fix also needed on main**), `tests/test_frontend_assets.py`.
+- Not merged into `main`; awaiting review.

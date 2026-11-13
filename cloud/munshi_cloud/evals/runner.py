@@ -202,7 +202,7 @@ def percentile(values: list[float], p: float) -> float | None:
     return ordered[min(len(ordered) - 1, int(p * len(ordered)))]
 
 
-async def run(mode: str, category: str | None, out: str | None) -> dict:
+async def run(mode: str, category: str | None, out: str | None, persist=None) -> dict:
     cases = load_cases(category)
     env = await build_env(mode)
     from ..api import STORE
@@ -244,10 +244,17 @@ async def run(mode: str, category: str | None, out: str | None) -> dict:
         "failures": [r for r in results if not r["passed"]], "skipped_cases": skipped,
     }
     with store._tx() as c:
-        c.execute("UPDATE eval_runs SET finished_at = ?, passed = ?, summary = ? WHERE id = ?", (time.time(), report["passed"], json.dumps({k: report[k] for k in ("by_category", "pass_rate", "skipped")}), run_id))
+        c.execute("UPDATE eval_runs SET finished_at = ?, cases = ?, passed = ?, summary = ? WHERE id = ?", (time.time(), len(results), report["passed"], json.dumps({k: report[k] for k in ("by_category", "pass_rate", "skipped")}), run_id))
         for r in results:
             c.execute("INSERT INTO eval_results (run_id, case_id, category, passed, actual, latency_ms, input_tokens, output_tokens, detail) VALUES (?,?,?,?,?,?,?,?,?)",
                       (run_id, r["id"], r["category"], int(r["passed"]), None, r.get("latency_ms"), (r.get("tokens") or [0, 0])[0], (r.get("tokens") or [0, 0])[1], json.dumps(r["failures"])))
+    if persist is not None:   # also keep the run where the developer portal can show its history
+        with persist._tx() as c:
+            c.execute("INSERT OR REPLACE INTO eval_runs (id, created_at, finished_at, mode, model, cases, passed, summary) VALUES (?,?,?,?,?,?,?,?)",
+                      (run_id, time.time(), time.time(), mode, env["config"].primary.model, len(results), report["passed"], json.dumps({k: report[k] for k in ("by_category", "pass_rate", "skipped")})))
+            for r in results:
+                c.execute("INSERT INTO eval_results (run_id, case_id, category, passed, actual, latency_ms, input_tokens, output_tokens, detail) VALUES (?,?,?,?,?,?,?,?,?)",
+                          (run_id, r["id"], r["category"], int(r["passed"]), None, r.get("latency_ms"), (r.get("tokens") or [0, 0])[0], (r.get("tokens") or [0, 0])[1], json.dumps(r["failures"])))
     if out:
         Path(out).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report

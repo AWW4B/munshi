@@ -13,7 +13,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["munshi_cloud", "munshi_cloud.memory", "munshi_cloud.prompts"]
+packages = ["munshi_cloud", "munshi_cloud.memory", "munshi_cloud.prompts", "munshi_cloud.evals", "munshi_cloud.devportal"]
 
 [tool.setuptools.package-data]
-munshi_cloud = ["static/app/*", "static/admin/*", "static/common/*"]
+munshi_cloud = ["static/**/*", "prompts/*.txt", "evals/*.jsonl"]

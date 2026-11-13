@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 from dataclasses import dataclass
@@ -115,6 +116,10 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     add_admin_routes(app)
     add_import_routes(app)
     setup_jobs(app)
+    # Optional plugins (for example the developer portal). A plugin that is listed but cannot load stops startup: a security
+    # feature that silently fails to install is worse than one that refuses to start.
+    for name in filter(None, (n.strip() for n in os.environ.get("MUNSHI_PLUGINS", "").split(","))):
+        importlib.import_module(name).setup(app)
     app.router.add_get("/agent/ws", hub.handle)
     app.router.add_get("/", _root)
     app.router.add_get("/app/", _page("app"))
