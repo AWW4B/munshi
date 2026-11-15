@@ -108,6 +108,8 @@ def combine(heuristic: LanguageGuess, model_language: str | None, model_confiden
     # (Pashto-only letters present), but confidence drops so a borderline case gets confirmed.
     if heuristic.language == "ps" and heuristic.confidence >= 0.9:
         return "ps", 0.6
+    if heuristic.language == "en" and heuristic.script == "latin" and heuristic.confidence >= 0.8:
+        return "en", max(0.6, min(0.9, heuristic.confidence))
     return model_language, round(model_confidence * (1 - 0.5 * heuristic.confidence), 2)
 
 

@@ -156,12 +156,14 @@ async def activity(request: web.Request) -> web.Response:
 
 @endpoint(*TENANT_ROLES)
 async def get_plan(request: web.Request) -> web.Response:
-    store, tenant = request.app[STORE], _tenant(request)
+    store, tenant, user = request.app[STORE], _tenant(request), request[USER]
     price = plan_price(tenant["plan"])
     today = datetime.now()
+    month_start = datetime(today.year, today.month, 1).timestamp()
     renews = f"1 {MONTHS[today.month % 12]}"
     return web.json_response({"name": tenant["plan"].title(), "price": f"Rs {price:,.0f} a month" if price else "Free during the pilot", "quota": tenant["monthly_query_quota"],
-                              "used": store.queries_this_month(tenant["id"]), "renews": renews, "invoices": []})
+                              "used": store.queries_this_month(tenant["id"]), "renews": renews, "invoices": [],
+                              "ai_usage": request.app[TELEMETRY].usage_for_plan(tenant["id"], user["id"], month_start)})
 
 
 @endpoint(*TENANT_ROLES)

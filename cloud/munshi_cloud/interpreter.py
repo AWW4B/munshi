@@ -26,7 +26,7 @@ from munshi_protocol.spec import AGGREGATES, MAX_LIMIT, OPERATORS, RELATIVE_DATE
 
 from . import answers, prompts
 from .catalogue import QUERIES
-from .language import NAMES
+from .language import NAMES, combine, detect
 from .llm import LLMClient, Trace
 
 INTENTS = ["query", "entry", "chat", "memory", "clarify", "unsupported"]
@@ -137,6 +137,8 @@ class Interpreter:
         result = await self.llm.complete(messages, system=SYSTEM_PROMPT, json_schema=INTERPRET_SCHEMA, schema_name="interpretation",
                                          want_logprobs=True, trace=trace)
         it = to_interpretation(result.json())
+        heuristic = detect(text, hint_language)
+        it.language, it.language_confidence = combine(heuristic, it.language, it.language_confidence)
         # A measured proxy next to the model's self-report: how sure the model was of the intent token it chose.
         # The lower of the two is used, so a confident-sounding but unlikely answer still gets confirmed.
         it.intent_probability = result.field_probability("intent")

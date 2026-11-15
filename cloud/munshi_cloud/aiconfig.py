@@ -46,9 +46,11 @@ DEFAULT_CAPS = {"temperature": True, "reasoning_effort": False, "logprobs": Fals
 # pricing pages (13 Nov 2026). Override with MUNSHI_PRICE_<MODEL>="in,out".
 TOKEN_PRICES = {"gpt-4o-mini": (0.15, 0.60), "gpt-4o": (2.50, 10.00), "gpt-6-luna": (0.10, 0.50), "gpt-6.1-terra": (1.00, 5.00)}
 # Speech: USD per hour of audio (STT) and per 1M characters (TTS). xAI figures are from docs.x.ai/developers/pricing.
-SPEECH_PRICES = {"xai:stt": 0.10, "xai:tts": 15.00, "azure:tts": 16.00, "azure:stt": 1.00, "openai:tts": 15.00, "openai:stt": 0.36}
+SPEECH_PRICES = {"xai:stt": 0.10, "xai:tts": 15.00, "azure:tts": 16.00, "azure:stt": 1.00,
+                 "openai:tts": 15.00, "openai:stt": 0.36, "groq:stt": 0.04}
 
-PROVIDER_KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "xai": "XAI_API_KEY", "azure": "AZURE_SPEECH_KEY"}
+PROVIDER_KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "xai": "XAI_API_KEY", "azure": "AZURE_SPEECH_KEY",
+                    "groq": "GROQ_API_KEY"}
 
 
 def model_caps(provider: str, model: str) -> dict:
@@ -87,8 +89,8 @@ class ModelConfig:
 
 @dataclass(frozen=True)
 class SpeechConfig:
-    provider: str = "xai"       # xai | openai | azure | browser (browser = the app's built-in Web Speech fallback)
-    model: str = ""             # STT: grok-voice-transcribe-2.0 / gpt-transcribe. TTS: xAI takes no model id
+    provider: str = "xai"       # xai | groq | openai | azure | browser (browser = the app's built-in Web Speech fallback)
+    model: str = ""             # STT: grok-voice-transcribe-2.0 / whisper-large-v3-turbo / gpt-transcribe. TTS: xAI takes no model id
     voice: str = ""             # TTS voice id: xAI eve|ara|rex..., Azure ur-PK-UzmaNeural...
     language: str = "ur"        # default language hint
     rate: float = 1.0           # TTS speed multiplier

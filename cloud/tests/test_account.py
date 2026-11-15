@@ -153,9 +153,23 @@ async def test_activity_does_not_leak_question_text_when_content_logging_is_off(
 
 async def test_plan_reports_usage_and_the_configured_price(desk, monkeypatch):
     await desk.ask("sales today")
+    store = desk.app[STORE]
+    owner_id = store.user_by_username("owner1")["id"]
+    store._conn.execute(
+        """INSERT INTO ai_requests
+           (id, created_at, tenant_id, user_id, channel, query, route, status, provider, model, input_tokens, output_tokens, cost_usd, total_ms)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        ("model-usage", time.time(), desk.tenant["id"], owner_id, "text", "Which customer owes the most?", "llm", "ok", "openai", "gpt-4o-mini", 2000, 120, 0.00037, 1500),
+    )
     status, plan = await desk.call("GET", "/api/plan")
-    assert status == 200 and set(plan) == {"name", "price", "quota", "used", "renews", "invoices"} and plan["name"] == "Pilot" and plan["quota"] == 1000 and plan["used"] == 1
+    assert status == 200 and set(plan) == {"name", "price", "quota", "used", "renews", "invoices", "ai_usage"} and plan["name"] == "Pilot" and plan["quota"] == 1000 and plan["used"] == 1
     assert plan["price"] == "Free during the pilot" and plan["invoices"] == [] and plan["renews"].startswith("1 ")
+    assert plan["ai_usage"]["mine"]["requests"] == 2
+    assert plan["ai_usage"]["mine"]["model_requests"] == 1
+    assert plan["ai_usage"]["mine"]["input_tokens"] == 2000
+    assert plan["ai_usage"]["mine"]["output_tokens"] == 120
+    assert plan["ai_usage"]["mine"]["cost_usd"] == pytest.approx(0.00037)
+    assert plan["ai_usage"]["recent"][0]["question"] == "Which customer owes the most?"
     monkeypatch.setenv("MUNSHI_PLANS", json.dumps([{"name": "Pilot", "price": 3500}]))
     assert (await desk.call("GET", "/api/plan"))[1]["price"] == "Rs 3,500 a month"
 

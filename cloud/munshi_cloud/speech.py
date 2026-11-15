@@ -8,6 +8,7 @@ Verified against official documentation on 13 Nov 2026 (docs/blueprint/02_ARCHIT
               No model id. Urdu, Punjabi and Pashto are not in the documented language list, so they are sent as "auto".
   Azure  STT  short-audio REST, WAV or OGG/Opus only. ps-AF and pa-IN are supported; ur-PK is not (ur-IN only).
   Azure  TTS  SSML REST. Voices: ur-PK-UzmaNeural/AsadNeural, ps-AF-LatifaNeural/GulNawazNeural, pa-IN-OjasNeural/VaaniNeural.
+  Groq        STT `whisper-large-v3-turbo` via the OpenAI-compatible audio transcriptions endpoint.
   OpenAI      STT `gpt-transcribe` (the other transcribe models and whisper-1 shut down 26 Feb 2027); TTS models shut down
               6 Jan 2027, so the OpenAI TTS adapter is kept only as a legacy option.
 
@@ -107,7 +108,7 @@ class SpeechService:
         if not audio or len(audio) > MAX_AUDIO_BYTES:
             raise SpeechError("The recording is empty or too long.")
         started = time.perf_counter()
-        handler = {"xai": self._stt_xai, "openai": self._stt_openai, "azure": self._stt_azure}.get(cfg.provider)
+        handler = {"xai": self._stt_xai, "groq": self._stt_groq, "openai": self._stt_openai, "azure": self._stt_azure}.get(cfg.provider)
         if handler is None:
             raise SpeechNotConfigured(f"Unknown speech-to-text provider {cfg.provider!r}.")
         try:
@@ -154,6 +155,19 @@ class SpeechService:
         detected = (languages[0] if isinstance(languages, list) and languages else data.get("language", "")) or ""
         # OpenAI documents no confidence for gpt-transcribe, so none is reported (the confidence gate treats None as "unknown").
         return Transcript(text=(data.get("text") or "").strip(), language=_iso(str(detected)), confidence=None,
+                          duration_s=float(data.get("duration") or 0), model=model)
+
+    async def _stt_groq(self, cfg: SpeechConfig, audio, content_type, language, keyterms) -> Transcript:
+        model = cfg.model or "whisper-large-v3-turbo"
+        form = aiohttp.FormData()
+        form.add_field("model", model)
+        if language:
+            form.add_field("language", language)
+        if keyterms:
+            form.add_field("prompt", "Shop terms: " + ", ".join(keyterms[:40]))
+        form.add_field("file", audio, filename="speech" + _extension(content_type), content_type=content_type)
+        data = await self._post("https://api.groq.com/openai/v1/audio/transcriptions", cfg, data=form)
+        return Transcript(text=(data.get("text") or "").strip(), language=_iso(str(data.get("language", "") or language or "")),
                           duration_s=float(data.get("duration") or 0), model=model)
 
     async def _stt_azure(self, cfg: SpeechConfig, audio, content_type, language, keyterms) -> Transcript:

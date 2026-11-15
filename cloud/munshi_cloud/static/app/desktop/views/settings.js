@@ -1,5 +1,5 @@
 // Settings: everything that is set once and left alone. One section at a time.
-import { h, icon, seg, switchEl, field, moneyInput, select, openDialog, askPin, toast, previewTag, ago, fmtMoney, toCsv, downloadText, emptyState } from "/common/lib.js";
+import { h, icon, seg, switchEl, field, moneyInput, select, openDialog, askPin, toast, previewTag, ago, fmtMoney, fmtNumber, toCsv, downloadText, emptyState } from "/common/lib.js";
 import { t, getLang, setLang } from "/common/i18n.js";
 import { resultToast } from "/common/data.js";
 import { pageHead, loadInto, mono, statusTag, meter, actionButton } from "../ui.js";
@@ -155,9 +155,36 @@ export default async function settings(page, route, ctx) {
   /* ---------- Plan and usage ---------- */
   function plan() {
     const body = h("div");
-    loadInto(body, ctx, () => data.plan(), ({ data: p, preview: pv }) => h("div", { class: "stack-lg" },
-      block(t("Your plan"), [row(p.name, p.price, h("span", { class: "tag tag-ok" }, t("Current"))), h("div", { class: "stack" }, h("div", { class: "spread" }, h("span", { class: "muted" }, t("Questions this month")), h("b", { class: "num" }, `${p.used} / ${p.quota}`)), meter(p.used / p.quota, p.used / p.quota > 0.85 ? "warn" : "")), h("p", { class: "hint" }, t("Renews on {date}.", { date: p.renews }))], { preview: pv }),
-      block(t("Invoices"), h("table", { class: "table" }, h("thead", null, h("tr", null, h("th", null, t("Invoice")), h("th", null, t("Period")), h("th", { class: "num" }, t("Amount")), h("th", null, t("Status")))), h("tbody", null, p.invoices.map((i) => h("tr", null, h("td", null, i.id), h("td", null, i.period), h("td", { class: "num" }, fmtMoney(i.amount)), h("td", null, h("span", { class: "tag" }, t(i.status))))))), { preview: pv })), { lines: 3 });
+    const usd = (v) => `$${Number(v || 0).toFixed(6)}`;
+    const tokens = (u = {}) => Number(u.input_tokens || 0) + Number(u.output_tokens || 0);
+    const usageTile = (label, value, note) => h("div", null, h("div", { class: "stat-label" }, label), h("div", { class: "stat-value num" }, value), note && h("div", { class: "stat-note" }, note));
+    const routeLabel = (r) => r.route === "catalogue" ? t("Standard lookup") : (r.model || r.provider || tokens(r) || r.cost_usd ? t("AI lookup") : t("Standard lookup"));
+    loadInto(body, ctx, () => data.plan(), ({ data: p, preview: pv }) => {
+      const usage = p.ai_usage ?? {};
+      const mine = usage.mine ?? {};
+      const shop = usage.shop ?? {};
+      const recent = usage.recent ?? [];
+      return h("div", { class: "stack-lg" },
+        block(t("Your plan"), [row(p.name, p.price, h("span", { class: "tag tag-ok" }, t("Current"))), h("div", { class: "stack" }, h("div", { class: "spread" }, h("span", { class: "muted" }, t("Questions this month")), h("b", { class: "num" }, `${p.used} / ${p.quota}`)), meter(p.used / p.quota, p.used / p.quota > 0.85 ? "warn" : "")), h("p", { class: "hint" }, t("Renews on {date}.", { date: p.renews }))], { preview: pv }),
+        block(t("AI usage"), [
+          h("div", { class: "figure-row" },
+            usageTile(t("Your AI calls"), fmtNumber(mine.model_requests || 0), `${fmtNumber(tokens(mine))} ${t("tokens")}`),
+            usageTile(t("Your AI cost"), usd(mine.cost_usd), t("Estimated provider cost")),
+            usageTile(t("Shop AI calls"), fmtNumber(shop.model_requests || 0), `${fmtNumber(tokens(shop))} ${t("tokens")}`)),
+          h("dl", { class: "facts" },
+            h("dt", null, t("Your total questions")), h("dd", { class: "num" }, fmtNumber(mine.requests || 0)),
+            h("dt", null, t("Standard lookups")), h("dd", { class: "num" }, fmtNumber(mine.catalogue_requests || 0)),
+            h("dt", null, t("Average response time")), h("dd", { class: "num" }, mine.avg_ms ? `${fmtNumber(mine.avg_ms)} ms` : "-")),
+          h("p", { class: "hint" }, t("AI usage shows paid model calls separately from standard database lookups."))], { preview: pv }),
+        block(t("Recent AI activity"), recent.length ? h("div", { class: "table-wrap" }, h("table", { class: "table" },
+          h("thead", null, h("tr", null, h("th", null, t("Question")), h("th", null, t("Type")), h("th", { class: "num" }, t("Tokens")), h("th", { class: "num" }, t("Cost")))),
+          h("tbody", null, recent.map((r) => h("tr", null,
+            h("td", { dir: "auto" }, r.question || t("Question text not stored")),
+            h("td", null, h("span", { class: r.route === "catalogue" ? "tag" : "tag tag-ok" }, routeLabel(r))),
+            h("td", { class: "num" }, fmtNumber(tokens(r))),
+            h("td", { class: "num" }, usd(r.cost_usd))))))) : emptyState({ icon: "list", title: t("No AI usage yet"), body: t("Ask a question with AI and it will appear here.") }), { preview: pv }),
+        block(t("Invoices"), h("table", { class: "table" }, h("thead", null, h("tr", null, h("th", null, t("Invoice")), h("th", null, t("Period")), h("th", { class: "num" }, t("Amount")), h("th", null, t("Status")))), h("tbody", null, p.invoices.map((i) => h("tr", null, h("td", null, i.id), h("td", null, i.period), h("td", { class: "num" }, fmtMoney(i.amount)), h("td", null, h("span", { class: "tag" }, t(i.status))))))), { preview: pv }));
+    }, { lines: 3 });
     return body;
   }
 

@@ -185,3 +185,60 @@ class Telemetry:
         return self.store._all(
             """SELECT r.tenant_id, ROUND(SUM(c.cost_usd), 4) AS cost_usd, SUM(c.input_tokens) AS input_tokens, SUM(c.output_tokens) AS output_tokens
                FROM ai_calls c JOIN ai_requests r ON r.id = c.request_id WHERE c.created_at >= ? GROUP BY r.tenant_id""", (since,))
+
+    def usage_for_plan(self, tenant_id: str, user_id: str, since: float) -> dict:
+        """Usage visible to a shop user: their model usage, the shop total, and recent AI activity."""
+
+        def summary(where: str, params: tuple) -> dict:
+            row = self.store._one(
+                f"""SELECT COUNT(*) AS requests,
+                          SUM(CASE WHEN route = 'catalogue' THEN 1 ELSE 0 END) AS catalogue_requests,
+                          SUM(CASE WHEN route IN ('llm', 'model') OR provider IS NOT NULL OR model IS NOT NULL
+                                    OR COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0) > 0
+                                    OR COALESCE(cost_usd, 0) > 0 THEN 1 ELSE 0 END) AS model_requests,
+                          COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                          COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                          COALESCE(SUM(cost_usd), 0) AS cost_usd,
+                          CAST(AVG(CASE WHEN total_ms > 0 THEN total_ms END) AS INTEGER) AS avg_ms,
+                          MAX(CASE WHEN route IN ('llm', 'model') OR provider IS NOT NULL OR model IS NOT NULL THEN created_at END) AS last_model_at
+                   FROM ai_requests WHERE created_at >= ? AND {where}""",
+                (since, *params),
+            ) or {}
+            return {
+                "requests": int(row.get("requests") or 0),
+                "catalogue_requests": int(row.get("catalogue_requests") or 0),
+                "model_requests": int(row.get("model_requests") or 0),
+                "input_tokens": int(row.get("input_tokens") or 0),
+                "output_tokens": int(row.get("output_tokens") or 0),
+                "cost_usd": round(float(row.get("cost_usd") or 0), 6),
+                "avg_ms": int(row["avg_ms"]) if row.get("avg_ms") is not None else None,
+                "last_model_at": row.get("last_model_at"),
+            }
+
+        recent = self.store._all(
+            """SELECT id, created_at, query, route, status, provider, model, input_tokens, output_tokens, cost_usd, total_ms
+               FROM ai_requests
+               WHERE created_at >= ? AND tenant_id = ? AND user_id = ?
+               ORDER BY created_at DESC LIMIT 8""",
+            (since, tenant_id, user_id),
+        )
+        return {
+            "mine": summary("tenant_id = ? AND user_id = ?", (tenant_id, user_id)),
+            "shop": summary("tenant_id = ?", (tenant_id,)),
+            "recent": [
+                {
+                    "id": r["id"],
+                    "at": r["created_at"],
+                    "question": r["query"],
+                    "route": r["route"] or "-",
+                    "status": r["status"],
+                    "provider": r["provider"],
+                    "model": r["model"],
+                    "input_tokens": int(r["input_tokens"] or 0),
+                    "output_tokens": int(r["output_tokens"] or 0),
+                    "cost_usd": round(float(r["cost_usd"] or 0), 6),
+                    "total_ms": r["total_ms"],
+                }
+                for r in recent
+            ],
+        }

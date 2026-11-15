@@ -162,7 +162,18 @@ export function activity() {
 }
 
 export function plan() {
-  return { name: "Pilot", price: "Free during the pilot", quota: 1000, used: 214, renews: "1 December", invoices: [{ id: "INV-1104", period: "October 2026", amount: 0, status: "Free pilot" }, { id: "INV-1087", period: "September 2026", amount: 0, status: "Free pilot" }] };
+  return {
+    name: "Pilot", price: "Free during the pilot", quota: 1000, used: 214, renews: "1 December",
+    ai_usage: {
+      mine: { requests: 52, catalogue_requests: 40, model_requests: 12, input_tokens: 18400, output_tokens: 1600, cost_usd: 0.00372, avg_ms: 910, last_model_at: ts(2) },
+      shop: { requests: 214, catalogue_requests: 177, model_requests: 37, input_tokens: 59100, output_tokens: 6200, cost_usd: 0.01243, avg_ms: 840, last_model_at: ts(1) },
+      recent: [
+        { id: "usage1", at: ts(2), question: "Which customer owes the most?", route: "llm", status: "ok", provider: "openai", model: "gpt-4o-mini", input_tokens: 2289, output_tokens: 104, cost_usd: 0.000406, total_ms: 2989 },
+        { id: "usage2", at: ts(5), question: "sales today", route: "catalogue", status: "ok", provider: null, model: null, input_tokens: 0, output_tokens: 0, cost_usd: 0, total_ms: 42 },
+      ],
+    },
+    invoices: [{ id: "INV-1104", period: "October 2026", amount: 0, status: "Free pilot" }, { id: "INV-1087", period: "September 2026", amount: 0, status: "Free pilot" }],
+  };
 }
 
 export function connections() {
@@ -297,4 +308,3 @@ export function billing() {
     costPerTenant: [{ name: "Bilal Medical Store", cost: 1180, price: 0 }, { name: "Karachi Care Pharmacy", cost: 940, price: 3500 }],
   };
 }
-

@@ -1,7 +1,7 @@
 // Ask: a conversation with the shop's records. Every figure comes from the rows shown under the answer.
 import { h, icon, previewTag, toast, seg, fmtMoney, fmtNumber, ago, toCsv, downloadText, $ } from "/common/lib.js";
 import { t, speechLang } from "/common/i18n.js";
-import { canListen, canSpeak, listen, speak, stopSpeaking } from "/common/voice.js";
+import { canListenAny, canRecord, canSpeak, listen, recordAudio, speak, stopSpeaking } from "/common/voice.js";
 import { actionErrorText, cellText, label, spokenText, friendlyError } from "/common/answer.js";
 import { resultToast } from "/common/data.js";
 import { pageHead } from "../ui.js";
@@ -17,13 +17,54 @@ export default async function ask(page, route, ctx) {
   let session = null;
 
   const input = h("input", { class: "ask-input", type: "text", dir: "auto", maxlength: 500, autocomplete: "off", "aria-label": t("Your question"), placeholder: t("Ask about customers, sales, stock or expiry") });
-  const mic = canListen && h("button", { class: "btn btn-quiet btn-icon", type: "button", "aria-label": t("Speak"), onclick: () => {
+  const voiceWave = h("div", { class: "ask-wave", hidden: true, "aria-live": "polite" },
+    h("span", { class: "bars-live", "aria-hidden": "true" }, [1, 2, 3, 4, 5].map(() => h("i"))),
+    h("span", { class: "ask-wave-text" }, t("Listening…")));
+  let listeningMode = "";
+  const showListening = (label = t("Listening…")) => {
+    listeningMode = label;
+    voiceWave.querySelector(".ask-wave-text").textContent = label;
+    voiceWave.hidden = false;
+    input.hidden = true;
+    hero.classList.add("is-listening");
+    mic?.classList.add("is-live");
+  };
+  const hideListening = () => {
+    voiceWave.hidden = true;
+    input.hidden = false;
+    hero.classList.remove("is-listening");
+    mic?.classList.remove("is-live");
+    listeningMode = "";
+  };
+  const onVoiceError = (code) => {
+    session = null;
+    hideListening();
+    if (code === "not-allowed" || code === "service-not-allowed") toast(t("Allow the microphone to speak to Munshi."), { tone: "error" });
+    else if (code === "no-speech") toast(t("I did not hear anything. Try again."));
+    else if (code !== "aborted") toast(t("Voice did not work. You can type instead."), { tone: "error" });
+  };
+  const mic = canListenAny() && h("button", { class: "btn btn-quiet btn-icon", type: "button", "aria-label": t("Speak"), onclick: () => {
     if (session) { session.stop(); return; }
-    mic.classList.add("is-live");
-    session = listen({ lang: speechLang(), onInterim: (x) => { input.value = x; }, onResult: (x, confidence) => { input.value = x; submit(x, confidence); }, onEnd: () => { session = null; mic.classList.remove("is-live"); }, onError: (c) => { if (c === "not-allowed") toast(t("Allow the microphone to speak to Munshi."), { tone: "error" }); } });
+    stopSpeaking();
+    showListening();
+    session = canRecord()
+      ? recordAudio({ onDone: (blob) => { showListening(t("Understanding…")); submitVoice(blob); }, onError: onVoiceError })
+      : listen({
+        lang: speechLang(),
+        onInterim: () => {},
+        onResult: (x, confidence) => {
+          session = null;
+          hideListening();
+          input.value = x;
+          setTimeout(() => submit(x, confidence), 450);
+        },
+        onEnd: () => { if (session) { session = null; hideListening(); } },
+        onError: onVoiceError,
+      });
   } }, icon("mic", 20));
   const sendBtn = h("button", { class: "btn btn-primary", type: "button", onclick: () => submit(input.value) }, t("Ask"), icon("arrow-right", 18));
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(input.value); });
+  const hero = h("div", { class: "ask-hero" }, input, voiceWave, mic, sendBtn);
 
   const examples = (me.examples?.length ? me.examples : []).map((q) => h("button", { class: "chip", type: "button", dir: "auto", onclick: () => submit(q) }, q));
   const hello = h("div", { class: "convo-empty" }, h("h2", null, t("What would you like to know?")), h("p", { class: "muted" }, t("Ask in English, Urdu or Roman Urdu. Every answer shows the records behind it.")), h("div", { class: "row" }, examples));
@@ -31,7 +72,7 @@ export default async function ask(page, route, ctx) {
   page.replaceChildren(
     pageHead({ title: t("Ask"), subtitle: t("Your shop's records, in plain words.") }),
     h("div", { class: "ask-layout" },
-      h("div", { class: "ask-main" }, thread, h("div", { class: "composer" }, h("div", { class: "ask-hero" }, input, mic, sendBtn))),
+      h("div", { class: "ask-main" }, thread, h("div", { class: "composer" }, hero)),
       h("aside", { class: "ask-side" }, h("h2", null, t("Recent")), recents)));
   thread.append(hello);
 
@@ -160,6 +201,31 @@ export default async function ask(page, route, ctx) {
     } catch (error) {
       slot.replaceChildren(problemBlock(error, () => { exchange.remove(); busy = false; submit(question); }));
     }
+    busy = false;
+    exchange.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }
+
+  async function submitVoice(blob) {
+    if (busy) { session = null; hideListening(); return; }
+    busy = true;
+    stopSpeaking();
+    hello.remove();
+    const slot = h("div", { class: "exchange-a" }, h("span", { class: "sk sk-w-60" }), h("span", { class: "sk sk-w-30" }));
+    const exchange = h("section", { class: "exchange" }, h("p", { class: "exchange-q", dir: "auto" }, "…"), slot);
+    thread.append(exchange);
+    exchange.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    try {
+      const msg = await data.askVoice(blob, shop?.id);
+      const heard = msg.heard || "";
+      input.value = heard;
+      exchange.querySelector(".exchange-q").textContent = heard || "…";
+      slot.replaceChildren(msg.kind === "draft" ? draftBlock(msg) : msg.kind === "confirm" ? confirmBlock(msg, slot) : answerBlock(msg));
+      if (heard) addRecent(heard);
+    } catch (error) {
+      slot.replaceChildren(problemBlock(error, () => { exchange.remove(); busy = false; submitVoice(blob); }));
+    }
+    session = null;
+    hideListening();
     busy = false;
     exchange.scrollIntoView({ block: "nearest", behavior: "auto" });
   }

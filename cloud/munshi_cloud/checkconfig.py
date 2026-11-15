@@ -56,6 +56,10 @@ async def check(config: AIConfig, session_factory=aiohttp.ClientSession) -> list
                 elif variant.provider == "xai":
                     status, body = await _get(session, "https://api.x.ai/v1/tts/voices", {"Authorization": f"Bearer {variant.api_key}"})
                     row(kind, "xai", "ok" if status == 200 else "FAILED", "voices listed" if status == 200 else f"HTTP {status}: {body}")
+                elif variant.provider == "groq":
+                    model = variant.model or "whisper-large-v3-turbo"
+                    status, body = await _get(session, f"https://api.groq.com/openai/v1/models/{model}", {"Authorization": f"Bearer {variant.api_key}"})
+                    row(kind, "groq", "ok" if status == 200 else "FAILED", "model reachable" if status == 200 else f"HTTP {status}: {body}")
                 elif variant.provider == "azure":
                     status, body = await _get(session, f"https://{variant.region}.tts.speech.microsoft.com/cognitiveservices/voices/list", {"Ocp-Apim-Subscription-Key": variant.api_key})
                     row(kind, "azure", "ok" if status == 200 else "FAILED", "voices listed" if status == 200 else f"HTTP {status}: {body}")

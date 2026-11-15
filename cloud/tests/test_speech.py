@@ -52,7 +52,7 @@ class FakeSession:
 @pytest.fixture(autouse=True)
 def reset(monkeypatch):
     FakeSession.requests, FakeSession.responses = [], []
-    for name in ("XAI_API_KEY", "AZURE_SPEECH_KEY", "OPENAI_API_KEY"):
+    for name in ("XAI_API_KEY", "GROQ_API_KEY", "AZURE_SPEECH_KEY", "OPENAI_API_KEY"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -123,6 +123,20 @@ async def test_openai_gpt_transcribe_uses_the_plural_languages_field_and_reports
     assert FakeSession.requests[0]["url"] == "https://api.openai.com/v1/audio/transcriptions"
     assert form["languages"] == "en" and "language" not in form and form["model"] == "gpt-transcribe" and "Panadol" in form["prompt"]
     assert result.confidence is None and result.language == "en"
+
+
+async def test_groq_whisper_large_v3_turbo_transcription_request(monkeypatch):
+    svc = service(monkeypatch, {"MUNSHI_STT_PROVIDER": "groq", "MUNSHI_STT_MODEL": "whisper-large-v3-turbo"}, keys=("GROQ_API_KEY",))
+    FakeSession.responses = [(200, {"text": "aaj ki bikri", "language": "ur"})]
+    trace = Trace()
+    result = await svc.transcribe(b"webm-bytes", "audio/webm", language="ur", keyterms=["Panadol"], trace=trace)
+    request = FakeSession.requests[0]
+    form = dict(request["form"])
+    assert request["url"] == "https://api.groq.com/openai/v1/audio/transcriptions"
+    assert request["headers"]["Authorization"] == "Bearer test-key-groq_api_key"
+    assert form["model"] == "whisper-large-v3-turbo" and form["language"] == "ur" and "Panadol" in form["prompt"]
+    assert result.text == "aaj ki bikri" and result.language == "ur" and result.provider == "groq"
+    assert trace.calls[0].component == "stt" and trace.calls[0].provider == "groq"
 
 
 async def test_transcription_errors_are_clean_and_secret_free(monkeypatch):

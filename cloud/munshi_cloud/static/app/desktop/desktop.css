@@ -36,9 +36,20 @@
 [dir="rtl"] .ask-hero { padding: 6px var(--s-4) 6px 6px; }
 .ask-hero:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .ask-input { flex: 1 1 auto; min-width: 0; min-height: 46px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-md); outline: none; }
+.ask-wave { flex: 1 1 auto; min-width: 0; min-height: 46px; display: flex; align-items: center; gap: var(--s-3); color: var(--ink-2); font-size: var(--text-md); }
+.ask-wave[hidden] { display: none; }
+.ask-wave .bars-live { height: 24px; }
+.bars-live { display: inline-flex; align-items: center; gap: 4px; height: 28px; }
+.bars-live i { width: 4px; height: 100%; border-radius: 2px; background: var(--accent); transform-origin: center; animation: voice 1s ease-in-out infinite; }
+.bars-live i:nth-child(2) { animation-delay: -0.2s; }
+.bars-live i:nth-child(3) { animation-delay: -0.4s; }
+.bars-live i:nth-child(4) { animation-delay: -0.6s; }
+.bars-live i:nth-child(5) { animation-delay: -0.8s; }
+.ask-hero.is-listening { border-color: color-mix(in srgb, var(--accent) 58%, var(--rule-strong)); box-shadow: 0 0 0 3px var(--accent-soft); }
 .ask-hero .btn { min-height: 44px; }
 .btn-icon.is-live { background: var(--accent-soft); color: var(--accent-ink); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.6; } }
+@keyframes voice { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
 .today-chips { margin-top: var(--s-3); }
 .section > .figure-row { border-block: 1px solid var(--rule); }
 .stat-btn { appearance: none; display: flex; flex-direction: column; justify-content: flex-start; }
@@ -179,5 +190,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dx-page, .exchange { animation: none; }
+  .bars-live i { animation: none; transform: scaleY(0.6); }
   .btn-icon.is-live { animation: none; }
 }

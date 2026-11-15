@@ -42,15 +42,16 @@ def test_memory_and_compaction_instances_inherit_primary_unless_overridden():
 def test_describe_never_contains_key_values(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-super-secret-value")
     monkeypatch.setenv("XAI_API_KEY", "xai-another-secret-value")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-third-secret-value")
     cfg = load_ai_config({})
     text = json.dumps(cfg.describe())
-    assert "super-secret" not in text and "another-secret" not in text
+    assert "super-secret" not in text and "another-secret" not in text and "third-secret" not in text
     assert cfg.describe()["primary"]["credentials"] == "configured" and cfg.describe()["stt"]["credentials"] == "configured"
     assert "sk-test" not in repr(cfg)
 
 
 def test_missing_credentials_are_reported_not_raised(monkeypatch):
-    for name in ("OPENAI_API_KEY", "XAI_API_KEY", "AZURE_SPEECH_KEY", "ANTHROPIC_API_KEY"):
+    for name in ("OPENAI_API_KEY", "XAI_API_KEY", "GROQ_API_KEY", "AZURE_SPEECH_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     cfg = load_ai_config({})
     assert not cfg.primary.configured and not cfg.stt.configured and not cfg.tts.configured

@@ -17,11 +17,13 @@ import sys
 from aiohttp import web
 
 from .app import Settings, configure_logging, create_app
+from .envfile import load_env_file
 from .security import MIN_PASSWORD_LENGTH, hash_password
 from .store import Store
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_env_file()
     parser = argparse.ArgumentParser(prog="munshi-cloud")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("serve")
