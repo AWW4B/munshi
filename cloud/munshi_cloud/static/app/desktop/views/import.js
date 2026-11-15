@@ -2,10 +2,11 @@
 import { h, icon, tabs, go, fmtMoney, fmtNumber, previewTag, skeleton, errorState } from "/common/lib.js";
 import { t, speechLang } from "/common/i18n.js";
 import { canSpeak, speak } from "/common/voice.js";
+import { resultToast } from "/common/data.js";
 import { pageHead, actionButton } from "../ui.js";
 
 export default async function importView(page, route, ctx) {
-  const { data } = ctx;
+  const { data, me } = ctx;
   let mode = route.query.mode === "scan" ? "scan" : "file";
   const stage = h("div", { class: "import-stage" });
   const modeTabs = tabs([{ id: "file", label: t("A spreadsheet") }, { id: "scan", label: t("A photo of a bill or khata page") }], mode, (id) => { mode = id; choose(); });
@@ -20,6 +21,7 @@ export default async function importView(page, route, ctx) {
   function choose() {
     const isFile = mode === "file";
     const input = h("input", { type: "file", class: "sr-only", id: "import-file", accept: isFile ? ".xlsx,.xls,.csv" : "image/*", ...(isFile ? {} : { capture: "environment" }) });
+    const discovery = h("div");
     const zone = h("label", { class: "dropzone", for: "import-file", tabindex: 0 },
       icon(isFile ? "upload" : "camera", 28),
       h("b", null, isFile ? t("Choose a file, or drop it here") : t("Take or choose a photo")),
@@ -33,7 +35,32 @@ export default async function importView(page, route, ctx) {
       h("ul", { class: "list hints" },
         h("li", null, icon("check", 16), h("span", null, isFile ? t("Columns are matched for you: names, phone numbers, products, quantities and balances.") : t("Handwriting is read as a draft. You check every line before it is saved."))),
         h("li", null, icon("check", 16), h("span", null, t("Nothing is saved until you approve the summary."))),
-        h("li", null, icon("check", 16), h("span", null, t("Duplicates and clashes with your current records are shown first.")))));
+        h("li", null, icon("check", 16), h("span", null, t("Duplicates and clashes with your current records are shown first.")))),
+      discovery);
+    paintDiscovery(discovery);
+  }
+
+  async function paintDiscovery(host) {
+    try {
+      const r = await data.posDiscoveryPermission();
+      const allowed = Boolean(r.data.allowed);
+      host.replaceChildren(h("div", { class: "draft draft-plain" },
+        h("div", { class: `banner ${allowed ? "banner-ok" : "banner-warn"}` },
+          icon(allowed ? "check" : "lock", 18),
+          h("div", null,
+            h("b", null, t("Connect existing POS")),
+            h("p", null, t("Munshi will ask permission before reading table names, column names, safe sample rows or row counts.")),
+            h("p", { class: "muted" }, allowed ? t("Discovery is allowed") : t("Discovery is not allowed"))),
+          me.role === "owner"
+            ? actionButton(allowed ? t("Revoke permission") : t("Allow schema discovery"), allowed ? "x" : "check", async () => {
+                const updated = await data.setPosDiscoveryPermission(!allowed);
+                resultToast(updated, !allowed ? t("Schema discovery allowed") : t("Schema discovery stopped"), `${t("Preview only")}: ${t("permission was not changed.")}`);
+                await paintDiscovery(host);
+              }, { variant: allowed ? "secondary" : "primary", small: true })
+            : h("span", { class: "muted" }, t("Only the owner can change this permission.")))));
+    } catch {
+      host.replaceChildren(h("div", { class: "banner banner-warn" }, icon("alert", 18), h("p", null, t("Could not load POS discovery permission."))));
+    }
   }
 
   async function begin(file) {

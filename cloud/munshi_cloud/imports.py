@@ -9,9 +9,9 @@ import uuid
 from aiohttp import web
 
 from . import prompts
-from .api import ASSISTANT, SHOP, TELEMETRY, USER, _json_body
+from .api import ASSISTANT, SHOP, STORE, TELEMETRY, TENANT_ROLES, USER, _json_body
 from .llm import LLMError, LLMNotConfigured, LLMRejected, LLMUnavailable, Trace
-from .shopapi import WRITERS, Abort, _audit, _shop, endpoint
+from .shopapi import OWNER, WRITERS, Abort, _audit, _shop, endpoint
 from .shopdata import UnreadableImport
 from .telemetry import new_request_id, session_ref
 
@@ -127,8 +127,36 @@ async def scan_page(request: web.Request) -> web.Response:
     return web.json_response({"draft_id": batch, "page": str(page.get("page", ""))[:120] or "Scanned page", "rows": rows})
 
 
+@endpoint(*TENANT_ROLES)
+async def pos_discovery_permission(request: web.Request) -> web.Response:
+    """Report whether the owner has allowed future POS schema discovery.
+
+    This endpoint does not inspect the customer's POS. Future adapter discovery must check this flag before reading
+    table names, column names, safe samples or counts.
+    """
+    return web.json_response(request.app[STORE].pos_discovery_permission(request[USER]["tenant_id"]))
+
+
+@endpoint(*OWNER)
+async def set_pos_discovery_permission(request: web.Request) -> web.Response:
+    """Owner-controlled consent for schema-only POS discovery."""
+    body = await _json_body(request)
+    allow = bool(body.get("allow"))
+    note = body.get("note") if isinstance(body.get("note"), str) else ""
+    store, user = request.app[STORE], request[USER]
+    if allow:
+        permission = store.grant_pos_discovery(user["tenant_id"], user["id"], note)
+        _audit(request, "pos_discovery.grant", {"scope": permission["scope"]})
+    else:
+        permission = store.revoke_pos_discovery(user["tenant_id"], user["id"])
+        _audit(request, "pos_discovery.revoke", {"scope": permission["scope"]})
+    return web.json_response({"ok": True, **permission})
+
+
 def add_import_routes(app: web.Application) -> None:
     r = app.router
     r.add_post("/api/import/preview", import_preview)
     r.add_post("/api/import/commit", import_commit)
     r.add_post("/api/scan", scan_page)
+    r.add_get("/api/pos-discovery/permission", pos_discovery_permission)
+    r.add_post("/api/pos-discovery/permission", set_pos_discovery_permission)

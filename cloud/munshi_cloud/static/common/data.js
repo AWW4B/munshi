@@ -26,6 +26,7 @@
 //   POST /api/team/join (public)   GET /api/memory  POST /api/memory  POST /api/memory/{id}/confirm|forget
 //   POST /api/import/preview (multipart) -> { file, found, mapping, issues }   POST /api/import/commit
 //   POST /api/scan (multipart image)     -> { draft_id, page, rows }   confirm all or some lines: POST /api/entries/{draft_id}/confirm { keep }
+//   GET|POST /api/pos-discovery/permission  owner consent before any POS schema discovery can run
 //   GET|POST /api/settings  GET /api/team  POST /api/team/invite  GET /api/activity  GET /api/plan  GET /api/connections
 //   POST /api/data/export  POST /api/data/delete
 // POST /api/ask may also return { kind: "draft", draft } when a spoken sentence is a transaction, not a question.
@@ -280,6 +281,12 @@ export function createData(api, getMe) {
     scanBill(file) { return mutateUpload("/api/scan", file, () => S.scanDraft(), { maxBytes: 4 * 1024 * 1024 }); },
     /** Save the lines the owner kept from a scanned page (all of them when keep is omitted). */
     confirmScan(draftId, keep) { return mutate(`/api/entries/${draftId}/confirm`, keep ? { keep } : {}); },
+    posDiscoveryPermission() {
+      return resolve("/api/pos-discovery/permission", { sample: async () => ({ allowed: false, scope: "schema_only", granted_at: null, granted_by: null, revoked_at: null, revoked_by: null }) });
+    },
+    setPosDiscoveryPermission(allow) {
+      return mutate("/api/pos-discovery/permission", { allow }, () => ({ ok: true, allowed: Boolean(allow), scope: "schema_only" }));
+    },
 
     /* ---------- Settings ---------- */
     async settings() {

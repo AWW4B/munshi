@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
     detail TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+CREATE TABLE IF NOT EXISTS pos_discovery_permissions (
+    tenant_id TEXT PRIMARY KEY REFERENCES tenants(id), allowed INTEGER NOT NULL DEFAULT 0,
+    scope TEXT NOT NULL DEFAULT 'schema_only', granted_by TEXT, granted_at REAL,
+    revoked_by TEXT, revoked_at REAL, note TEXT NOT NULL DEFAULT '');
 """
 
 
@@ -362,6 +366,37 @@ class Store:
                GROUP BY t.id ORDER BY t.name""",
             (_month_start(),),
         )
+
+    def pos_discovery_permission(self, tenant_id: str) -> dict:
+        row = self._one("SELECT * FROM pos_discovery_permissions WHERE tenant_id = ?", (tenant_id,))
+        if row is None:
+            return {"tenant_id": tenant_id, "allowed": False, "scope": "schema_only", "granted_by": None, "granted_at": None, "revoked_by": None, "revoked_at": None, "note": ""}
+        return {**row, "allowed": bool(row["allowed"])}
+
+    def grant_pos_discovery(self, tenant_id: str, user_id: str, note: str = "") -> dict:
+        now = time.time()
+        with self._tx() as c:
+            c.execute(
+                """INSERT INTO pos_discovery_permissions (tenant_id, allowed, scope, granted_by, granted_at, revoked_by, revoked_at, note)
+                   VALUES (?, 1, 'schema_only', ?, ?, NULL, NULL, ?)
+                   ON CONFLICT(tenant_id) DO UPDATE SET allowed = 1, scope = 'schema_only',
+                     granted_by = excluded.granted_by, granted_at = excluded.granted_at,
+                     revoked_by = NULL, revoked_at = NULL, note = excluded.note""",
+                (tenant_id, user_id, now, note[:500]),
+            )
+        return self.pos_discovery_permission(tenant_id)
+
+    def revoke_pos_discovery(self, tenant_id: str, user_id: str) -> dict:
+        now = time.time()
+        with self._tx() as c:
+            c.execute(
+                """INSERT INTO pos_discovery_permissions (tenant_id, allowed, scope, revoked_by, revoked_at, note)
+                   VALUES (?, 0, 'schema_only', ?, ?, '')
+                   ON CONFLICT(tenant_id) DO UPDATE SET allowed = 0, scope = 'schema_only',
+                     revoked_by = excluded.revoked_by, revoked_at = excluded.revoked_at""",
+                (tenant_id, user_id, now),
+            )
+        return self.pos_discovery_permission(tenant_id)
 
     def audit(self, action: str, detail: dict, actor_id: str | None = None, tenant_id: str | None = None) -> None:
         with self._tx() as c:

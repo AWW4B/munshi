@@ -117,6 +117,8 @@ _AUDIT_TEXT = {
     "reminder.create": ("command", lambda d: f"Reminder to {d.get('customer')}: {d.get('status')}", "Tap"),
     "stock.adjust": ("entry", lambda d: f"Stock count of {d.get('product')} corrected by {d.get('change'):+g}", "Tap"),
     "import.commit": ("import", lambda d: f"Imported {d.get('created', 0)} records from {d.get('file', 'a file')}", "Tap"),
+    "pos_discovery.grant": ("security", lambda d: "Allowed POS schema discovery", "Tap"),
+    "pos_discovery.revoke": ("security", lambda d: "Stopped POS schema discovery", "Tap"),
     "team.invite": ("security", lambda d: f"Invited a {d.get('role')}", "Tap"),
     "team.join": ("security", lambda d: f"A new {d.get('role')} joined", "-"),
     "data.export": ("security", lambda d: "Downloaded an export of all data", "PIN"),
