@@ -126,6 +126,19 @@ def validate_spec(raw: Any) -> dict:
     }
 
 
+def available_spec(raw: dict, datasets: dict[str, list[str]] | None) -> bool:
+    """Whether a validated spec can be answered by the connected adapter's logical fields."""
+    if datasets is None:
+        return True  # fixed, complete catalog agent
+    spec = validate_spec(raw)
+    if spec["dataset"] not in datasets:
+        return False
+    used = {s["column"] for s in spec["select"] if s["column"] != "*"}
+    used.update(f["column"] for f in spec["filters"])
+    used.update(spec["group_by"])
+    return used <= set(datasets[spec["dataset"]])
+
+
 def _filter(item: Any, column) -> dict:
     item = _obj(item, {"column", "op", "value"}, "filter")
     col = column(item.get("column"))

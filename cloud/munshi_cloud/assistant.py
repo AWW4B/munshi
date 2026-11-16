@@ -21,6 +21,7 @@ import time
 from dataclasses import dataclass, field
 
 from munshi_protocol import SpecError, validate_spec
+from munshi_protocol.spec import available_spec
 
 from . import answers, catalogue
 from .aiconfig import AIConfig
@@ -209,13 +210,17 @@ class Assistant:
 
         # 5. Understanding
         matched = None if looks_like_entry(text) else catalogue.match(text)
+        available = self.hub.available_datasets(shop["id"])
+        if matched and not available_spec(catalogue.build(matched[0], matched[1]), available):
+            matched = None  # let the interpreter plan using only this POS's approved fields
         if matched and guess.confidence >= self.config.policy.language_min:
             it = Interpretation(language=guess.language, language_confidence=guess.confidence, intent="query", interpretation=text, interpretation_english=text,
                                 interpretation_confidence=0.95, translation_confidence=1.0, action="catalogue", catalogue_id=matched[0], params=matched[1], source="catalogue")
         elif self.interpreter.enabled:
             history = [{"role": m["role"], "content": m["content"]} for m in self.memory.messages(thread["id"], limit=6)]
             try:
-                it = await self.interpreter.interpret(text, history=history, context=package.text, hint_language=guess.language, trace=turn.trace)
+                it = await self.interpreter.interpret(text, history=history, context=package.text, hint_language=guess.language, trace=turn.trace,
+                                                      available_datasets=available)
             except LLMUnavailable as exc:
                 return self._finish(turn, {"kind": "message", "answer": "The assistant is busy. Please try again shortly.", "retry": True, "status_code": 503},
                                     "error", error=str(exc)[:300])

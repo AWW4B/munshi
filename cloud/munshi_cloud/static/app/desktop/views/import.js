@@ -50,7 +50,12 @@ export default async function importView(page, route, ctx) {
           h("div", null,
             h("b", null, t("Connect existing POS")),
             h("p", null, t("Munshi will ask permission before reading table names, column names, safe sample rows or row counts.")),
-            h("p", { class: "muted" }, allowed ? t("Discovery is allowed") : t("Discovery is not allowed"))),
+            h("p", { class: "muted" }, allowed ? t("Discovery is allowed") : t("Discovery is not allowed")),
+            h("details", null,
+              h("summary", null, t("Set up the agent on your POS computer")),
+              h("p", null, t("Install Munshi Agent on the computer that holds your POS database. Open its private setup link and approve each step there.")),
+              h("code", null, "python -m munshi_agent discover"),
+              h("p", { class: "muted" }, t("The current discovery connector supports SQLite. Ask your administrator for an enrollment code to connect it to Munshi."))))),
           me.role === "owner"
             ? actionButton(allowed ? t("Revoke permission") : t("Allow schema discovery"), allowed ? "x" : "check", async () => {
                 const updated = await data.setPosDiscoveryPermission(!allowed);

@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 
 from munshi_protocol import DATASETS
-from munshi_protocol.spec import AGGREGATES, MAX_LIMIT, OPERATORS, RELATIVE_DATES
+from munshi_protocol.spec import AGGREGATES, MAX_LIMIT, OPERATORS, RELATIVE_DATES, available_spec
 
 from . import answers, prompts
 from .catalogue import QUERIES
@@ -102,11 +102,14 @@ class Interpretation:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
 
-def _system_prompt() -> str:
+def _system_prompt(available_datasets: dict[str, list[str]] | None = None) -> str:
     datasets = "\n".join(
-        f"- {d.name}: {d.description}\n" + "\n".join(f"    {c.name} ({c.type}): {c.description}" for c in d.columns) for d in DATASETS.values()
+        f"- {d.name}: {d.description}\n" + "\n".join(f"    {c.name} ({c.type}): {c.description}" for c in d.columns
+                                                    if available_datasets is None or c.name in available_datasets.get(d.name, []))
+        for d in DATASETS.values() if available_datasets is None or d.name in available_datasets
     )
-    catalogue = "\n".join(f"- {q.id}{' (needs amount)' if q.params else ''}: {q.description}" for q in QUERIES.values())
+    catalogue = "\n".join(f"- {q.id}{' (needs amount)' if q.params else ''}: {q.description}" for q in QUERIES.values()
+                          if available_spec(q.build(**{name: 0 for name in q.params}), available_datasets))
     text = prompts.load("interpreter")
     for token, value in {"@@CATALOGUE@@": catalogue, "@@DATASETS@@": datasets, "@@AGGREGATES@@": "|".join(AGGREGATES), "@@OPERATORS@@": "|".join(OPERATORS),
                          "@@MAX_LIMIT@@": str(MAX_LIMIT), "@@RELATIVE_DATES@@": "|".join(RELATIVE_DATES)}.items():
@@ -125,7 +128,8 @@ class Interpreter:
     def enabled(self) -> bool:
         return self.llm.enabled
 
-    async def interpret(self, text: str, *, history: list[dict], context: str, hint_language: str, trace: Trace, force_entry: bool = False) -> Interpretation:
+    async def interpret(self, text: str, *, history: list[dict], context: str, hint_language: str, trace: Trace, force_entry: bool = False,
+                        available_datasets: dict[str, list[str]] | None = None) -> Interpretation:
         messages = []
         if context:
             messages.append({"role": "user", "content": f"[Context for this owner, not a question]\n{context}"})
@@ -134,7 +138,8 @@ class Interpreter:
             messages.append({"role": m["role"], "content": m["content"][:600]})
         note = "\n[The owner pressed 'record an entry': the intent must be entry, or clarify if the transaction is unclear.]" if force_entry else ""
         messages.append({"role": "user", "content": f"[Likely language: {NAMES.get(hint_language, 'Urdu')}]{note}\n{text}"})
-        result = await self.llm.complete(messages, system=SYSTEM_PROMPT, json_schema=INTERPRET_SCHEMA, schema_name="interpretation",
+        system = SYSTEM_PROMPT if available_datasets is None else _system_prompt(available_datasets)
+        result = await self.llm.complete(messages, system=system, json_schema=INTERPRET_SCHEMA, schema_name="interpretation",
                                          want_logprobs=True, trace=trace)
         it = to_interpretation(result.json())
         heuristic = detect(text, hint_language)

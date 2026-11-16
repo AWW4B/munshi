@@ -129,11 +129,7 @@ async def scan_page(request: web.Request) -> web.Response:
 
 @endpoint(*TENANT_ROLES)
 async def pos_discovery_permission(request: web.Request) -> web.Response:
-    """Report whether the owner has allowed future POS schema discovery.
-
-    This endpoint does not inspect the customer's POS. Future adapter discovery must check this flag before reading
-    table names, column names, safe samples or counts.
-    """
+    """Owner gate for connecting a discovered POS; local steps require separate consent."""
     return web.json_response(request.app[STORE].pos_discovery_permission(request[USER]["tenant_id"]))
 
 
@@ -141,7 +137,9 @@ async def pos_discovery_permission(request: web.Request) -> web.Response:
 async def set_pos_discovery_permission(request: web.Request) -> web.Response:
     """Owner-controlled consent for schema-only POS discovery."""
     body = await _json_body(request)
-    allow = bool(body.get("allow"))
+    if type(body.get("allow")) is not bool:
+        raise Abort(400, "Choose allow or revoke explicitly.")
+    allow = body["allow"]
     note = body.get("note") if isinstance(body.get("note"), str) else ""
     store, user = request.app[STORE], request[USER]
     if allow:
@@ -150,6 +148,8 @@ async def set_pos_discovery_permission(request: web.Request) -> web.Response:
     else:
         permission = store.revoke_pos_discovery(user["tenant_id"], user["id"])
         _audit(request, "pos_discovery.revoke", {"scope": permission["scope"]})
+        from .api import HUB
+        await request.app[HUB].revoke_discovery(user["tenant_id"])
     return web.json_response({"ok": True, **permission})
 
 

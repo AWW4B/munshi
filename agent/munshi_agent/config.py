@@ -26,6 +26,7 @@ class AgentConfig:
     agent_id: str
     db_path: str
     query_timeout_s: float = 5.0
+    adapter_path: str | None = None
 
     @property
     def ws_url(self) -> str:

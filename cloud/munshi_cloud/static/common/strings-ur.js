@@ -1,5 +1,8 @@
 // Urdu translations, keyed by the English source string. Wording should be reviewed by a native speaker before launch.
 export const UR = {
+ "Set up the agent on your POS computer": "اپنے پی او ایس کمپیوٹر پر ایجنٹ سیٹ کریں",
+ "Install Munshi Agent on the computer that holds your POS database. Open its private setup link and approve each step there.": "جس کمپیوٹر پر آپ کا پی او ایس ڈیٹابیس ہے وہاں منشی ایجنٹ انسٹال کریں۔ اس کا نجی سیٹ اپ لنک کھولیں اور ہر مرحلے کی اجازت دیں۔",
+ "The current discovery connector supports SQLite. Ask your administrator for an enrollment code to connect it to Munshi.": "موجودہ کنیکٹر SQLite کو سپورٹ کرتا ہے۔ اسے منشی سے جوڑنے کے لیے اپنے منتظم سے اندراج کا کوڈ لیں۔",
  "Current PIN": "موجودہ پن",
  "Done": "ہو گیا",
  "Give this one-time code to your team member. It works for 7 days.": "یہ ایک بار کا کوڈ اپنے ساتھی کو دیں۔ یہ 7 دن تک چلتا ہے۔",

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect your POS · Munshi Agent</title>
+  <link rel="stylesheet" href="/assets/setup.css">
+  <script src="/assets/setup.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">munshi<span>LOCAL AGENT</span></a><span class="badge">On this computer</span></header>
+  <main>
+    <div class="intro"><p class="eyebrow">YOUR POS. YOUR PERMISSION.</p><h1>Connect the business<br>you already run.</h1><p>Find your POS database, review what Munshi can read, and approve each step. Your database stays on this computer.</p></div>
+    <div class="toolbar"><span id="connection">Local setup · SQLite connector</span><button id="revoke" class="quiet">Stop &amp; clear permissions</button></div>
+    <div id="error" role="alert" hidden></div>
+    <section id="approvals" aria-live="polite" aria-label="Waiting for your permission"></section>
+    <div class="layout"><div class="steps">
+      <section class="card"><div class="step-label">01 / FIND YOUR POS</div><h2>Choose where to look</h2><p>Enter the POS installation folder. The search checks file names, skips hidden and dependency folders, and never follows links.</p><label for="folder">POS folder</label><div class="row"><input id="folder" placeholder="C:\POS or /home/you/my-pos" autocomplete="off"><button id="scan">Review search</button></div><div id="files"></div><button id="resume" class="quiet">Load a previously approved connection</button></section>
+      <section class="card"><div class="step-label">02 / UNDERSTAND THE DATABASE</div><h2>Inspect with permission</h2><p id="database-label">Choose a database from your search results first.</p><button id="schema" disabled>Review schema access</button><div id="schema-tables"></div></section>
+      <section class="card"><div class="step-label">03 / REVIEW WHAT FIELDS MEAN</div><h2>Map your POS to Munshi</h2><p>Suggestions need your review. This version maps columns from one table per dataset. Joins and calculated balances need a reviewed custom adapter. Amounts must be PKR and dates YYYY-MM-DD.</p><div class="row"><button id="suggest" disabled>Suggest locally</button><button id="ai" class="secondary" disabled>Ask AI to suggest</button></div><p id="ai-info" class="small"></p><div id="mapping"></div><button id="save" disabled>Review &amp; save mapping</button></section>
+      <section class="card"><div class="step-label">04 / TRY A READ-ONLY QUERY</div><h2>Check the result</h2><p>Select a mapped dataset and field. Every query needs a new approval.</p><div class="row"><label>Dataset<select id="query-dataset"></select></label><label>Field<select id="query-field"></select></label><label>Result<select id="query-aggregate"><option value="">First 10 rows</option><option value="sum">Total</option><option value="count">Count values</option><option value="max">Highest</option></select></label></div><button id="query" disabled>Review query</button></section>
+      <section class="card"><div class="step-label">05 / CONNECT TO MUNSHI</div><h2>Bring Ask AI to this POS</h2><p>In Munshi, the owner first enables discovery under Add your records. Your administrator supplies a one-time enrollment code. The agent connects outward; keep this screen open to approve incoming queries.</p><label for="cloud">Munshi server</label><input id="cloud" type="url" placeholder="https://your-munshi-server.example"><label for="code">One-time enrollment code</label><input id="code" type="password" autocomplete="off"><div class="row"><button id="enroll" disabled>Review enrollment</button><button id="cloud-connect" class="secondary" disabled>Connect enrolled agent</button></div></section>
+    </div><aside><section class="card result-card"><div class="step-label">LATEST RESULT</div><h2>What Munshi found</h2><p class="small">Results appear after you approve a step.</p><div id="result"><p class="empty">Ready when you are.</p></div></section><section class="card"><div class="step-label">PERMISSION HISTORY</div><div id="events"><p class="small">No operations approved yet.</p></div></section><section class="card"><div class="step-label">MAPPING AI USAGE</div><div id="usage"><p class="small">Local suggestions use no AI tokens.</p></div></section></aside></div>
+    <footer>Read-only access · Explicit approval · No database ports exposed</footer>
+  </main>
+</body>
+</html>

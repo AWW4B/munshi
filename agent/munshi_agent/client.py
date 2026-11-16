@@ -8,6 +8,7 @@ with capped exponential backoff and jitter.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import random
 
@@ -18,6 +19,8 @@ from munshi_protocol import messages as m
 from . import __version__, updater
 from .config import AgentConfig, ConfigStore
 from .executor import Executor, QueryTimeout
+from .adapters import MappedExecutor, load_adapter
+from pathlib import Path
 
 log = logging.getLogger("munshi.agent")
 
@@ -34,10 +37,17 @@ class FatalAuthError(Exception):
 
 
 class AgentClient:
-    def __init__(self, store: ConfigStore, config: AgentConfig | None = None):
+    def __init__(self, store: ConfigStore, config: AgentConfig | None = None, *, approval_callback=None):
         self.store = store
         self.config = config or store.load()
-        self.executor = Executor(self.config.db_path, self.config.query_timeout_s)
+        self.approval_callback = approval_callback
+        if self.config.adapter_path:
+            adapter = load_adapter(self.config.adapter_path)
+            if Path(adapter["database"]["path"]).resolve() != Path(self.config.db_path).resolve():
+                raise ValueError("Adapter does not match the enrolled database.")
+            self.executor = MappedExecutor(adapter, self.config.query_timeout_s)
+        else:
+            self.executor = Executor(self.config.db_path, self.config.query_timeout_s)
         self._slots = asyncio.Semaphore(MAX_CONCURRENT_QUERIES)
         self._stopping = asyncio.Event()
         self._restart_requested = False
@@ -80,13 +90,15 @@ class AgentClient:
                     "agent_version": __version__,
                     "protocol_version": PROTOCOL_VERSION,
                     "catalog_version": CATALOG_VERSION,
+                    "interactive_approval": bool(self.config.adapter_path),
+                    **({"datasets": {name: list(entry["columns"]) for name, entry in self.executor.mapping.items()}} if self.config.adapter_path else {}),
                 }
             )
             reply = await ws.receive_json(timeout=15)
             if reply.get("type") != m.HELLO_OK:
                 reason = reply.get("reason", "rejected")
                 log.error("cloud rejected agent: %s", reason)
-                if reason in m.FATAL_REJECTIONS:
+                if reason in m.FATAL_REJECTIONS or reason == "discovery_permission_required":
                     raise FatalAuthError(reason)
                 return
             log.info("connected to cloud as %s", self.config.agent_id)
@@ -122,15 +134,24 @@ class AgentClient:
             log.info("agent token rotated")
             await ws.send_json({"type": m.ROTATE_TOKEN_ACK, "request_id": message.get("request_id")})
         elif kind == m.UPDATE:
-            await self._update(ws, message, session)
+            if self.config.adapter_path:
+                await ws.send_json({"type": m.UPDATE_ACK, "request_id": message.get("request_id"), "ok": False,
+                                    "message": "Interactive discovery agents require a locally approved software update."})
+            else:
+                await self._update(ws, message, session)
         else:
             log.warning("ignored unknown message type %r", kind)
 
     async def _answer(self, message: dict) -> dict:
         request_id = message.get("request_id")
         try:
+            spec = copy.deepcopy(message.get("spec"))
+            if self.config.adapter_path:
+                self.executor.compile(spec)
+                if self.approval_callback is None or not await self.approval_callback(spec):
+                    raise SpecError("Query was not approved on the POS computer. Open the local agent setup screen and try again.")
             async with self._slots:
-                result = await asyncio.to_thread(self.executor.run, message.get("spec"))
+                result = await asyncio.to_thread(self.executor.run, spec)
             log.info("query %s on %s: %d rows in %dms", request_id, message.get("spec", {}).get("dataset"), len(result.rows), result.elapsed_ms)
             return {
                 "type": m.RESULT,

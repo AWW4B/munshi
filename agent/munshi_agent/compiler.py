@@ -25,7 +25,7 @@ class CompiledQuery:
     limit: int
 
 
-def compile_spec(raw_spec: dict, today: date) -> CompiledQuery:
+def compile_spec(raw_spec: dict, today: date, *, dataset_sql: dict[str, str] | None = None) -> CompiledQuery:
     """Raises SpecError for disallowed specs. The SQL fetches limit + 1 rows so truncation can be detected."""
     spec = validate_spec(raw_spec)
     params: list = []
@@ -52,7 +52,8 @@ def compile_spec(raw_spec: dict, today: date) -> CompiledQuery:
             value = [value]
         params.extend(_bind(v, today) for v in value)
 
-    sql = f"SELECT {', '.join(select_sql)} FROM ({DATASET_SQL[spec['dataset']]}) AS d"
+    sources = DATASET_SQL if dataset_sql is None else dataset_sql
+    sql = f"SELECT {', '.join(select_sql)} FROM ({sources[spec['dataset']]}) AS d"
     if where_sql:
         sql += " WHERE " + " AND ".join(where_sql)
     if spec["group_by"]:

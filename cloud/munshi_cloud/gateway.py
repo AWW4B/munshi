@@ -13,7 +13,8 @@ import secrets
 from dataclasses import dataclass, field
 
 from aiohttp import WSMsgType, web
-from munshi_protocol import CATALOG_VERSION, PROTOCOL_VERSION, parse_version
+from munshi_protocol import CATALOG_VERSION, PROTOCOL_VERSION, DATASETS, parse_version
+from munshi_protocol.spec import available_spec
 from munshi_protocol import messages as m
 
 from .store import Store
@@ -40,6 +41,9 @@ class AgentConnection:
     version: str
     ws: web.WebSocketResponse
     pending: dict[str, asyncio.Future] = field(default_factory=dict)
+    interactive_approval: bool = False
+    tenant_id: str | None = None
+    datasets: dict[str, list[str]] | None = None
 
 
 @dataclass
@@ -65,6 +69,10 @@ class AgentHub:
 
     def is_connected(self, shop_id: str) -> bool:
         return shop_id in self._by_shop
+
+    def available_datasets(self, shop_id: str) -> dict[str, list[str]] | None:
+        conn = self._by_shop.get(shop_id)
+        return conn.datasets if conn else None
 
     def connected_agent_ids(self) -> set[str]:
         return {c.agent_id for c in self._by_shop.values()}
@@ -121,6 +129,22 @@ class AgentHub:
             await reject(m.REJECT_REVOKED)
             return None
 
+        interactive = hello.get("interactive_approval") is True
+        if interactive and not self.store.pos_discovery_permission(agent["tenant_id"])["allowed"]:
+            await reject("discovery_permission_required")
+            return None
+        datasets = None
+        if interactive:
+            raw_datasets = hello.get("datasets")
+            if not isinstance(raw_datasets, dict) or not raw_datasets or any(
+                name not in DATASETS or not isinstance(columns, list) or not columns or
+                any(not isinstance(c, str) or DATASETS[name].column(c) is None for c in columns)
+                for name, columns in raw_datasets.items()
+            ):
+                await reject(m.REJECT_BAD_HELLO)
+                return None
+            datasets = {name: list(dict.fromkeys(columns)) for name, columns in raw_datasets.items()}
+
         version = str(hello.get("agent_version", "0"))
         if _version(version) < _version(self.min_agent_version) and self.update is None:
             await reject(m.REJECT_UPGRADE_REQUIRED)
@@ -128,7 +152,7 @@ class AgentHub:
 
         self.store.touch_agent(agent["id"], version)
         await ws.send_json({"type": m.HELLO_OK})
-        conn = AgentConnection(agent["id"], agent["shop_id"], version, ws)
+        conn = AgentConnection(agent["id"], agent["shop_id"], version, ws, interactive_approval=interactive, tenant_id=agent["tenant_id"], datasets=datasets)
         if self.update and _version(version) < _version(self.update.version):
             await conn.ws.send_json({"type": m.UPDATE, "version": self.update.version, "url": self.update.url, "sha256": self.update.sha256})
         return conn
@@ -160,7 +184,13 @@ class AgentHub:
         conn = self._by_shop.get(shop_id)
         if conn is None:
             raise AgentUnavailable()
-        reply = await self._request(conn, {"type": m.QUERY, "spec": spec}, timeout_s)
+        if conn.interactive_approval and not self.store.pos_discovery_permission(conn.tenant_id)["allowed"]:
+            raise AgentError("permission_required", "The owner revoked POS discovery permission.")
+        if not available_spec(spec, conn.datasets):
+            raise AgentError("unmapped", "This question needs fields that have not been mapped for your POS. Review the mapping on the POS computer.")
+        reply = await self._request(conn, {"type": m.QUERY, "spec": spec}, max(timeout_s, 75) if conn.interactive_approval else timeout_s)
+        if conn.interactive_approval and not self.store.pos_discovery_permission(conn.tenant_id)["allowed"]:
+            raise AgentError("permission_required", "The owner revoked POS discovery permission.")
         if reply.get("type") == m.ERROR:
             raise AgentError(reply.get("code", "error"), reply.get("message", "Query failed."))
         return reply
@@ -177,6 +207,12 @@ class AgentHub:
         conn = self._find(agent_id)
         if conn is not None:
             await conn.ws.close(message=b"revoked")
+
+    async def revoke_discovery(self, tenant_id: str) -> None:
+        """Cancel in-flight interactive queries when the owner withdraws permission."""
+        for conn in list(self._by_shop.values()):
+            if conn.interactive_approval and conn.tenant_id == tenant_id:
+                await conn.ws.close(message=b"discovery permission revoked")
 
     def _find(self, agent_id: str) -> AgentConnection | None:
         return next((c for c in self._by_shop.values() if c.agent_id == agent_id), None)
