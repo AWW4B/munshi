@@ -13,6 +13,7 @@ import argparse
 import getpass
 import os
 import sys
+import time
 
 from aiohttp import web
 
@@ -43,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
     dbm = sub.add_parser("db-migrate", help="Oracle only: apply any DDL file newer than the version this database records")
     dbm.add_argument("--target", choices=["core", "logs"], required=True)
     dbm.add_argument("--schema-owner", default="")
+    purge = sub.add_parser("logs-purge", help="delete rows from the Logs database that are past their retention period")
+    purge.add_argument("--dry-run", action="store_true", help="print what would be deleted and from where, and delete nothing")
     mig = sub.add_parser("migrate-to-postgres", help="copy an existing SQLite deployment into an empty PostgreSQL database")
     mig.add_argument("--from", dest="source", required=True, help="the SQLite file")
     mig.add_argument("--to", dest="target", required=True, help="postgresql://... (an empty database)")
@@ -105,6 +108,28 @@ def main(argv: list[str] | None = None) -> int:
             print()
             print(f"Next: python -m munshi_cloud db-setup --target {'logs' if args.target == 'core' else 'core'}, then python -m munshi_cloud doctor")
         return 0 if all(s.ok for s in steps) else 1
+    if args.command == "logs-purge":
+        from . import logretention
+        from .aiconfig import load_ai_config
+        from .db import open_logs_database
+        from .logstore import LogStore
+
+        keep_days = load_ai_config().privacy.retention_days
+        days = logretention.periods(privacy_retention_days=keep_days)
+        print("Retention: " + ", ".join(f"{group} {value} days" if value else f"{group} never purged" for group, value in days.items()))
+        logs_db = open_logs_database()
+        store = LogStore(logs_db) if logs_db is not None else Store(settings.db_path)
+        try:
+            if args.dry_run:
+                for rule, statement, params in logretention.plan(privacy_retention_days=keep_days):
+                    print(f"  would run: {statement}" + (f"   [cutoff {time.strftime('%Y-%m-%d', time.localtime(params[0]))}]" if params else ""))
+                return 0
+            removed = logretention.purge(store, privacy_retention_days=keep_days)
+            for table, count in removed.items():
+                print(f"[{'ok' if count >= 0 else 'FAILED':>6}] {table}: " + (f"{count} rows removed" if count >= 0 else "could not be purged; see the log"))
+            return 1 if any(c < 0 for c in removed.values()) else 0
+        finally:
+            store.close()
     if args.command == "doctor":
         from .setup import run_doctor
 

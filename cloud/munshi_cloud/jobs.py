@@ -18,7 +18,8 @@ from datetime import datetime
 from aiohttp import web
 
 from . import reads
-from .api import AICONFIG, ASSISTANT, HUB, MESSAGING, SHOP, STORE, TELEMETRY
+from . import logretention
+from .api import AICONFIG, ASSISTANT, HUB, LOGS, MESSAGING, SHOP, STORE, TELEMETRY
 from .gateway import AgentError, AgentUnavailable
 from .messaging import normalise_phone
 from .reminders import WAITING_EXPIRY_S, clamp_quiet, deliver, render, shop_display_name, shop_tz
@@ -60,6 +61,9 @@ async def run_retention(app: web.Application, now: float | None = None) -> dict:
     now = now or time.time()
     config, store = app[AICONFIG], app[STORE]
     removed = {"requests": app[TELEMETRY].purge(now), "memories": app[ASSISTANT].memory.purge(config.privacy.memory_retention_days)}
+    # Every other table in the Logs database, each with its own period. See logretention.py for why they differ.
+    logs = app.get(LOGS) or store
+    removed["logs"] = logretention.purge(logs, privacy_retention_days=config.privacy.retention_days, now=now)
     with store._tx() as c:
         removed["sessions"] = c.execute("DELETE FROM session_memory WHERE expires_at < ?", (now,)).rowcount
         removed["invites"] = c.execute("UPDATE invites SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", (now,)).rowcount

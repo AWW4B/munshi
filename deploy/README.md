@@ -195,7 +195,48 @@ systemctl show munshi -p MemoryCurrent
 free -h
 ```
 
-## 10. Reach it from your own machine
+## 10. Retention for the Logs database
+
+Every table in the Logs database is kept, but the rows are not kept forever, and not for the same length of time.
+The defaults:
+
+| Group | Keeps | Tables |
+|---|---|---|
+| content | 7 days | ai_context_snapshots, ai_context_items, ai_prompt_snapshots, ai_tool_calls |
+| usage | 30 days | ai_requests, ai_calls, ai_stage_timings, ai_memory_events, query_log |
+| evals | 365 days | eval_runs, eval_results |
+| keys | 400 days | ai_content_keys |
+
+Content goes first because it is the most sensitive and the least useful after a week. The wrapping keys are kept
+longest **on purpose**: deleting a key does not delete the rows it protects, it makes them permanently unreadable.
+`logretention.periods()` refuses a key period shorter than the longest content period and extends it instead.
+
+All four are set in `/etc/munshi/munshi.env` (`MUNSHI_RETENTION_*_DAYS`); `0` disables purging a group entirely.
+
+The running server already purges daily from its own job loop. Install the timer as well, so retention still
+happens when the server has been stopped for a while:
+
+```bash
+sudo install -m 644 /opt/munshi/deploy/munshi-purge.service /opt/munshi/deploy/munshi-purge.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now munshi-purge.timer
+systemctl list-timers munshi-purge --no-pager
+```
+
+To see what would go without deleting anything, and then to do it:
+
+```bash
+cd /opt/munshi
+set -a; . /etc/munshi/munshi.env; set +a
+/opt/munshi/venv/bin/python -m munshi_cloud logs-purge --dry-run
+/opt/munshi/venv/bin/python -m munshi_cloud logs-purge
+exit
+```
+
+The command opens the Logs database only. It cannot reach the Core database, and a failure on one table leaves the
+others alone and reports which one.
+
+## 11. Reach it from your own machine
 
 There is no domain yet, and the server listens on `127.0.0.1` only. Use an SSH tunnel:
 
@@ -209,7 +250,7 @@ apps use.
 
 See `deploy/TESTING.md` for what to point each client at while the tunnel is up.
 
-## 11. A domain, later
+## 12. A domain, later
 
 When there is a domain, do **not** open port 8080 and do not put the server on a public interface. Put a tunnel in
 front of it, so the VM needs no inbound firewall rule at all:

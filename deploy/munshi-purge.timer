@@ -1,0 +1,18 @@
+; Runs munshi-purge.service once a day, in the quiet hours for a Pakistani shop.
+;
+;   sudo systemctl enable --now munshi-purge.timer
+;   systemctl list-timers munshi-purge --no-pager       # when it next runs
+
+[Unit]
+Description=Munshi: daily Logs retention
+
+[Timer]
+; 03:20 local time. RandomizedDelaySec keeps it off the hour, where every other cron job on every other machine is.
+OnCalendar=*-*-* 03:20:00 Asia/Karachi
+RandomizedDelaySec=20m
+; If the VM was off at 03:20, run once it is back rather than skipping the day.
+Persistent=true
+Unit=munshi-purge.service
+
+[Install]
+WantedBy=timers.target

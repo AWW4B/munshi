@@ -27,9 +27,13 @@ Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s
 
-; 1 GB of memory and no swap by default: tell the kernel where the line is instead of letting the OOM killer find it.
-MemoryHigh=560M
-MemoryMax=720M
+; The Always Free shape reports about 956 MB usable, not 1 GB. Leave room for the kernel, sshd, the journal and the
+; purge timer, and tell the kernel where the line is instead of letting the OOM killer find it:
+;   MemoryHigh  the process is throttled and pushed to reclaim here. It is a brake, not a wall.
+;   MemoryMax   the wall. Past it the process is killed and systemd restarts it.
+; 600M leaves roughly a third of the machine for everything that is not Munshi.
+MemoryHigh=440M
+MemoryMax=600M
 ; Python's own allocator arenas are the main source of growth in a long-running aiohttp process.
 Environment=PYTHONMALLOC=malloc
 Environment=MALLOC_ARENA_MAX=2

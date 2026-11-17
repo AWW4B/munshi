@@ -1,0 +1,61 @@
+; Delete rows from the Logs database that are past their retention period.
+;
+;   sudo install -m 644 deploy/munshi-purge.service deploy/munshi-purge.timer /etc/systemd/system/
+;   sudo systemctl daemon-reload && sudo systemctl enable --now munshi-purge.timer
+;
+; The server already does this daily from its own job loop. This timer exists so retention still happens when the
+; server has been stopped for a while, and so it can be run and watched on its own:
+;
+;   sudo systemctl start munshi-purge           # now
+;   sudo journalctl -u munshi-purge -n 50       # what went
+;
+; Nothing here can touch the Core database: the command opens the Logs database only.
+
+[Unit]
+Description=Munshi: purge the Logs database past its retention period
+Documentation=file:///opt/munshi/deploy/README.md
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=munshi
+Group=munshi
+WorkingDirectory=/opt/munshi
+EnvironmentFile=/etc/munshi/munshi.env
+ExecStart=/opt/munshi/venv/bin/python -m munshi_cloud logs-purge
+
+; It runs beside the server on a small VM, so keep it modest. One DELETE per table, one transaction each.
+MemoryHigh=160M
+MemoryMax=220M
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+ReadOnlyPaths=/etc/munshi
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=munshi-purge
