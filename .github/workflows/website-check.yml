@@ -12,7 +12,6 @@ on:
       - "cloud/munshi_cloud/static/app/icon.svg"
       - "scripts/make_site.py"
       - "scripts/export_static_site.py"
-      - ".github/workflows/deploy-website.yml"
       - ".github/workflows/website-check.yml"
 
 permissions:
