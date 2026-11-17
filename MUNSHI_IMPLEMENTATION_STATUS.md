@@ -330,10 +330,10 @@ Plain JavaScript modules and CSS, no build step and no dependencies, served from
 
 ### Look and feel
 
-- "The khata, refined": warm paper canvas, ink text, hairline rules, one banyan-green accent used only for actions, selection and state. Money owed is terracotta and warnings are amber, never alarm red.
-- Albert Sans (variable, OFL-licensed, self-hosted from the `Skills` folder) for everything. Albert Sans has no tabular figures, so money columns are right-aligned but digits are not fixed-width.
-- Light and dark themes follow the device. Every text and background pair meets WCAG AA (checked by a test).
-- Motion is limited to 120–240 ms ease-out: press feedback on buttons, drawer and sheet entrances, and a quiet page fade. Nothing animates on high-frequency actions. `prefers-reduced-motion` has explicit fallbacks.
+- "Hisaab, drawn to scale": ink on paper, actions in ink. Colour carries meaning and never stands alone: green is money in, blue is money out, terracotta is money owed (older debt is drawn denser), amber needs attention. Figures are drawn to one scale per view (Measure, Spine) and statuses are a glyph plus a word (Stamp).
+- Fonts are bundled (OFL, in `static/common/fonts`): Source Sans 3 for English and every figure (tabular digits), Noto Nastaliq Urdu for Urdu reading text, Noto Naskh Arabic for compact Urdu (table cells, stamps, captions).
+- Light and dark themes follow the device or the user's choice. Every text and background pair meets WCAG AA in both (checked by a test).
+- Motion is limited to 120–220 ms ease-out: press feedback, menus, dialogs, and drawings that grow once when a page opens. Nothing animates on keyboard or high-frequency actions. `prefers-reduced-motion` keeps short fades and removes movement.
 - English and Urdu (right-to-left, logical CSS properties throughout). All 535 interface strings have an Urdu translation in `common/strings-ur.js`. **A native Urdu speaker should review the wording.**
 
 ### Structure
