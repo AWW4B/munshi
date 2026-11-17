@@ -106,10 +106,12 @@ LOCKOUT_S = 15 * 60
 class Store:
     """The control-plane store. The storage engine (SQLite or PostgreSQL) is chosen by db.open_database; see db/__init__.py."""
 
-    def __init__(self, path: str, engine: str | None = None):
+    def __init__(self, path: str, engine: str | None = None, logs=None):
         self.path = str(path)
         self.db = open_database(path, engine=engine)
         self.dialect = self.db.dialect
+        # In production the query log belongs to the separate Logs database; without one it stays here, as in development.
+        self.logs = logs
         self.db.extend(SCHEMA)
         self.db.extend(SCHEMA_MIGRATIONS)
         self.db.migrate(MIGRATIONS)
@@ -325,18 +327,18 @@ class Store:
         if isinstance(entry.get("spec"), dict):
             entry["spec"] = json.dumps(entry["spec"])
         cols = ["tenant_id", "shop_id", "user_id", "question", "route", "spec", "status", "row_count", "elapsed_ms", "model", "error", "created_at"]
-        with self._tx() as c:
+        with (self.logs or self)._tx() as c:
             c.execute(f"INSERT INTO query_log ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [entry.get(k) for k in cols])
 
     def query_history(self, user_id: str, limit: int = 20) -> list[dict]:
-        return self._all(
+        return (self.logs or self)._all(
             "SELECT question, route, spec, status, row_count, created_at FROM query_log WHERE user_id = ? ORDER BY id DESC LIMIT ?",
             (user_id, limit),
         )
 
     def queries_this_month(self, tenant_id: str) -> int:
-        row = self._one("SELECT COUNT(*) AS n FROM query_log WHERE tenant_id = ? AND created_at >= ? AND status = 'ok'", (tenant_id, _month_start()))
-        return row["n"]
+        row = (self.logs or self)._one("SELECT COUNT(*) AS n FROM query_log WHERE tenant_id = ? AND created_at >= ? AND status = 'ok'", (tenant_id, _month_start()))
+        return (row or {}).get("n", 0)
 
     def usage_report(self) -> list[dict]:
         return self._all(

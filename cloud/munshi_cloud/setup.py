@@ -208,6 +208,14 @@ def run_doctor(env=None) -> list[Step]:
             steps.append(Step(".env file", False, "present while MUNSHI_ENV is not development; secrets must come from the secret store"))
     except SecretsError as exc:
         steps.append(Step("Environment", False, str(exc)))
+    from .db import oracle_configured
+
+    if oracle_configured(env):
+        from .db.oracle_setup import oracle_checks
+
+        steps.extend(oracle_checks(env))
+        steps.append(Step("Role", True, env.get("MUNSHI_ROLE", "").strip().lower() or "not set: MUNSHI_ROLE must be 'cloud' on the shared server"))
+        return steps
     url = env.get("MUNSHI_DATABASE_URL", "").strip()
     if url:
         ok, detail = verify_postgres(url)

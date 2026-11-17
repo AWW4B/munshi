@@ -22,6 +22,7 @@ from .security import DUMMY_PASSWORD_HASH, MAX_USERNAME_LENGTH, MIN_PASSWORD_LEN
 from .store import Store
 
 STORE = web.AppKey("store", Store)
+LOGS = web.AppKey("logs", object)          # the separate Logs database behind its queue, or None in development
 HUB = web.AppKey("hub", AgentHub)
 ASSISTANT = web.AppKey("assistant", Assistant)
 AICONFIG = web.AppKey("aiconfig", AIConfig)

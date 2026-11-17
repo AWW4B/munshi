@@ -37,6 +37,12 @@ def main(argv: list[str] | None = None) -> int:
     setup.add_argument("--environment", choices=["development", "staging", "production"], default="development")
     setup.add_argument("--redis-url", default=os.environ.get("MUNSHI_REDIS_URL", ""))
     sub.add_parser("doctor", help="check the database, migrations, Redis and configuration")
+    dbs = sub.add_parser("db-setup", help="Oracle only: create the schema owner, the application user, the tables and the grants (safe to run again)")
+    dbs.add_argument("--target", choices=["core", "logs"], required=True)
+    dbs.add_argument("--schema-owner", default="", help="default: MUNSHI_CORE or MUNSHI_LOGS")
+    dbm = sub.add_parser("db-migrate", help="Oracle only: apply any DDL file newer than the version this database records")
+    dbm.add_argument("--target", choices=["core", "logs"], required=True)
+    dbm.add_argument("--schema-owner", default="")
     mig = sub.add_parser("migrate-to-postgres", help="copy an existing SQLite deployment into an empty PostgreSQL database")
     mig.add_argument("--from", dest="source", required=True, help="the SQLite file")
     mig.add_argument("--to", dest="target", required=True, help="postgresql://... (an empty database)")
@@ -85,6 +91,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[FAILED] {problem}")
         print("Done: every table matches." if report.ok else "Not complete: see above. The source was not changed.")
         return 0 if report.ok else 1
+    if args.command in {"db-setup", "db-migrate"}:
+        from .db.oracle_setup import SetupError, run_migrate, run_setup
+
+        action = run_setup if args.command == "db-setup" else run_migrate
+        try:
+            steps = action(args.target, owner=args.schema_owner or None)
+        except SetupError as exc:
+            sys.exit(str(exc))
+        for step in steps:
+            print(f"[{'ok' if step.ok else 'FAILED'}] {step.name}: {step.detail}")
+        if all(s.ok for s in steps) and args.command == "db-setup":
+            print()
+            print(f"Next: python -m munshi_cloud db-setup --target {'logs' if args.target == 'core' else 'core'}, then python -m munshi_cloud doctor")
+        return 0 if all(s.ok for s in steps) else 1
     if args.command == "doctor":
         from .setup import run_doctor
 
@@ -127,7 +147,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Created staff user {args.username}.")
         return 0
 
+    from .production import StartupRefused, enforce
+
+    try:
+        checks = enforce()
+    except StartupRefused as exc:
+        sys.exit(f"Refusing to start: {exc}")
     configure_logging()
+    import logging
+
+    for check in checks:
+        logging.getLogger("munshi").info("start-up check: %s", check)
     web.run_app(create_app(settings), host=settings.host, port=settings.port)
     return 0
 

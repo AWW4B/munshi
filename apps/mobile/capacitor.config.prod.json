@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Production build of the Android app. Use INSTEAD of capacitor.config.json when building a release:",
+    "",
+    "  cp capacitor.config.json capacitor.config.dev.json",
+    "  cp capacitor.config.prod.json capacitor.config.json",
+    "  npx cap sync android && cd android && ./gradlew assembleRelease",
+    "",
+    "Two differences from the development config, and both matter:",
+    "  cleartext: false      the phone refuses plain http, so a session token can never leave it unencrypted.",
+    "  allowNavigation       only the real service. The emulator host (10.0.2.2) and localhost are gone.",
+    "",
+    "Replace api.example.com with your own host before building. The phone holds no database password, no wallet",
+    "and no provider key: it talks to that host over HTTPS and the server holds those."
+  ],
+  "appId": "pk.munshi.mobile",
+  "appName": "Munshi",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": ["api.example.com"]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -156,8 +156,12 @@ class Telemetry:
         except Exception:  # noqa: BLE001
             logging.getLogger("munshi.telemetry").exception("could not write the background observability record")
 
+    def _write_tx(self):
+        """A transaction whose row count is real. On the Logs store that means a direct write, not the queue."""
+        return getattr(self.store, "sync_tx", self.store._tx)()
+
     def mark_feedback(self, request_id: str, user_id: str, feedback: str, corrected: bool = False) -> bool:
-        with self.store._tx() as c:
+        with self._write_tx() as c:
             cur = c.execute("UPDATE ai_requests SET feedback = ?, user_corrected = CASE WHEN ? > user_corrected THEN ? ELSE user_corrected END WHERE id = ? AND user_id = ?",
                             (feedback[:40], int(corrected), int(corrected), request_id, user_id))
             return cur.rowcount > 0
@@ -183,7 +187,8 @@ class Telemetry:
     def purge(self, now: float | None = None) -> int:
         now = now or time.time()
         cutoff = now - self.privacy.retention_days * 86400
-        with self.store._tx() as c:
+        n = 0
+        with self._write_tx() as c:
             n = c.execute("DELETE FROM ai_requests WHERE created_at < ?", (cutoff,)).rowcount
             c.execute("DELETE FROM ai_calls WHERE created_at < ?", (cutoff,))
         self._last_purge = now

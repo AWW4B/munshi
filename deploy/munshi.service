@@ -1,0 +1,72 @@
+; Munshi cloud server -- one process, on one small Oracle VM.
+;
+;   sudo install -m 644 deploy/munshi.service /etc/systemd/system/munshi.service
+;   sudo systemctl daemon-reload && sudo systemctl enable --now munshi
+;
+; It listens on 127.0.0.1 only. Nothing reaches it from outside until a tunnel or a reverse proxy is put in front
+; (see deploy/README.md). The settings below assume the 1 GB Always Free shape: one worker, two small pools.
+
+[Unit]
+Description=Munshi cloud (accounts, licences, AI proxy, logs)
+Documentation=file:///opt/munshi/deploy/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=munshi
+Group=munshi
+WorkingDirectory=/opt/munshi
+
+; Every secret lives in this one file: mode 600, owned by root, readable by nobody else.
+; systemd reads it as root before dropping to the munshi user, so the file never needs to be group-readable.
+EnvironmentFile=/etc/munshi/munshi.env
+ExecStart=/opt/munshi/venv/bin/python -m munshi_cloud serve
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+; 1 GB of memory and no swap by default: tell the kernel where the line is instead of letting the OOM killer find it.
+MemoryHigh=560M
+MemoryMax=720M
+; Python's own allocator arenas are the main source of growth in a long-running aiohttp process.
+Environment=PYTHONMALLOC=malloc
+Environment=MALLOC_ARENA_MAX=2
+Environment=PYTHONUNBUFFERED=1
+
+; Hardening. The process needs to read its own code, the wallets, and the network. Nothing else.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+; The only writable paths. /var/lib/munshi holds nothing confidential: no shop data and no database file.
+ReadWritePaths=/var/lib/munshi
+ReadOnlyPaths=/etc/munshi
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=munshi
+
+[Install]
+WantedBy=multi-user.target

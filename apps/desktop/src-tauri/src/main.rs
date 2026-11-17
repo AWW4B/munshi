@@ -118,19 +118,45 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// The address a shipped build points at when the owner has not set one. It is baked in at compile time:
+///
+///     MUNSHI_CLOUD_URL=https://api.example.com cargo tauri build
+///
+/// Left unset, the build has no default and the owner types the address in Settings. Nothing here is a secret:
+/// it is a public URL, and the desktop never holds a database password, a wallet or a provider key -- it talks to
+/// the service over HTTPS and the service holds those.
+const BUILD_CLOUD_URL: Option<&str> = option_env!("MUNSHI_CLOUD_URL");
+
 fn load_settings(app: &AppHandle) -> Settings {
-    data_dir(app)
+    let mut settings: Settings = data_dir(app)
         .ok()
         .and_then(|d| fs::read_to_string(d.join("settings.json")).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if settings.cloud_url.trim().is_empty() {
+        if let Some(built_in) = BUILD_CLOUD_URL {
+            let built_in = built_in.trim().trim_end_matches('/');
+            if valid_cloud_url(built_in) {
+                settings.cloud_url = built_in.to_string();
+            }
+        }
+    }
+    settings
+}
+
+/// Plain http is allowed only to this computer -- a developer's own service, or an SSH tunnel to the VM. Anywhere
+/// else it would send the owner's session token across the network in the clear.
+fn is_local_host(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]") || host.ends_with(".localhost")
 }
 
 fn valid_cloud_url(url: &str) -> bool {
     match url.parse::<tauri::Url>() {
         Ok(parsed) => {
-            (parsed.scheme() == "https" || parsed.scheme() == "http")
-                && parsed.host_str().is_some()
+            let host = parsed.host_str().unwrap_or("");
+            let scheme_ok = parsed.scheme() == "https" || (parsed.scheme() == "http" && is_local_host(host));
+            scheme_ok
+                && !host.is_empty()
                 && parsed.username().is_empty()
                 && parsed.password().is_none()
                 && parsed.query().is_none()
@@ -159,7 +185,7 @@ fn get_settings(app: AppHandle) -> SettingsView {
 fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
     settings.cloud_url = settings.cloud_url.trim().trim_end_matches('/').to_string();
     if !settings.cloud_url.is_empty() && !valid_cloud_url(&settings.cloud_url) {
-        return Err("The address must look like https://munshi.example.com (no password, no extra parts).".into());
+        return Err("The address must look like https://munshi.example.com (no password, no extra parts). Plain http:// works only for localhost.".into());
     }
     if settings.mode == "remote" && settings.cloud_url.is_empty() {
         return Err("Enter the address of the Munshi service, or choose \"This computer is the shop's server\".".into());

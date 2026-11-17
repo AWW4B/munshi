@@ -15,7 +15,9 @@ from .account import add_account_routes
 from .adminapi import add_admin_routes
 from .aiconfig import AIConfig, load_ai_config
 from . import shared_state
-from .api import AICONFIG, ASSISTANT, HUB, LIMITER, MESSAGING, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
+from .api import AICONFIG, ASSISTANT, HUB, LIMITER, LOGS, MESSAGING, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
+from .db import open_logs_database
+from .logstore import LogStore
 from .assistant import Assistant
 from .devices.api import add_device_routes
 from .kms import build_kms
@@ -49,6 +51,7 @@ class Settings:
     min_agent_version: str = "1.0.0"
     agent_update: UpdateOffer | None = None
     engine: str | None = None          # "sqlite" forces a local file (scratch databases); otherwise MUNSHI_DATABASE_URL decides
+    role: str = "hub"                  # "hub": a shop computer, which holds the shop's books. "cloud": the shared server, which must not.
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -63,6 +66,7 @@ class Settings:
             port=int(os.environ.get("MUNSHI_PORT", cls.port)),
             min_agent_version=os.environ.get("MUNSHI_MIN_AGENT_VERSION", cls.min_agent_version),
             agent_update=update,
+            role=os.environ.get("MUNSHI_ROLE", cls.role).strip().lower() or cls.role,
         )
 
 
@@ -103,11 +107,18 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     # Uploads (audio, images, CSV) need room; JSON routes enforce their own 64 KB limit in api._json_body.
     app = web.Application(middlewares=[security_headers, json_errors, sync.consistency], client_max_size=11 * 1024 * 1024)
     config = ai_config or load_ai_config()
+    cloud = settings.role == "cloud"       # the shared server: accounts, licences, devices, AI proxy, audit. No shop books.
     owns_store = store is None
-    app[STORE] = store = store or Store(settings.db_path, settings.engine)
+    logs = None
+    if owns_store and (logs_db := open_logs_database()) is not None:
+        logs = LogStore(logs_db)           # AI usage and the query log go to the second database, off the request thread
+    app[STORE] = store = store or Store(settings.db_path, settings.engine, logs=logs)
+    app[LOGS] = logs
     if owns_store:      # a store the caller supplied stays the caller's to close
         async def close_store(_app):
             store.close()
+            if logs is not None:
+                logs.close()
 
         app.on_cleanup.append(close_store)
     app[HUB] = hub = AgentHub(store, settings.min_agent_version, settings.agent_update)
@@ -116,11 +127,11 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     app[SPEECH] = speech or SpeechService(config)
     vault = None
     try:        # raw request text is only ever stored encrypted; without a key service the log keeps the redacted form only
-        vault = ContentVault(store, build_kms())
+        vault = ContentVault(logs or store, build_kms())
     except Exception as exc:  # noqa: BLE001
         logging.getLogger("munshi.app").warning("request content encryption is unavailable (%s: %s); raw text will not be stored", type(exc).__name__, str(exc)[:120])
-    app[TELEMETRY] = telemetry = Telemetry(store, config.privacy, vault)
-    app[SHOP] = shop = ShopData(store)
+    app[TELEMETRY] = telemetry = Telemetry(logs or store, config.privacy, vault)
+    app[SHOP] = shop = ShopData(store, role=settings.role)
     app[ASSISTANT] = assistant = Assistant(
         store=store, hub=hub, config=config, primary=primary,
         manager_llm=manager_llm or llm or LLMClient(config.memory_manager, "memory_manager"),
@@ -139,17 +150,19 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     app.on_cleanup.append(lambda _: assistant.drain())
     app[MESSAGING] = messaging or build_provider()
     add_routes(app)
-    add_shop_routes(app)
-    add_reminder_routes(app)
+    if not cloud:                          # the shop's books, its reminders and its own tables live on the shop computer
+        add_shop_routes(app)
+        add_reminder_routes(app)
     add_account_routes(app)
     add_admin_routes(app)
     devices_service = DeviceService(store, attestation=os.environ.get("MUNSHI_DEVICE_ATTESTATION", "none").strip().lower())
     if redis_client is not None:
         devices_service.replay = RedisReplayCache(redis_client, devices_service.replay)
     add_device_routes(app, devices_service)
-    add_import_routes(app)
+    if not cloud:
+        add_import_routes(app)
+        add_record_routes(app)
     sync.install(app, store)
-    add_record_routes(app)
     setup_jobs(app)
     # Optional plugins (for example the developer portal). A plugin that is listed but cannot load stops startup: a security
     # feature that silently fails to install is worse than one that refuses to start.

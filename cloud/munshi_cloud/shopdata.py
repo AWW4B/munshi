@@ -37,9 +37,6 @@ CREATE TABLE IF NOT EXISTS reminders (
 CREATE INDEX IF NOT EXISTS reminders_due ON reminders(status, send_at);
 CREATE TABLE IF NOT EXISTS job_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS opt_outs (tenant_id TEXT NOT NULL, phone TEXT NOT NULL, created_at REAL NOT NULL, PRIMARY KEY (tenant_id, phone));
-CREATE TABLE IF NOT EXISTS invites (
-    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, phone TEXT NOT NULL, role TEXT NOT NULL, code_hash TEXT NOT NULL, status TEXT NOT NULL,
-    invited_by TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS stock_adjustments (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, product TEXT NOT NULL, change REAL NOT NULL, reason TEXT,
     pos_sync TEXT NOT NULL DEFAULT 'pending', created_at REAL NOT NULL);
@@ -79,10 +76,22 @@ def customer_key(name: str, phone: str | None = None) -> str:
     return f"{base}|{''.join(ch for ch in (phone or '') if ch.isdigit())[-10:]}"
 
 
+# Team invitations belong to the account, not to the shop's books, so the shared cloud server keeps them while the
+# shop-data tables above exist only on a shop computer (hub mode).
+ACCOUNT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS invites (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, phone TEXT NOT NULL, role TEXT NOT NULL, code_hash TEXT NOT NULL, status TEXT NOT NULL,
+    invited_by TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL);
+"""
+
+
 class ShopData:
-    def __init__(self, store):
+    def __init__(self, store, role: str = "hub"):
         self.db = store
-        store.extend(SCHEMA)
+        self.role = role
+        store.extend(ACCOUNT_SCHEMA)
+        if role != "cloud":          # the shop's books never exist in the shared cloud database
+            store.extend(SCHEMA)
 
     # ---------- Settings ----------
     def settings(self, tenant_id: str) -> dict:
