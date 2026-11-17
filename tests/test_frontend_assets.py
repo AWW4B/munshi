@@ -15,6 +15,11 @@ HTML = sorted(STATIC.rglob("*.html"))
 CSS = sorted(STATIC.rglob("*.css"))
 
 
+from munshi_cloud.site import PAGES as SITE_PAGES  # noqa: E402
+
+SITE_ROUTES = {f"/{n}" for n in SITE_PAGES} | {f"/ur/{n}" for n in SITE_PAGES} | {"/ur"}      # public pages the service serves without a file of that name
+
+
 def url_to_path(spec: str, importer: Path) -> Path:
     if spec.startswith("/"):
         return STATIC / spec.lstrip("/")
@@ -30,7 +35,7 @@ def test_every_static_import_and_asset_reference_resolves():
                 problems.append(f"{path.relative_to(STATIC)} imports missing {spec}")
     for path in HTML:
         for ref in re.findall(r"""(?:href|src)=["'](/[^"']+)["']""", path.read_text(encoding="utf-8")):
-            if not url_to_path(ref, path).is_file() and not ref.endswith("/"):
+            if not url_to_path(ref, path).is_file() and not ref.endswith("/") and ref not in SITE_ROUTES:
                 problems.append(f"{path.relative_to(STATIC)} references missing {ref}")
     for path in CSS:
         for ref in re.findall(r"""url\(["']?(/[^)"']+)""", path.read_text(encoding="utf-8")):

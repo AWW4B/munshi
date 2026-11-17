@@ -416,3 +416,27 @@ A separate, opt-in plugin (`MUNSHI_PLUGINS=munshi_cloud.devportal`, `MUNSHI_DEV_
 - Verified in the embedded browser against a seeded database: sign-in and wrong-password message, all nine pages, request drawer, reveal (too-short reason rejected, valid reason shown and audited), viewer role gating and redirect, live feed receiving a request inserted while open.
 - Main-line files touched: `app.py` (plugin loader), `__main__.py` (`create-developer`), `evals/runner.py` (persist runs; case count fix), `pyproject.toml` (**packaging fix also needed on main**), `tests/test_frontend_assets.py`.
 - Not merged into `main`; awaiting review.
+
+## 13. Prototype to product, first build phase (16-17 Nov 2026), branch `product/m0-foundations`
+
+Built and tested (tests run on SQLite and on PostgreSQL 16): see `docs/SELF_HOSTING.md` for how to use it.
+
+| Area | What exists | Plan task |
+|---|---|---|
+| Foundations | CI workflow, route-inventory security test (every route must declare its access rule), unused dependency removed | M0.4-M0.6 |
+| Database | One SQL dialect, two engines (`db/`), PostgreSQL via `MUNSHI_DATABASE_URL`, the whole suite green on both; `migrate-to-postgres` copies a SQLite deployment across and verifies every table | M1.1, M1.4 |
+| Secrets and keys | Secret-store loader, production refuses a `.env`, key service (local dev + AWS KMS call shapes), field encryption bound to its row | M1.5, M1.6 |
+| Scaling | Shared rate limits and cross-process shop relay over Redis (tested against fakes only) | M1.7 |
+| Self-hosting | `setup` and `doctor` commands, Dockerfile and compose (not run), guide | requirement |
+| Shop-owned database | Encrypted local database, sealed key + recovery key, **user-defined tables**, backup/restore/export/delete, local API | M4.6, M4.9 (library only) |
+| Device trust | Per-request signed proofs, desktop enrolment, phone pairing, per-device revocation, device-bound sessions, operator override | M2.2-M2.4 |
+| Entitlements | Features and limits per tenant/shop/device with reasons and expiry; enforced on ask and voice; operator API | M3.1 |
+| Observability | Per request: context by memory layer with item versions, prompts and replies, tool calls, memory changes with before/after, cached and reasoning tokens, encrypted raw text, portal drawer | M3.2-M3.4 |
+
+Known gaps and deviations (also listed in `docs/product-plan/12_OPEN_QUESTIONS.md` where they need a decision):
+- Device proofs are signed JWS requests (ES256); X.509 certificates and mTLS at the load balancer are not built, and Android/TPM key attestation is an interface only (`MUNSHI_DEVICE_ATTESTATION=required` refuses unattested keys).
+- A replayed proof is rejected and logged, not auto-suspended (auto-suspension would let anyone who captured a proof lock a shop out).
+- A phone cannot revoke or suspend the shop's desktop; only a new desktop enrolment (owner) or Munshi support can replace it.
+- Memory items stay readable in their own tables (retrieval needs them); only the observability copies are encrypted.
+- `log_content` still defaults to `redacted` in `aiconfig.py`; set `MUNSHI_PRIVACY_LOG_CONTENT=full` to keep encrypted raw text (decision U4 asked for this as the default; changing a privacy default is left for you to confirm).
+- Not built: Desktop and Mobile apps, WhatsApp per shop, row-level security and multi-schema layout (M1.2), memory search tuning for PostgreSQL (M1.3; basic full-text search works), AWS infrastructure code (M1.8), team console merge, website, adapters for MySQL/PostgreSQL/SQL Server/MongoDB, the policy broker and standing grants (they extend the unmerged POS-discovery branch).

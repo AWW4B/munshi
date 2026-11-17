@@ -184,7 +184,7 @@ async def build_env(mode: str):
 
     config = load_ai_config()
     primary = (OfflineLLM if mode == "offline" else CountingLLM)(config.primary, "primary")
-    app = create_app(Settings(db_path=str(Path(tempfile.mkdtemp()) / "eval.sqlite")), llm=primary, ai_config=config)
+    app = create_app(Settings(db_path=str(Path(tempfile.mkdtemp()) / "eval.sqlite"), engine="sqlite"), llm=primary, ai_config=config)
     store = app[STORE]
     tenant = store.create_tenant("Eval Shop", "pilot", 10**9)
     shop_row = store.create_shop(tenant["id"], "Main")

@@ -83,7 +83,7 @@ async def run_weekly_reminders(app: web.Application, now: float | None = None) -
         if not settings["reminders"]["autoWeekly"]:
             continue
         shop_row = tenant["shops"][0]
-        if not hub.is_connected(shop_row["id"]):
+        if not await hub.is_online(shop_row["id"]):
             continue
         spec = validate_spec(reads.spec_customers())
         spec.pop("output_types")

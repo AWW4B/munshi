@@ -14,8 +14,15 @@ from aiohttp import web
 from .account import add_account_routes
 from .adminapi import add_admin_routes
 from .aiconfig import AIConfig, load_ai_config
+from . import shared_state
 from .api import AICONFIG, ASSISTANT, HUB, LIMITER, MESSAGING, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
 from .assistant import Assistant
+from .devices.api import add_device_routes
+from .kms import build_kms
+from .site import add_site_routes
+from .support import add_support_routes
+from .observability import ContentVault
+from .devices.service import DeviceService, RedisReplayCache
 from .gateway import AgentHub, UpdateOffer
 from .llm import LLMClient
 from .imports import add_import_routes
@@ -39,6 +46,7 @@ class Settings:
     port: int = 8080
     min_agent_version: str = "1.0.0"
     agent_update: UpdateOffer | None = None
+    engine: str | None = None          # "sqlite" forces a local file (scratch databases); otherwise MUNSHI_DATABASE_URL decides
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -93,12 +101,23 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     # Uploads (audio, images, CSV) need room; JSON routes enforce their own 64 KB limit in api._json_body.
     app = web.Application(middlewares=[security_headers, json_errors], client_max_size=11 * 1024 * 1024)
     config = ai_config or load_ai_config()
-    app[STORE] = store = store or Store(settings.db_path)
+    owns_store = store is None
+    app[STORE] = store = store or Store(settings.db_path, settings.engine)
+    if owns_store:      # a store the caller supplied stays the caller's to close
+        async def close_store(_app):
+            store.close()
+
+        app.on_cleanup.append(close_store)
     app[HUB] = hub = AgentHub(store, settings.min_agent_version, settings.agent_update)
     primary = llm or LLMClient(config.primary, "primary")
     app[AICONFIG] = config
     app[SPEECH] = speech or SpeechService(config)
-    app[TELEMETRY] = telemetry = Telemetry(store, config.privacy)
+    vault = None
+    try:        # raw request text is only ever stored encrypted; without a key service the log keeps the redacted form only
+        vault = ContentVault(store, build_kms())
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("munshi.app").warning("request content encryption is unavailable (%s: %s); raw text will not be stored", type(exc).__name__, str(exc)[:120])
+    app[TELEMETRY] = telemetry = Telemetry(store, config.privacy, vault)
     app[SHOP] = shop = ShopData(store)
     app[ASSISTANT] = assistant = Assistant(
         store=store, hub=hub, config=config, primary=primary,
@@ -106,6 +125,14 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
         compaction_llm=compaction_llm or llm or LLMClient(config.compaction, "compaction"),
         speech=app[SPEECH], telemetry=telemetry, shop=shop)
     app[LIMITER] = RateLimiter()
+    redis_client = None
+    if url := shared_state.redis_url():      # several API processes: shared limits instead of per-process ones
+        redis_client = shared_state.connect(url)
+        app[LIMITER] = shared_state.RedisLimiter(redis_client, app[LIMITER])
+        relay = hub.enable_relay(redis_client)
+        app.on_startup.append(lambda _: relay.start())
+        app.on_cleanup.append(lambda _: relay.stop())
+        app.on_cleanup.append(lambda _: redis_client.aclose())
     telemetry.purge()
     app.on_cleanup.append(lambda _: assistant.drain())
     app[MESSAGING] = messaging or build_provider()
@@ -114,6 +141,10 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     add_reminder_routes(app)
     add_account_routes(app)
     add_admin_routes(app)
+    devices_service = DeviceService(store, attestation=os.environ.get("MUNSHI_DEVICE_ATTESTATION", "none").strip().lower())
+    if redis_client is not None:
+        devices_service.replay = RedisReplayCache(redis_client, devices_service.replay)
+    add_device_routes(app, devices_service)
     add_import_routes(app)
     setup_jobs(app)
     # Optional plugins (for example the developer portal). A plugin that is listed but cannot load stops startup: a security
@@ -121,17 +152,14 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     for name in filter(None, (n.strip() for n in os.environ.get("MUNSHI_PLUGINS", "").split(","))):
         importlib.import_module(name).setup(app)
     app.router.add_get("/agent/ws", hub.handle)
-    app.router.add_get("/", _root)
+    add_site_routes(app)
+    add_support_routes(app)
     app.router.add_get("/app/", _page("app"))
     app.router.add_get("/admin/", _page("admin"))
     app.router.add_static("/app/", STATIC_DIR / "app")
     app.router.add_static("/admin/", STATIC_DIR / "admin")
     app.router.add_static("/common/", STATIC_DIR / "common")
     return app
-
-
-async def _root(_: web.Request) -> web.Response:
-    raise web.HTTPFound("/app/")
 
 
 def _page(name: str):

@@ -84,7 +84,7 @@ async def invite(request: web.Request) -> web.Response:
 
 async def join(request: web.Request) -> web.Response:
     """Public: a team member redeems an invitation code and chooses their own username and password."""
-    if not request.app[LIMITER].allow(f"join:{request.remote}", 10, 60):
+    if not await request.app[LIMITER].allow(f"join:{request.remote}", 10, 60):
         return _error(429, "Too many attempts. Wait a minute.")
     body, shop, store = await _json_body(request), request.app[SHOP], request.app[STORE]
     code, username, password = str(body.get("code", ""))[:32], str(body.get("username", "")).strip(), str(body.get("password", ""))

@@ -62,7 +62,7 @@ def kpis(store, since: float, until: float) -> dict:
     n = len(rows)
     errors = sum(1 for r in rows if r["status"] in ("error", "offline"))
     stt = [r["stt_confidence"] for r in rows if r["stt_confidence"] is not None]
-    compactions = store._one("SELECT COUNT(*) AS n, SUM(status = 'failed') AS failed FROM compaction_runs WHERE started_at >= ? AND started_at < ?", (since, until))
+    compactions = store._one("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed FROM compaction_runs WHERE started_at >= ? AND started_at < ?", (since, until))
     return {
         "requests": n, "truncated": n >= MAX_ROWS, "errors": errors, "error_rate": round(errors / n, 4) if n else 0.0,
         "ttft_ms": {"p50": percentile([r["ttft_ms"] for r in rows], 0.5), "p95": percentile([r["ttft_ms"] for r in rows], 0.95)},
@@ -111,8 +111,9 @@ def request_detail(store, request_id: str) -> dict | None:
     row = store._one("SELECT * FROM ai_requests WHERE id = ?", (request_id,))
     if row is None:
         return None
-    calls = store._all("SELECT component, provider, model, status, input_tokens, output_tokens, ttft_ms, total_ms, retries, cost_usd, units, error, created_at FROM ai_calls WHERE request_id = ? ORDER BY id", (request_id,))
+    calls = store._all("SELECT component, provider, model, status, input_tokens, cached_tokens, output_tokens, reasoning_tokens, ttft_ms, total_ms, retries, cost_usd, units, error, created_at FROM ai_calls WHERE request_id = ? ORDER BY id", (request_id,))
     row["calls"] = calls
+    row["raw_available"] = {key: row.get(f"{key}_ct") is not None for key in ("query", "transcript", "interpretation", "output")}
     row["memory_used"] = json.loads(row["memory_used"]) if row.get("memory_used") else []
     return row
 
@@ -121,19 +122,19 @@ def usage_by(store, group: str, since: float, until: float) -> list[dict]:
     if group == "users":
         return store._all(
             """SELECT r.user_id, COALESCE(t.name, r.tenant_id) AS tenant, COUNT(*) AS requests, SUM(r.input_tokens) AS input_tokens, SUM(r.output_tokens) AS output_tokens,
-                      SUM(r.memory_tokens) AS memory_tokens, SUM(r.compaction_tokens) AS compaction_tokens, ROUND(SUM(r.cost_usd), 4) AS cost_usd,
-                      SUM(r.status IN ('error','offline')) AS errors, MAX(r.created_at) AS last_seen
+                      SUM(r.memory_tokens) AS memory_tokens, SUM(r.compaction_tokens) AS compaction_tokens, ROUND(CAST(SUM(r.cost_usd) AS NUMERIC), 4) AS cost_usd,
+                      SUM(CASE WHEN r.status IN ('error','offline') THEN 1 ELSE 0 END) AS errors, MAX(r.created_at) AS last_seen
                FROM ai_requests r LEFT JOIN tenants t ON t.id = r.tenant_id WHERE r.created_at >= ? AND r.created_at < ?
-               GROUP BY r.user_id ORDER BY cost_usd DESC, requests DESC LIMIT 500""", (since, until))
+               GROUP BY r.user_id, COALESCE(t.name, r.tenant_id) ORDER BY cost_usd DESC, requests DESC LIMIT 500""", (since, until))
     if group == "models":
         return store._all(
-            """SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, ROUND(SUM(cost_usd), 4) AS cost_usd,
-                      ROUND(AVG(total_ms)) AS avg_ms, SUM(status = 'error') AS errors, SUM(retries) AS retries
+            """SELECT provider, model, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, ROUND(CAST(SUM(cost_usd) AS NUMERIC), 4) AS cost_usd,
+                      ROUND(AVG(total_ms)) AS avg_ms, SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errors, SUM(retries) AS retries
                FROM ai_calls WHERE created_at >= ? AND created_at < ? GROUP BY provider, model ORDER BY calls DESC""", (since, until))
     if group == "components":
         return store._all(
-            """SELECT component, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, ROUND(SUM(cost_usd), 4) AS cost_usd,
-                      ROUND(SUM(units), 1) AS units, ROUND(AVG(total_ms)) AS avg_ms, SUM(status = 'error') AS errors
+            """SELECT component, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, ROUND(CAST(SUM(cost_usd) AS NUMERIC), 4) AS cost_usd,
+                      ROUND(CAST(SUM(units) AS NUMERIC), 1) AS units, ROUND(AVG(total_ms)) AS avg_ms, SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errors
                FROM ai_calls WHERE created_at >= ? AND created_at < ? GROUP BY component ORDER BY calls DESC""", (since, until))
     raise ValueError("Unknown grouping.")
 

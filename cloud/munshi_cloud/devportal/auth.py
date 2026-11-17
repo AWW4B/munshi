@@ -171,7 +171,7 @@ async def login(request: web.Request) -> web.Response:
     auth: DevAuth = request.app[DEV_AUTH]
     if not ip_allowed(request.remote):
         raise web.HTTPNotFound()
-    if not request.app[LIMITER].allow(f"devlogin:{request.remote}", 10, 60):
+    if not await request.app[LIMITER].allow(f"devlogin:{request.remote}", 10, 60):
         return error(429, "Too many attempts. Wait a minute.")
     try:
         body = await request.json()

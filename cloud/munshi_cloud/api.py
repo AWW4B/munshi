@@ -13,6 +13,7 @@ from aiohttp import web
 from . import catalogue
 from .aiconfig import AIConfig
 from .assistant import Assistant
+from .entitlements import requires_feature
 from .gateway import AgentError, AgentHub, AgentUnavailable
 from .shopdata import ShopData
 from .speech import SpeechService
@@ -39,12 +40,12 @@ MAX_AUDIO_UPLOAD = 10 * 1024 * 1024
 
 
 class RateLimiter:
-    """In-process sliding-window limiter. Per-instance only; use a shared store when running several instances."""
+    """In-process sliding-window limiter. Per-instance only; shared_state.RedisLimiter has the same interface for several instances."""
 
     def __init__(self):
         self._hits: dict[str, deque] = defaultdict(deque)
 
-    def allow(self, key: str, limit: int, window_s: float) -> bool:
+    async def allow(self, key: str, limit: int, window_s: float) -> bool:
         now, hits = time.monotonic(), self._hits[key]
         while hits and hits[0] <= now - window_s:
             hits.popleft()
@@ -87,6 +88,7 @@ def requires(*roles: str):
             request[USER], request[TOKEN] = user, token
             return await handler(request)
 
+        wrapper.required_roles = roles   # read by the route-inventory test, which fails the build for any route with no declared access rule
         return wrapper
 
     return decorator
@@ -97,7 +99,7 @@ def requires(*roles: str):
 
 async def login(request: web.Request) -> web.Response:
     store = request.app[STORE]
-    if not request.app[LIMITER].allow(f"login:{request.remote}", 10, 60):
+    if not await request.app[LIMITER].allow(f"login:{request.remote}", 10, 60):
         return _error(429, "Too many attempts. Wait a minute.")
     body = await _json_body(request)
     username, password = str(body.get("username", ""))[:MAX_USERNAME_LENGTH], str(body.get("password", ""))[:256]
@@ -129,7 +131,7 @@ async def me(request: web.Request) -> web.Response:
     user, store, hub = request[USER], request.app[STORE], request.app[HUB]
     shops = []
     if user["tenant_id"]:
-        shops = [{"id": s["id"], "name": s["name"], "online": hub.is_connected(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
+        shops = [{"id": s["id"], "name": s["name"], "online": await hub.is_online(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
     out = {"username": user["username"], "role": user["role"], "shops": shops, "examples": list(catalogue.EXAMPLES),
            # What the app may rely on. sample_data_allowed is false in production: a screen whose feature is not available says so instead of inventing data.
            "sample_data_allowed": os.environ.get("MUNSHI_ALLOW_SAMPLE_DATA", "").strip().lower() in {"1", "true", "yes", "on"},
@@ -158,9 +160,10 @@ def _pick_shop(request: web.Request, shop_id):
 
 
 @requires(*TENANT_ROLES)
+@requires_feature("ask")
 async def ask(request: web.Request) -> web.Response:
     user, store = request[USER], request.app[STORE]
-    if not request.app[LIMITER].allow(f"ask:{user['id']}", 30, 60):
+    if not await request.app[LIMITER].allow(f"ask:{user['id']}", 30, 60):
         return _error(429, "Too many questions. Wait a minute.")
     body = await _json_body(request)
     question = str(body.get("question", "")).strip()
@@ -182,12 +185,13 @@ async def ask(request: web.Request) -> web.Response:
 
 
 @requires(*TENANT_ROLES)
+@requires_feature("voice")
 async def ask_voice(request: web.Request) -> web.Response:
     """The same pipeline, starting from a recording: multipart with an `audio` file and optional `shop_id`, `language`, `thread_id`."""
     user, store = request[USER], request.app[STORE]
     if not request.app[SPEECH].can_transcribe:
         return _error(501, "Speech to text is not configured.")
-    if not request.app[LIMITER].allow(f"ask:{user['id']}", 30, 60):
+    if not await request.app[LIMITER].allow(f"ask:{user['id']}", 30, 60):
         return _error(429, "Too many questions. Wait a minute.")
     fields, audio, audio_type = {}, None, ""
     try:
@@ -248,7 +252,7 @@ async def speech_synthesize(request: web.Request) -> web.Response:
     from .speech import SpeechError, SpeechNotConfigured
 
     user = request[USER]
-    if not request.app[LIMITER].allow(f"tts:{user['id']}", 30, 60):
+    if not await request.app[LIMITER].allow(f"tts:{user['id']}", 30, 60):
         return _error(429, "Too many requests. Wait a minute.")
     body = await _json_body(request)
     text, language = str(body.get("text", "")).strip(), body.get("language")
@@ -351,8 +355,8 @@ async def enrollment_code(request: web.Request) -> web.Response:
 
 @requires("staff")
 async def list_agents(request: web.Request) -> web.Response:
-    live = request.app[HUB].connected_agent_ids()
     agents = request.app[STORE].list_agents()
+    live = await request.app[HUB].all_connected_agent_ids([a["id"] for a in agents])
     for agent in agents:
         agent["connected"] = agent["id"] in live
     return web.json_response(agents)
@@ -396,7 +400,7 @@ async def audit_log(request: web.Request) -> web.Response:
 
 
 async def enroll_agent(request: web.Request) -> web.Response:
-    if not request.app[LIMITER].allow(f"enroll:{request.remote}", 5, 300):
+    if not await request.app[LIMITER].allow(f"enroll:{request.remote}", 5, 300):
         return _error(429, "Too many attempts.")
     body = await _json_body(request)
     store = request.app[STORE]

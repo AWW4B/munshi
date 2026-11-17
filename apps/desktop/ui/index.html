@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munshi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <h1>Munshi</h1>
+  <p id="state">Starting…</p>
+
+  <div class="box">
+    <label for="cloud">Where is your Munshi?</label>
+    <input id="cloud" type="url" placeholder="https://munshi.example.com" autocomplete="off" spellcheck="false">
+    <p class="hint">The address of the Munshi service you use. For a trial on this computer, run the service and use <code>http://127.0.0.1:8080</code>.</p>
+    <div class="row">
+      <button id="save" class="primary" type="button">Save and open Munshi</button>
+      <button id="data" type="button">Open shop data</button>
+    </div>
+    <p id="message" role="status"></p>
+  </div>
+
+  <details id="advanced">
+    <summary>Advanced (for the shop's own database)</summary>
+    <label for="python">Python program</label>
+    <input id="python" type="text" placeholder="python  (leave empty to use the one on this computer)" spellcheck="false">
+    <label for="agent">Munshi folder (development only)</label>
+    <input id="agent" type="text" placeholder="the folder that contains agent and protocol" spellcheck="false">
+    <p class="hint">Needed only until Munshi's shop service is installed with this app.</p>
+  </details>
+  <p class="hint">Closing this window keeps Munshi running in the tray. Use the tray icon to quit.</p>
+</main>
+<script src="launcher.js"></script>
+</body>
+</html>

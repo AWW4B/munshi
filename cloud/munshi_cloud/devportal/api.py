@@ -89,18 +89,30 @@ async def request_one(request: web.Request) -> web.Response:
     row["content_mode"] = privacy.log_content
     row["config"] = {"provider": row["provider"], "model": row["model"], "temperature": row.get("temperature"), "prompt_version": row.get("prompt_version")}
     ids = row["memory_used"]
+    ciphertext = {key: row.pop(f"{key}_ct", None) for key in ("query", "transcript", "interpretation", "output")}      # bytes never leave this function
+    month = row.pop("key_month", None)
+    recorder = request.app[TELEMETRY].recorder
     if request.query.get("reveal") == "1":
         if RANK[user["role"]] < RANK["dev_admin"]:
             return error(403, "Only an admin can view raw content.")
         reason = request.query.get("reason", "").strip()
         if len(reason) < 8:
             return error(400, "Say why you need the raw content (at least 8 characters). The reason is recorded.")
-        _audit(request, "request.reveal", row["id"], reason)
+        _audit(request, "request.reveal", row["id"], reason)            # written BEFORE anything is decrypted
         row["revealed"] = True
+        vault = request.app[TELEMETRY].vault
+        for key, blob in ciphertext.items():
+            if blob is not None and vault is not None:
+                try:
+                    row[key] = vault.open(blob, f"{row['id']}|{key}", month)
+                except Exception:  # noqa: BLE001 - a key that is gone or damaged leaves the redacted text in place
+                    pass
+        row["trace"] = recorder.load(row["id"], reveal=True)
         row["memory_items"] = [dict(m) for m in (store._all(f"SELECT id, layer, key, content, status FROM memory_items WHERE id IN ({','.join('?' * len(ids))})", ids) if ids else [])]
     else:
         _clean(row)
         row["revealed"] = False
+        row["trace"] = recorder.load(row["id"], reveal=False)
     return web.json_response(row)
 
 

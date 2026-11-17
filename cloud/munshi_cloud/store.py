@@ -8,12 +8,10 @@ replacing this module only; callers use its methods, never raw SQL.
 from __future__ import annotations
 
 import json
-import sqlite3
-import threading
 import time
 import uuid
-from contextlib import contextmanager
 
+from .db import open_database
 from .security import hash_token, new_enrollment_code, new_token
 
 SCHEMA = """
@@ -60,8 +58,13 @@ CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, appli
 """
 
 
-def _rebuild_users_with_salesman(conn: sqlite3.Connection) -> None:
-    """SQLite cannot alter a CHECK constraint, so use its documented 12-step rebuild (create, copy, drop, rename)."""
+def _rebuild_users_with_salesman(conn) -> None:
+    """SQLite cannot alter a CHECK constraint, so use its documented 12-step rebuild (create, copy, drop, rename).
+    PostgreSQL can: replace the constraint in place."""
+    if getattr(conn, "dialect", "sqlite") == "postgresql":
+        conn.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check")
+        conn.execute("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('staff','owner','accountant','salesman','viewer'))")
+        return
     conn.execute(
         """CREATE TABLE users_new (
             id TEXT PRIMARY KEY, tenant_id TEXT REFERENCES tenants(id), username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -77,7 +80,11 @@ def _rebuild_users_with_salesman(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE users_new RENAME TO users")
 
 
-def _add_user_profile_columns(conn: sqlite3.Connection) -> None:
+def _add_user_profile_columns(conn) -> None:
+    if getattr(conn, "dialect", "sqlite") == "postgresql":
+        for column in ("phone", "display_name"):
+            conn.execute(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {column} TEXT")
+        return
     existing = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
     for column in ("phone", "display_name"):
         if column not in existing:
@@ -97,75 +104,49 @@ LOCKOUT_S = 15 * 60
 
 
 class Store:
-    def __init__(self, path: str):
-        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        self._conn.row_factory = sqlite3.Row
-        self._lock = threading.Lock()
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=NORMAL")
-        self._conn.execute("PRAGMA foreign_keys=ON")
-        self._conn.executescript(SCHEMA)
-        self._conn.executescript(SCHEMA_MIGRATIONS)
-        self.migrate(MIGRATIONS)
+    """The control-plane store. The storage engine (SQLite or PostgreSQL) is chosen by db.open_database; see db/__init__.py."""
+
+    def __init__(self, path: str, engine: str | None = None):
+        self.path = str(path)
+        self.db = open_database(path, engine=engine)
+        self.dialect = self.db.dialect
+        self.db.extend(SCHEMA)
+        self.db.extend(SCHEMA_MIGRATIONS)
+        self.db.migrate(MIGRATIONS)
 
     def extend(self, schema: str) -> None:
         """Let feature modules (telemetry, memory, shop records) add their own tables to the same database. Idempotent."""
-        with self._lock:
-            self._conn.executescript(schema)
+        self.db.extend(schema)
 
     def migrate(self, migrations) -> list[int]:
-        """Apply each migration that has not been recorded, in ascending order, each in its own transaction.
+        return self.db.migrate(migrations)
 
-        A failing migration rolls back completely and leaves no version row, so it is retried on the next start.
-        Foreign keys are switched off around each one (required by SQLite's table-rebuild procedure) and the result
-        is checked with foreign_key_check before it commits.
-        """
-        applied_now = []
-        with self._lock:
-            done = {row[0] for row in self._conn.execute("SELECT version FROM schema_migrations")}
-            for version, steps in sorted(migrations, key=lambda m: m[0]):
-                if version in done:
-                    continue
-                self._conn.execute("PRAGMA foreign_keys=OFF")
-                try:
-                    self._conn.execute("BEGIN IMMEDIATE")
-                    try:
-                        if callable(steps):
-                            steps(self._conn)
-                        else:
-                            for statement in steps:
-                                self._conn.execute(statement)
-                        if self._conn.execute("PRAGMA foreign_key_check").fetchall():
-                            raise sqlite3.IntegrityError(f"migration {version} left dangling foreign keys")
-                        self._conn.execute("INSERT INTO schema_migrations VALUES (?, ?)", (version, time.time()))
-                        self._conn.execute("COMMIT")
-                    except BaseException:
-                        self._conn.execute("ROLLBACK")
-                        raise
-                finally:
-                    self._conn.execute("PRAGMA foreign_keys=ON")
-                applied_now.append(version)
-        return applied_now
+    @property
+    def _conn(self):
+        return self.db._conn
 
-    @contextmanager
     def _tx(self):
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
-            try:
-                yield self._conn
-                self._conn.execute("COMMIT")
-            except BaseException:
-                self._conn.execute("ROLLBACK")
-                raise
+        return self.db.tx()
 
     def _one(self, sql: str, params=()) -> dict | None:
-        with self._lock:
-            row = self._conn.execute(sql, params).fetchone()
-        return dict(row) if row else None
+        return self.db.one(sql, params)
 
     def _all(self, sql: str, params=()) -> list[dict]:
-        with self._lock:
-            return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
+        return self.db.all(sql, params)
+
+    def close(self) -> None:
+        self.db.close()
+
+    def add_columns_if_missing(self, table: str, columns: dict[str, str]) -> None:
+        """Add columns to an existing table (names come from our own code, never from users). Idempotent on both engines."""
+        if self.dialect == "postgresql":
+            for name, definition in columns.items():
+                self.db.extend(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {definition};")
+            return
+        existing = {r["name"] for r in self._all(f"PRAGMA table_info({table})")}
+        for name, definition in columns.items():
+            if name not in existing:
+                self.db.extend(f"ALTER TABLE {table} ADD COLUMN {name} {definition};")
 
     # Tenants and shops
     def create_tenant(self, name: str, plan: str = "pilot", quota: int = 1000) -> dict:
@@ -360,8 +341,8 @@ class Store:
     def usage_report(self) -> list[dict]:
         return self._all(
             """SELECT t.id AS tenant_id, t.name, t.plan, t.monthly_query_quota,
-                      COUNT(q.id) AS queries, SUM(q.status = 'ok') AS ok, SUM(q.status != 'ok') AS failed,
-                      SUM(q.route = 'llm') AS llm_queries, CAST(AVG(q.elapsed_ms) AS INTEGER) AS avg_ms
+                      COUNT(q.id) AS queries, SUM(CASE WHEN q.status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN q.status != 'ok' THEN 1 ELSE 0 END) AS failed,
+                      SUM(CASE WHEN q.route = 'llm' THEN 1 ELSE 0 END) AS llm_queries, CAST(AVG(q.elapsed_ms) AS INTEGER) AS avg_ms
                FROM tenants t LEFT JOIN query_log q ON q.tenant_id = t.id AND q.created_at >= ?
                GROUP BY t.id ORDER BY t.name""",
             (_month_start(),),

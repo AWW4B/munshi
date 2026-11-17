@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-asyncio aiohttp ruff pip-audit
+          python -m pip install ./protocol ./agent ./cloud
+      - name: Lint (syntax errors and undefined names; unused imports are ignored because test fixtures are imported on purpose)
+        run: ruff check --select E9,F --ignore F401,F811,F841 --exclude pos cloud agent protocol tests conftest.py
+      - name: Offline evaluation
+        run: PYTHONPATH=protocol:agent:cloud python -m munshi_cloud eval --mode offline
+      - name: Tests
+        # Live-provider and NexoPOS-database tests skip themselves when their keys or files are absent.
+        run: python -m pytest -q
+      - name: Dependency audit
+        run: pip-audit --local --progress-spinner off
+
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: munshi_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MUNSHI_TEST_DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/munshi_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-asyncio aiohttp "psycopg[binary]>=3.2" redis fakeredis cryptography
+          python -m pip install ./protocol ./agent ./cloud
+      - name: Tests on PostgreSQL (one schema per test)
+        run: python -m pytest -q
+
+  javascript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+      - name: Syntax check every frontend module
+        run: |
+          find cloud/munshi_cloud/static agent/munshi_agent/setup_static -name '*.js' -not -name 'sw.js' -print0 2>/dev/null | xargs -0 -n1 node --check
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

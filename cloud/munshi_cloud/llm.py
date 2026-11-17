@@ -19,6 +19,7 @@ import logging
 import math
 import re
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 import aiohttp
@@ -55,6 +56,7 @@ class LLMResult:
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
+    reasoning_tokens: int = 0
     ttft_ms: int | None = None
     total_ms: int = 0
     retries: int = 0
@@ -110,6 +112,8 @@ class CallRecord:
     cost_usd: float = 0.0
     error: str = ""
     units: float = 0.0   # speech: audio seconds (STT) or characters (TTS)
+    cached_tokens: int = 0       # input tokens the provider served from its prompt cache (already counted in input_tokens)
+    reasoning_tokens: int = 0    # hidden reasoning tokens (already counted in output_tokens)
 
 
 @dataclass
@@ -117,12 +121,21 @@ class Trace:
     """Collects every model and speech call made while serving one user request."""
     calls: list[CallRecord] = field(default_factory=list)
     timings: dict[str, int] = field(default_factory=dict)
+    # Observability (see observability.py): what was sent, what was retrieved, what was done and what memory changed for this request.
+    prompts: list[dict] = field(default_factory=list)
+    tool_calls: list[dict] = field(default_factory=list)
+    memory_events: list[dict] = field(default_factory=list)
+    context: dict | None = None
+    started_at: float = field(default_factory=time.time)
 
     def add(self, record: CallRecord) -> None:
         self.calls.append(record)
 
     def add_result(self, r: LLMResult) -> None:
-        self.add(CallRecord(r.component, r.provider, r.model, "ok", r.input_tokens, r.output_tokens, r.ttft_ms, r.total_ms, r.retries, r.cost_usd))
+        self.add(CallRecord(r.component, r.provider, r.model, "ok", r.input_tokens, r.output_tokens, r.ttft_ms, r.total_ms, r.retries, r.cost_usd,
+                            cached_tokens=r.cached_tokens, reasoning_tokens=r.reasoning_tokens))
+        if self.prompts and self.prompts[-1].get("response") is None:
+            self.prompts[-1]["response"] = r.text
 
     def time(self, name: str, ms: int) -> None:
         self.timings[name] = self.timings.get(name, 0) + ms
@@ -133,6 +146,11 @@ class Trace:
 
     def count(self, component: str) -> int:
         return sum(1 for c in self.calls if c.component == component and c.status == "ok")
+
+
+# The trace of the request being served, visible to code that has no reference to it (memory writes). Set by Assistant.handle and by the
+# background memory tasks; it follows asyncio tasks that are created while it is set.
+current_trace: ContextVar[Trace | None] = ContextVar("munshi_current_trace", default=None)
 
 
 class _Retryable(Exception):
@@ -175,6 +193,9 @@ class LLMClient:
         cfg = self.config
         attempt, started = 0, time.perf_counter()
         logprobs_ok = want_logprobs and cfg.caps["logprobs"]
+        if trace is not None:
+            trace.prompts.append({"component": self.component, "provider": cfg.provider, "model": cfg.model, "system": system, "messages": messages, "schema": schema_name if json_schema else None,
+                                  "params": {"temperature": cfg.temperature if temperature is None else temperature, "max_tokens": max_tokens or cfg.max_output_tokens, "reasoning_effort": cfg.reasoning_effort}, "response": None})
         while True:
             try:
                 result = await self._adapter(self, messages, system, json_schema, schema_name, max_tokens or cfg.max_output_tokens,
@@ -273,7 +294,8 @@ async def _openai(client: LLMClient, messages, system, json_schema, schema_name,
     return LLMResult(
         text="".join(parts), provider="openai", model=cfg.model, component=client.component,
         input_tokens=usage.get("prompt_tokens", 0), output_tokens=usage.get("completion_tokens", 0),
-        cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0), ttft_ms=ttft, finish_reason=finish, logprobs=logprobs,
+        cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
+        reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens", 0), ttft_ms=ttft, finish_reason=finish, logprobs=logprobs,
     )
 
 

@@ -28,7 +28,7 @@ from .aiconfig import AIConfig
 from .gateway import AgentError, AgentHub, AgentUnavailable
 from .interpreter import SYSTEM_PROMPT, Composer, Interpretation, Interpreter
 from .language import LanguageGuess, combine, detect
-from .llm import LLMClient, LLMError, LLMNotConfigured, LLMUnavailable, Trace, estimate_tokens
+from .llm import LLMClient, LLMError, LLMNotConfigured, LLMUnavailable, Trace, current_trace, estimate_tokens
 from .memory import CompactionEngine, MemoryManager, MemoryStore
 from .memory.compaction import HARD_LIMIT
 from .memory.manager import safe_run
@@ -129,6 +129,9 @@ class Turn:
     romanized: bool = False
     memory_ids: list = field(default_factory=list)
 
+    def __post_init__(self):
+        current_trace.set(self.trace)     # memory writes made while serving this request report into its trace
+
 
 class Assistant:
     def __init__(self, *, store: Store, hub: AgentHub, config: AIConfig, primary: LLMClient, manager_llm: LLMClient, compaction_llm: LLMClient,
@@ -207,6 +210,7 @@ class Assistant:
         turn.trace.time("memory_ms", package.elapsed_ms)
         turn.memory_ids = package.item_ids
         turn.log.update(memory_used=package.item_ids, context_tokens=package.tokens)
+        turn.trace.context = _context_record(package)
 
         # 5. Understanding
         matched = None if looks_like_entry(text) else catalogue.match(text)
@@ -294,12 +298,19 @@ class Assistant:
             self._log_query(turn, text, it.source, model, "rejected", error=str(exc)[:500])
             return reply(_pick(HELP, lang, romanized), "rejected")
         output_types = spec.pop("output_types")
+        tool_started = time.perf_counter()
+        tool = {"kind": "relay_query", "dataset": spec.get("dataset"), "spec": spec, "status": "ok"}
+        turn.trace.tool_calls.append(tool)
         try:
             result = await self.hub.query(shop["id"], spec)
+            tool.update(row_count=len(result["rows"]), truncated=result.get("truncated"), elapsed_ms=int((time.perf_counter() - tool_started) * 1000),
+                        result={"columns": result["columns"], "rows": result["rows"]})
         except AgentUnavailable:
+            tool.update(status="offline", elapsed_ms=int((time.perf_counter() - tool_started) * 1000))
             self._log_query(turn, text, it.source, model, "offline", spec=spec)
             return self._finish(turn, {"kind": "message", "answer": _pick(OFFLINE, lang, romanized), "status_code": 503, "offline": True, "language": lang}, "offline")
         except AgentError as exc:
+            tool.update(status="error", error=f"{exc.code}: {exc}", elapsed_ms=int((time.perf_counter() - tool_started) * 1000))
             self._log_query(turn, text, it.source, model, "error", spec=spec, error=f"{exc.code}: {exc}"[:500])
             return self._finish(turn, {"kind": "message", "answer": str(exc), "status_code": 502}, "error", error=str(exc)[:300])
         rows = answers.normalise_rows(result["rows"], output_types)
@@ -356,6 +367,7 @@ class Assistant:
             return self._finish(turn, {"kind": "message", "answer": "Understanding a sentence needs the AI assistant, which is not set up yet. Use Fill in instead.",
                                        "status_code": 422}, "unsupported")
         package = self.manager.build_context(user_id=user["id"], thread=turn.thread, query=text, session_ref=turn.sref)
+        turn.trace.context = _context_record(package)
         try:
             it = await self.interpreter.interpret(text, history=[], context=package.text, hint_language=guess.language, trace=turn.trace, force_entry=True)
         except LLMUnavailable as exc:
@@ -425,11 +437,13 @@ class Assistant:
 
     async def _run_manager(self, tenant_id, user_id, thread_id, reason, request_id) -> None:
         trace = Trace()
+        current_trace.set(trace)      # memory changes made by the supervisor belong to this background run, not to the request that triggered it
         await safe_run(self.manager, tenant_id=tenant_id, user_id=user_id, thread_id=thread_id, reason=reason, trace=trace)
         self.telemetry.record_background(trace, request_id)
 
     async def _run_compaction(self, thread, request_id) -> None:
         trace = Trace()
+        current_trace.set(trace)
         try:
             await self.compaction.compact(thread, trace, manager=self.manager)
         except Exception:  # noqa: BLE001 - background work must not crash the loop
@@ -448,6 +462,11 @@ class Assistant:
 
 
 # ---------------------------------------------------------------------- helpers
+def _context_record(package) -> dict:
+    """What the model was given from memory, for the observability record."""
+    return {"text": package.text, "budget": package.budget, "tokens": package.tokens, "elapsed_ms": package.elapsed_ms, "sections": package.sections, "entries": package.entries}
+
+
 def _confidences(stt, it: Interpretation) -> dict:
     """Each figure labelled by where it came from, so nobody mistakes a model's self-report for a measurement."""
     interpretation_source = "catalogue rule" if it.source == "catalogue" else ("model self-report + token probability" if it.intent_probability is not None else "model self-report")

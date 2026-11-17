@@ -1,0 +1,47 @@
+# A complete Munshi cloud on one machine: the service, PostgreSQL and Redis.
+#   1. Copy .env.example to .env and set POSTGRES_PASSWORD plus the AI keys you have (everything else has a default).
+#   2. docker compose up -d --build
+#   3. docker compose run --rm munshi setup --admin-username ops    (creates the first operator, prints a password once; ignore the .env it writes inside the container)
+#   4. Open http://localhost:8080/admin/ (operators) and http://localhost:8080/app/ (shops).
+# For real deployments put a TLS-terminating reverse proxy in front and set MUNSHI_ENV=production (see docs/SELF_HOSTING.md).
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: munshi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: munshi
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U munshi -d munshi"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]     # ephemeral data only: counters, routing, in-flight messages
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  munshi:
+    build: { context: ., dockerfile: cloud/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["8080:8080"]
+    environment:
+      MUNSHI_DATABASE_URL: postgresql://munshi:${POSTGRES_PASSWORD}@postgres:5432/munshi
+      MUNSHI_REDIS_URL: redis://redis:6379/0
+      MUNSHI_ENV: ${MUNSHI_ENV:-development}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      AZURE_SPEECH_KEY: ${AZURE_SPEECH_KEY:-}
+      AZURE_SPEECH_REGION: ${AZURE_SPEECH_REGION:-}
+volumes:
+  pgdata:

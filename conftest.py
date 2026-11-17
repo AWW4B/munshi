@@ -1,3 +1,4 @@
+import os
 import io
 import json
 import shutil
@@ -75,7 +76,9 @@ class FakeLLM:
         result = LLMResult(text=text, provider="fake", model=self.model, component=self.component,
                            input_tokens=estimate_tokens(system) + sum(estimate_tokens(str(m["content"])) for m in messages),
                            output_tokens=estimate_tokens(text), ttft_ms=5, total_ms=10)
-        if trace is not None:
+        if trace is not None:       # the same observability the real client provides
+            trace.prompts.append({"component": self.component, "provider": "fake", "model": self.model, "system": system, "messages": messages, "schema": schema_name if json_schema else None,
+                                  "params": {"temperature": 0.2, "max_tokens": max_tokens or 800, "reasoning_effort": ""}, "response": None})
             trace.add_result(result)
         return result
 
@@ -90,3 +93,36 @@ def interp(**over) -> dict:
     }
     base.update(over)
     return base
+
+
+@pytest.fixture(scope="session")
+def _kms_directory(tmp_path_factory):
+    return tmp_path_factory.mktemp("kms")
+
+
+@pytest.fixture(autouse=True)
+def _local_key_service(monkeypatch, _kms_directory):
+    """Tests use the development key service, with its key files in a throwaway directory instead of the working directory."""
+    monkeypatch.setenv("MUNSHI_KMS_LOCAL_DIR", str(_kms_directory))
+
+
+@pytest.fixture(autouse=True)
+def _postgres_schema_per_test(monkeypatch):
+    """Run the whole suite on PostgreSQL by setting MUNSHI_TEST_DATABASE_URL (product plan M1.1). Every test gets its own schema in
+    that database, dropped afterwards, so tests stay independent exactly as they are with one SQLite file per test. Without the
+    variable this does nothing and the suite runs on SQLite as before."""
+    url = os.environ.get("MUNSHI_TEST_DATABASE_URL", "").strip()
+    if not url:
+        yield
+        return
+    import uuid
+
+    import psycopg
+
+    prefix = f"t{uuid.uuid4().hex[:10]}"
+    monkeypatch.setenv("MUNSHI_DATABASE_URL", url)
+    monkeypatch.setenv("MUNSHI_DATABASE_SCHEMA_PREFIX", prefix)      # one schema per database path, see db.open_database
+    yield
+    with psycopg.connect(url, autocommit=True) as conn:
+        for (name,) in conn.execute("SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE %s", (prefix + r"\_%",)).fetchall():
+            conn.execute(f'DROP SCHEMA IF EXISTS "{name}" CASCADE')

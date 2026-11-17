@@ -80,6 +80,8 @@ class ContextPackage:
     tokens: int = 0
     elapsed_ms: int = 0
     sections: dict = field(default_factory=dict)
+    entries: list[dict] = field(default_factory=list)   # every line sent to the model: layer, text, memory item id and version, tokens
+    budget: int = 0
 
 
 class MemoryManager:
@@ -92,23 +94,25 @@ class MemoryManager:
         budget = budget or self.config.context_budget_tokens
         parts: list[tuple[str, str]] = []
         used: list[str] = []
+        entries: list[dict] = []
         spent = 0
 
-        def take(section: str, line: str, item_id: str | None = None) -> bool:
+        def take(section: str, line: str, item: dict | None = None) -> bool:
             nonlocal spent
             cost = estimate_tokens(line)
             if spent + cost > budget:
                 return False
             parts.append((section, line))
             spent += cost
-            if item_id:
-                used.append(item_id)
+            entries.append({"layer": section, "text": line, "item_id": item["id"] if item else None, "item_version": item["version"] if item else None, "tokens": cost})
+            if item:
+                used.append(item["id"])
             return True
 
         items = self.memory.items(user_id)
         # 1. Standing instructions first: they change how every answer is given.
         for item in [i for i in items if i["layer"] == "procedural"][:8]:
-            take("procedural", f"- {item['content']}", item["id"])
+            take("procedural", f"- {item['content']}", item)
         # 2. The thread summary: what this conversation has already established.
         summary = json.loads(thread.get("summary_json") or "null")
         if summary:
@@ -131,9 +135,9 @@ class MemoryManager:
         semantic = sorted((i for i in items if i["layer"] == "semantic"), key=score, reverse=True)
         episodic = sorted((i for i in items if i["layer"] == "episodic" and i["id"] in relevance), key=score, reverse=True)
         for item in semantic[:12]:
-            take("semantic", f"- {item['content']}", item["id"])
+            take("semantic", f"- {item['content']}", item)
         for item in episodic[:5]:
-            take("episodic", f"- ({time.strftime('%d %b', time.localtime(item['created_at']))}) {item['content']}", item["id"])
+            take("episodic", f"- ({time.strftime('%d %b', time.localtime(item['created_at']))}) {item['content']}", item)
         # 4. Session state.
         session = self.memory.session(session_ref, user_id)
         if session.get("language"):
@@ -148,7 +152,7 @@ class MemoryManager:
             grouped.setdefault(section, []).append(line)
         text = "\n".join(f"{titles[s]}:\n" + "\n".join(lines) for s, lines in grouped.items())
         self.memory.mark_used(used)
-        return ContextPackage(text, used, spent, int((time.perf_counter() - started) * 1000), {k: len(v) for k, v in grouped.items()})
+        return ContextPackage(text, used, spent, int((time.perf_counter() - started) * 1000), {k: len(v) for k, v in grouped.items()}, entries, budget)
 
     # ---------- Triggers ----------
     def should_run(self, thread: dict, user_text: str, user_id: str) -> str | None:

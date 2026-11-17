@@ -1,0 +1,14 @@
+{
+  "name": "munshi-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Munshi Desktop: the shop computer's window onto Munshi, and the home of the shop's own database",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon icon-source.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

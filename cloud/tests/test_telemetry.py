@@ -31,9 +31,12 @@ def test_scrub_removes_secrets_but_leaves_other_personal_data():
     assert scrub_secrets("0300-1234567 and sk-abcdefghijklmnop1234") == "0300-1234567 and [secret]"
 
 
-def make(tmp_path, mode="redacted", days=30):
+def make(tmp_path, mode="redacted", days=30, vault=True):
+    from munshi_cloud.kms import LocalKms
+    from munshi_cloud.observability import ContentVault
+
     store = Store(str(tmp_path / "t.sqlite"))
-    return Telemetry(store, PrivacyConfig(log_content=mode, retention_days=days)), store
+    return Telemetry(store, PrivacyConfig(log_content=mode, retention_days=days), ContentVault(store, LocalKms(tmp_path / "kms")) if vault else None), store
 
 
 def sample_trace():
@@ -69,13 +72,25 @@ def test_none_mode_stores_no_content(tmp_path):
     assert row["query"] is None and row["output"] is None
 
 
-def test_full_mode_keeps_text_but_still_scrubs_secrets(tmp_path):
+def test_full_mode_keeps_the_raw_text_only_encrypted_and_still_scrubs_secrets(tmp_path):
     tel, store = make(tmp_path, "full")
     tel.record("r1", Trace(), tenant_id="t", user_id="u", channel="text", query="call 0300-1234567 key sk-abcdefghijklmnop1234", status="ok",
                error="HTTP 401 Bearer abcdef1234567890xyz rejected")
-    row = store._one("SELECT query, error FROM ai_requests WHERE id = 'r1'")
-    assert "0300-1234567" in row["query"] and "sk-abcdef" not in row["query"]
+    row = store._one("SELECT query, query_ct, key_month, error FROM ai_requests WHERE id = 'r1'")
+    assert row["query"] == "call [phone] key [secret]"                                     # the clear column is always redacted
+    assert b"0300" not in bytes(row["query_ct"])
+    raw = tel.vault.open(row["query_ct"], "r1|query", row["key_month"])
+    assert "0300-1234567" in raw and "sk-abcdef" not in raw                                # decrypts to the raw text, secrets still scrubbed
+    with pytest.raises(Exception):
+        tel.vault.open(row["query_ct"], "r2|query", row["key_month"])                      # a ciphertext copied to another request will not open
     assert "abcdef1234567890xyz" not in row["error"]
+
+
+def test_full_mode_without_a_key_service_never_stores_raw_text(tmp_path):
+    tel, store = make(tmp_path, "full", vault=False)
+    tel.record("r1", Trace(), tenant_id="t", user_id="u", channel="text", query="call 0300-1234567", status="ok")
+    row = store._one("SELECT query, query_ct FROM ai_requests WHERE id = 'r1'")
+    assert row["query"] == "call [phone]" and row["query_ct"] is None
 
 
 def test_failed_calls_keep_their_error_without_secrets(tmp_path):

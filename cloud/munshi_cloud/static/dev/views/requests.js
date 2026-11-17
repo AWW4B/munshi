@@ -66,13 +66,34 @@ function detail(id, ctx, { reveal } = {}) {
         ["Asked to confirm", r.needed_confirmation ? `Yes: ${r.confirmation_reason ?? ""}` : "No"], ["Corrected by user", r.user_corrected ? "Yes" : "No"], ["Feedback", r.feedback]]),
       h("h4", null, "Model calls"),
       r.calls.length ? h("ol", { class: "timeline" }, r.calls.map((c) => h("li", { class: c.status === "error" ? "err" : "" },
-        h("b", null, c.component), h("span", null, `${c.provider}/${c.model} · ${num(c.input_tokens)} in · ${num(c.output_tokens)} out${c.retries ? ` · ${c.retries} retries` : ""}${c.error ? ` · ${c.error}` : ""}`), h("span", { class: "mono" }, ms(c.total_ms))))) : h("p", { class: "dev-note" }, "No model call (answered without one)."),
+        h("b", null, c.component), h("span", null, `${c.provider}/${c.model} · ${num(c.input_tokens)} in${c.cached_tokens ? ` (${num(c.cached_tokens)} cached)` : ""} · ${num(c.output_tokens)} out${c.reasoning_tokens ? ` (${num(c.reasoning_tokens)} reasoning)` : ""}${c.retries ? ` · ${c.retries} retries` : ""}${c.error ? ` · ${c.error}` : ""}`), h("span", { class: "mono" }, ms(c.total_ms))))) : h("p", { class: "dev-note" }, "No model call (answered without one)."),
+      traceSections(r.trace),
       block("Transcript", r.transcript), block("Question", r.query), block("Interpretation", r.interpretation), block("Answer", r.output), block("Error", r.error),
       r.revealed && r.memory_items?.length ? h("div", null, h("h4", null, "Memory used"), h("ul", null, r.memory_items.map((m) => h("li", null, `${m.layer}: ${m.content}`)))) : (r.memory_used?.length ? h("p", { class: "faint" }, `${r.memory_used.length} memory item(s) used.`) : null),
       ctx.rank >= 2 && !r.revealed ? h("button", { class: "btn btn-secondary", type: "button", onclick: () => askReason(id, ctx, (full) => body.replaceChildren(build(full))) }, icon("eye", 16), "Show raw content") : null);
   };
   load(body, () => ctx.api.get(`/api/dev/requests/${encodeURIComponent(id)}`), build);
   return (quiet) => { closing = Boolean(quiet); drawer.close(); };
+}
+
+/** What the model was given and what changed, as stored for this request (redacted unless an admin revealed it). */
+function traceSections(trace) {
+  if (!trace) return null;
+  const parts = [];
+  const pre = (text) => h("div", { class: "textblock" }, text ?? h("span", { class: "faint" }, "(not stored in this privacy mode)"));
+  if (trace.context) {
+    const layers = Object.entries(trace.context.by_layer);
+    parts.push(h("h4", null, `Memory given to the model (${num(trace.context.used_tokens)} of ${num(trace.context.budget_tokens)} tokens)`),
+      layers.length ? h("div", { class: "stack" }, layers.map(([layer, lines]) => h("div", null, h("b", null, `${layer} (${lines.length})`),
+        h("ul", null, lines.map((l) => h("li", null, `${l.text ?? "(not stored)"}${l.item_id ? `  [${l.item_id.slice(0, 12)} v${l.item_version}]` : ""}`)))))) : h("p", { class: "dev-note" }, "No memory was attached."));
+  }
+  if (trace.prompts?.length) parts.push(h("h4", null, "Prompts sent"), ...trace.prompts.map((p) => h("details", null, h("summary", null, `${p.component} · ${p.model} · temperature ${p.params.temperature ?? "-"}`),
+    h("p", { class: "faint" }, "Messages"), pre(typeof p.messages === "string" ? p.messages : null), h("p", { class: "faint" }, "Reply"), pre(p.response))));
+  if (trace.tool_calls?.length) parts.push(h("h4", null, "Questions to the shop computer"), h("ul", null, trace.tool_calls.map((t) => h("li", null, `${t.dataset ?? t.kind}: ${t.status}${t.row_count != null ? `, ${t.row_count} rows` : ""}${t.elapsed_ms != null ? `, ${ms(t.elapsed_ms)}` : ""}${t.spec ? ` · ${t.spec}` : ""}`))));
+  if (trace.memory_events?.length) parts.push(h("h4", null, "Memory changed by this request"), h("ul", null, trace.memory_events.map((e) => h("li", null,
+    `${e.layer} ${e.op}${e.version_after ? ` v${e.version_before ?? 0}→v${e.version_after}` : ""} by ${e.actor}: ${e.before ? `"${e.before}" → ` : ""}${e.after != null ? `"${e.after}"` : "(cleared)"}${e.reason ? ` (${e.reason})` : ""}`))));
+  if (trace.timings?.length) parts.push(h("h4", null, "Stage timings"), h("p", null, trace.timings.map((t) => `${t.stage.replace("_ms", "")} ${ms(t.duration_ms)}`).join(" · ")));
+  return parts.length ? h("div", { class: "stack" }, parts) : null;
 }
 
 function askReason(id, ctx, done) {

@@ -1,7 +1,9 @@
+import os
 import sqlite3
 
 import pytest
 from munshi_cloud import store as store_module
+from munshi_cloud.db import IntegrityError
 from munshi_cloud.store import Store
 
 OLD_USERS = """
@@ -39,10 +41,13 @@ def test_failing_migration_rolls_back_and_leaves_no_version_row(tmp_path):
     with pytest.raises(RuntimeError):
         store.migrate([(99, broken)])
     assert store._one("SELECT 1 AS x FROM schema_migrations WHERE version = 99") is None
-    assert store._one("SELECT name FROM sqlite_master WHERE name = 'half_done'") is None
+    catalog = ("SELECT name FROM sqlite_master WHERE name = 'half_done'" if store.dialect == "sqlite"
+               else "SELECT table_name AS name FROM information_schema.tables WHERE table_name = 'half_done' AND table_schema = current_schema()")
+    assert store._one(catalog) is None
     assert store.migrate([(99, ["CREATE TABLE now_fine (x INTEGER)"])]) == [99]  # retried successfully next time
 
 
+@pytest.mark.skipif(bool(os.environ.get("MUNSHI_TEST_DATABASE_URL")), reason="upgrades a legacy SQLite file; the PostgreSQL path is tested below")
 def test_old_database_keeps_every_user_and_session_through_the_role_rebuild(tmp_path):
     path = str(tmp_path / "old.sqlite")
     raw = sqlite3.connect(path)
@@ -59,7 +64,7 @@ def test_old_database_keeps_every_user_and_session_through_the_role_rebuild(tmp_
     assert "phone" in users["bilal"] and "display_name" in users["bilal"]
     # the new role is now allowed, an unknown one still is not
     store.create_user("t1", "imran", "hash", "salesman")
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(IntegrityError):
         store.create_user("t1", "bad", "hash", "wizard")
     assert store.user_by_username("IMRAN")["role"] == "salesman"  # case-insensitive lookup survives the rebuild
 
@@ -70,3 +75,17 @@ def test_extend_is_idempotent(tmp_path):
     store.extend(schema)
     store.extend(schema)
     assert store._one("SELECT COUNT(*) AS n FROM extra")["n"] == 0
+
+
+def test_roles_and_case_insensitive_usernames_on_a_fresh_database(tmp_path):
+    """Runs on whichever engine the suite uses: the salesman role exists, unknown roles are refused, usernames ignore case."""
+    store = Store(str(tmp_path / "d.sqlite"))
+    tenant = store.create_tenant("Shop")
+    for role in ("owner", "accountant", "salesman", "viewer"):
+        store.create_user(tenant["id"], f"user-{role}", "hash", role)
+    store.create_user(None, "ops", "hash", "staff")
+    with pytest.raises(IntegrityError):
+        store.create_user(tenant["id"], "wizard", "hash", "wizard")
+    assert store.user_by_username("USER-SALESMAN")["role"] == "salesman"
+    with pytest.raises(IntegrityError):
+        store.create_user(tenant["id"], "User-Owner", "hash", "owner")      # same name, different case: refused

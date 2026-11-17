@@ -18,16 +18,30 @@ from aiohttp import web
 
 from .app import Settings, configure_logging, create_app
 from .envfile import load_env_file
+from .secrets import SecretsError, load_secrets, refuse_dotenv_outside_development
 from .security import MIN_PASSWORD_LENGTH, hash_password
 from .store import Store
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_env_file()
     parser = argparse.ArgumentParser(prog="munshi-cloud")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("serve")
     sub.add_parser("check-config")
+    setup = sub.add_parser("setup", help="prepare a database and a configuration file (safe to run again)")
+    setup.add_argument("--database-url", default=os.environ.get("MUNSHI_DATABASE_URL", ""), help="postgresql://user:password@host:5432/dbname (default: a local SQLite file)")
+    setup.add_argument("--sqlite-path", default=os.environ.get("MUNSHI_DB_PATH", "munshi-cloud.sqlite"))
+    setup.add_argument("--create-database", action="store_true", help="create the PostgreSQL database if it does not exist")
+    setup.add_argument("--admin-username", default="admin")
+    setup.add_argument("--env-file", default="", help="default: .env for development, munshi.env otherwise (a .env file is refused outside development)")
+    setup.add_argument("--environment", choices=["development", "staging", "production"], default="development")
+    setup.add_argument("--redis-url", default=os.environ.get("MUNSHI_REDIS_URL", ""))
+    sub.add_parser("doctor", help="check the database, migrations, Redis and configuration")
+    mig = sub.add_parser("migrate-to-postgres", help="copy an existing SQLite deployment into an empty PostgreSQL database")
+    mig.add_argument("--from", dest="source", required=True, help="the SQLite file")
+    mig.add_argument("--to", dest="target", required=True, help="postgresql://... (an empty database)")
+    mig.add_argument("--skip", action="append", default=[], help="a table not to copy (repeatable)")
+    mig.add_argument("--dry-run", action="store_true")
     ev = sub.add_parser("eval")
     ev.add_argument("--mode", choices=["offline", "live"], default="offline")
     ev.add_argument("--category")
@@ -39,8 +53,45 @@ def main(argv: list[str] | None = None) -> int:
     staff = sub.add_parser("create-staff")
     staff.add_argument("--username", required=True)
     args = parser.parse_args(argv)
+    try:   # secrets first: everything below reads configuration from the environment
+        refuse_dotenv_outside_development()
+        load_env_file()         # development only: see envfile.py
+        load_secrets()
+    except SecretsError as exc:
+        sys.exit(str(exc))
     settings = Settings.from_env()
 
+    if args.command == "setup":
+        from .setup import SetupOptions, run_setup
+
+        result = run_setup(SetupOptions(database_url=args.database_url, sqlite_path=args.sqlite_path, create_database=args.create_database, admin_username=args.admin_username,
+                                        env_file=args.env_file or (".env" if args.environment == "development" else "munshi.env"), environment=args.environment, redis_url=args.redis_url))
+        for step in result.steps:
+            print(f"[{'ok' if step.ok else 'FAILED'}] {step.name}: {step.detail}")
+        if result.generated_password:
+            print()
+            print(f"Operator password (shown once, store it in a password manager): {result.generated_password}")
+        if result.ok:
+            print()
+            print("Next: python -m munshi_cloud serve   (then open /admin/ for operators and /app/ for shops)")
+        return 0 if result.ok else 1
+    if args.command == "migrate-to-postgres":
+        from .tools.migrate_pg import migrate
+
+        report = migrate(args.source, args.target, skip=set(args.skip), dry_run=args.dry_run)
+        for t in report.tables:
+            print(f"[{'ok' if t.verified else 'MISMATCH'}] {t.table}: {t.copied}/{t.source_rows} rows {t.note}".rstrip())
+        for problem in report.problems:
+            print(f"[FAILED] {problem}")
+        print("Done: every table matches." if report.ok else "Not complete: see above. The source was not changed.")
+        return 0 if report.ok else 1
+    if args.command == "doctor":
+        from .setup import run_doctor
+
+        steps = run_doctor()
+        for step in steps:
+            print(f"[{'ok' if step.ok else 'PROBLEM'}] {step.name}: {step.detail}")
+        return 0 if all(s.ok for s in steps) else 1
     if args.command == "check-config":
         from .checkconfig import run
 

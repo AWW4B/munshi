@@ -1,0 +1,112 @@
+"""Route inventory (product plan M0.6, docs/product-plan/06_SECURITY.md section 9).
+
+Every route the application registers must either declare who may call it (`required_roles`, set by the `requires`/`endpoint`
+decorators) or appear in PUBLIC below with the reason it needs no login. A new route that does neither fails this test, so access
+control can never be forgotten by omission. For every protected route the test then calls it with no token (expects 401), and with
+each role that is NOT allowed (expects 403), before any handler code runs.
+"""
+
+import re
+
+import pytest
+from aiohttp import web
+from conftest import FakeLLM
+from harness import make_env  # noqa: F401  (fixture)
+from munshi_cloud.api import STORE
+
+# route -> why it needs no user login. Anything added here is a deliberate, reviewable decision.
+PUBLIC = {
+    "POST /api/auth/login": "creates a session; rate limited and locks out",
+    "POST /v1/devices/enroll": "owner session plus a signed proof of possession of the key being registered; rate limited",
+    "POST /v1/pairing/claim": "single-use pairing code plus a signed proof of possession of the key; rate limited and burns after 5 wrong codes",
+    "POST /api/team/join": "redeems a single-use invitation code; rate limited per IP",
+    "POST /api/agent/enroll": "authenticated by a single-use enrollment code",
+    "GET /agent/ws": "WebSocket with its own agent credentials, checked in the hello message",
+    "GET /healthz": "returns status only",
+    "GET /": "public website home page",
+    "GET /ur": "public website, Urdu", "GET /ur/": "public website, Urdu",
+    "GET /features": "public page", "GET /downloads": "public page", "GET /support": "public page", "GET /privacy": "public page", "GET /terms": "public page", "GET /team": "public page: links to the sign-in pages",
+    "GET /ur/features": "public page", "GET /ur/downloads": "public page", "GET /ur/support": "public page", "GET /ur/privacy": "public page", "GET /ur/terms": "public page", "GET /ur/team": "public page",
+    "GET /robots.txt": "public", "GET /downloads/{name}": "public release files from MUNSHI_DOWNLOADS_DIR; names are validated", "GET /site/releases.json": "public list of published releases",
+    "OPTIONS /api/support": "CORS preflight; answers only for origins listed in MUNSHI_SITE_ORIGINS",
+    "POST /api/support": "public contact form: fixed fields, length limits, honeypot, rate limited",
+    "GET /app/": "static shell, contains no data",
+    "GET /admin/": "static shell, contains no data",
+    "GET /webhooks/whatsapp": "Meta verification handshake, checked against the verify token",
+    "POST /webhooks/whatsapp": "authenticated by the X-Hub-Signature-256 signature",
+}
+ALL_ROLES = ("staff", "owner", "accountant", "salesman", "viewer")
+
+
+def _routes(app: web.Application):
+    found = {}
+    for resource in app.router.resources():
+        if isinstance(resource, web.StaticResource):
+            continue
+        for route in resource:
+            if route.method in ("HEAD", "*"):
+                continue
+            found[f"{route.method} {resource.canonical}"] = route.handler
+    return found
+
+
+def _concrete(path: str) -> str:
+    return re.sub(r"\{[^}]+\}", "x", path)
+
+
+async def test_every_route_declares_its_access_rule(make_env):
+    env = await make_env(FakeLLM())
+    routes = _routes(env.app)
+    assert len(routes) > 60, "the inventory looks too small; did route registration change?"
+    undeclared = [key for key, handler in routes.items() if key not in PUBLIC and getattr(handler, "required_roles", None) is None]
+    assert not undeclared, f"routes with no access rule (add @requires/@endpoint, or list them in PUBLIC with a reason): {undeclared}"
+    stale = [key for key in PUBLIC if key not in routes]
+    assert not stale, f"PUBLIC lists routes that no longer exist: {stale}"
+    assert not [k for k in PUBLIC if getattr(routes[k], "required_roles", None)], "a route cannot be both public and role-protected"
+
+
+async def test_protected_routes_reject_anonymous_and_wrong_roles(make_env):
+    env = await make_env(FakeLLM())
+    store = env.app[STORE]
+    store.create_user(None, "ops1", env.hashed, "staff")
+    tokens = {"staff": await env.login("ops1"), "owner": env.token}
+    for role in ("accountant", "salesman", "viewer"):
+        env.add_user(f"{role}-x", role)
+        tokens[role] = await env.login(f"{role}-x")
+
+    checked = 0
+    for key, handler in _routes(env.app).items():
+        roles = getattr(handler, "required_roles", None)
+        if roles is None:
+            continue
+        method, path = key.split(" ", 1)
+        url = _concrete(path)
+        if getattr(handler, "device_route", False):      # authenticated by a device proof, not a bearer token alone
+            for token in ("", "not-a-real-token", tokens["owner"], tokens["staff"]):
+                status, body = await env.call(method, url, {} if method == "POST" else None, token=token)
+                assert status == 401 and body.get("code") == "proof_missing", f"{key} answered {status} {body} without a device proof (token={token[:6]!r})"
+            checked += 1
+            continue
+        status, body = await env.call(method, url, {} if method == "POST" else None, token="")
+        assert status == 401, f"{key} answered {status} without a token"
+        status, body = await env.call(method, url, {} if method == "POST" else None, token="not-a-real-token")
+        assert status == 401, f"{key} answered {status} with a bogus token"
+        for role in ALL_ROLES:
+            if role in roles:
+                continue
+            status, body = await env.call(method, url, {} if method == "POST" else None, token=tokens[role])
+            assert status == 403, f"{key} answered {status} to role {role}; allowed roles are {roles}"
+            assert set(body) == {"error"}, f"{key} leaked more than an error message to a forbidden role: {sorted(body)}"
+            checked += 1
+    assert checked > 100, "too few role checks ran; the inventory may be broken"
+
+
+async def test_tenant_users_cannot_use_staff_routes_and_staff_cannot_use_shop_routes(make_env):
+    """A shop owner must never reach the operator API, and an operator account (no tenant) must not read shop data."""
+    env = await make_env(FakeLLM())
+    env.app[STORE].create_user(None, "ops2", env.hashed, "staff")
+    ops = await env.login("ops2")
+    for path in ("/api/admin/tenants", "/api/admin/audit", "/api/admin/usage", "/api/admin/overview"):
+        assert (await env.call("GET", path))[0] == 403, path
+    for path in ("/api/customers", "/api/stock", "/api/today", "/api/entries"):
+        assert (await env.call("GET", path, token=ops))[0] == 403, path

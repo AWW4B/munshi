@@ -1,6 +1,5 @@
 import asyncio
 import json
-import sqlite3
 import time
 
 import pytest
@@ -9,6 +8,7 @@ from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud.api import ASSISTANT, STORE, TELEMETRY
 from munshi_cloud.app import Settings, create_app
 from munshi_cloud.devportal.auth import DEV_AUTH
+from munshi_cloud.db import DatabaseError
 from munshi_cloud.llm import CallRecord, Trace
 from test_shopapi import agent
 
@@ -153,9 +153,9 @@ async def test_the_role_matrix(portal):
 async def test_the_audit_log_cannot_be_edited_or_deleted(portal):
     portal.app[DEV_AUTH].audit(None, "test.event")
     store = portal.app[STORE]
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+    with pytest.raises(DatabaseError, match="append-only"):
         store._conn.execute("UPDATE dev_audit SET action = 'x'")
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+    with pytest.raises(DatabaseError, match="append-only"):
         store._conn.execute("DELETE FROM dev_audit")
 
 
@@ -185,8 +185,9 @@ async def test_text_is_redacted_for_analysts_even_when_raw_text_is_stored(portal
     assert "0300-1234560" not in json.dumps(out) and "[phone]" in out["query"] and "[phone]" in out["transcript"]
     listing = (await get(portal, "/api/dev/requests", "analyst"))[1]["items"]
     assert all("0300" not in (r["query"] or "") for r in listing) and "[phone]" in listing[0]["query"]
-    # the raw row is genuinely stored (that is what "full" means), so redaction at read time is what protects it
-    assert "0300-1234560" in portal.app[STORE]._one("SELECT query FROM ai_requests WHERE id = 'req_seed0'")["query"]
+    # "full" keeps the raw text, but only ENCRYPTED: the clear column holds the redacted form, so a leaked database does not leak customers
+    stored = portal.app[STORE]._one("SELECT query, query_ct FROM ai_requests WHERE id = 'req_seed0'")
+    assert "0300-1234560" not in stored["query"] and "[phone]" in stored["query"] and stored["query_ct"] and b"0300" not in bytes(stored["query_ct"])
 
 
 async def test_raw_content_needs_an_admin_and_a_reason_and_leaves_a_trace(portal):
@@ -367,7 +368,7 @@ async def test_changing_the_logging_mode_takes_effect_is_audited_and_survives_a_
     assert portal.app[STORE]._one("SELECT query FROM ai_requests")["query"] is None                       # the very next request stored no text
     entry = portal.app[STORE]._one("SELECT reason, target FROM dev_audit WHERE action = 'settings.change'")
     assert "none" in entry["target"] and "redacted" in entry["target"]
-    reborn = create_app(Settings(db_path=str(portal.app[STORE]._conn.execute("PRAGMA database_list").fetchone()[2])), llm=FakeLLM())
+    reborn = create_app(Settings(db_path=portal.app[STORE].path), llm=FakeLLM())
     assert reborn[TELEMETRY].privacy.log_content == "none" and reborn[TELEMETRY].privacy.retention_days == 7
 
 

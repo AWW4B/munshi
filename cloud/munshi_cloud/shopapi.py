@@ -334,11 +334,11 @@ async def adjust_stock(request: web.Request) -> web.Response:
 # ================================================================== today, setup, reports
 
 
-def _setup_steps(request: web.Request, shop_row: dict) -> list[dict]:
+async def _setup_steps(request: web.Request, shop_row: dict) -> list[dict]:
     flags = request.app[SHOP].setup_flags(request[USER]["tenant_id"])
     messaging = request.app.get(MESSAGING)
     return [
-        {"id": "pc", "label": "Connect your shop computer", "done": request.app[HUB].is_connected(shop_row["id"]), "route": "settings/connections"},
+        {"id": "pc", "label": "Connect your shop computer", "done": await request.app[HUB].is_online(shop_row["id"]), "route": "settings/connections"},
         {"id": "wa", "label": "Connect WhatsApp", "done": bool(messaging and messaging.configured), "route": "settings/connections"},
         {"id": "team", "label": "Add your team", "done": flags["team"], "route": "settings/team"},
         {"id": "import", "label": "Bring in your old records", "done": flags["import"], "route": "import"},
@@ -347,7 +347,7 @@ def _setup_steps(request: web.Request, shop_row: dict) -> list[dict]:
 
 @endpoint(*TENANT_ROLES)
 async def get_setup(request: web.Request) -> web.Response:
-    return web.json_response({"steps": _setup_steps(request, _shop(request))})
+    return web.json_response({"steps": await _setup_steps(request, _shop(request))})
 
 
 @endpoint(*TENANT_ROLES)
@@ -364,7 +364,7 @@ async def get_today(request: web.Request) -> web.Response:
         "expiring": {"count": len(expiring["rows"]), "items": reads.rows_as_dicts(expiring)[:5]},
         "customers": reads.customers(people, shop.credit_limits(tenant_id), shop.opted_out(tenant_id), normalise_phone),
         "approvals": {"items": [_approval_item(e, limit) for e in shop.approvals(tenant_id)]},
-        "setup": {"steps": _setup_steps(request, shop_row)},
+        "setup": {"steps": await _setup_steps(request, shop_row)},
     })
 
 

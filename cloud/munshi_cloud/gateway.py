@@ -8,6 +8,7 @@ request immediately instead of letting callers wait for their timeout.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import secrets
 from dataclasses import dataclass, field
@@ -66,6 +67,13 @@ class AgentHub:
         self.min_agent_version = min_agent_version
         self.update = update
         self._by_shop: dict[str, AgentConnection] = {}
+        self.relay = None     # a relay.Relay when several API processes share Redis (see enable_relay)
+
+    def enable_relay(self, client, instance_id: str | None = None, ttl_s: int = 60):
+        from .relay import Relay
+
+        self.relay = Relay(self, client, instance_id or secrets.token_hex(6), ttl_s)
+        return self.relay
 
     def is_connected(self, shop_id: str) -> bool:
         return shop_id in self._by_shop
@@ -77,6 +85,20 @@ class AgentHub:
     def connected_agent_ids(self) -> set[str]:
         return {c.agent_id for c in self._by_shop.values()}
 
+    async def is_online(self, shop_id: str) -> bool:
+        """Connected to this process or, with a shared Redis, to any API process."""
+        if self.is_connected(shop_id):
+            return True
+        return bool(self.relay and await self.relay.owner_of("shop", shop_id))
+
+    async def all_connected_agent_ids(self, agent_ids) -> set[str]:
+        live = self.connected_agent_ids()
+        if self.relay:
+            for agent_id in agent_ids:
+                if agent_id not in live and await self.relay.owner_of("agent", agent_id):
+                    live.add(agent_id)
+        return live
+
     async def handle(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=30, max_msg_size=m.MAX_MESSAGE_BYTES)
         await ws.prepare(request)
@@ -87,6 +109,8 @@ class AgentHub:
 
         previous = self._by_shop.get(conn.shop_id)
         self._by_shop[conn.shop_id] = conn
+        if self.relay:
+            await self.relay.announce(conn)
         if previous:
             await previous.ws.close(message=b"replaced")
         log.info("agent %s connected for shop %s (v%s)", conn.agent_id, conn.shop_id, conn.version)
@@ -98,6 +122,8 @@ class AgentHub:
         finally:
             if self._by_shop.get(conn.shop_id) is conn:
                 del self._by_shop[conn.shop_id]
+                if self.relay:
+                    await self.relay.withdraw(conn)
             for future in conn.pending.values():
                 if not future.done():
                     future.set_exception(AgentUnavailable())
@@ -183,6 +209,8 @@ class AgentHub:
     async def query(self, shop_id: str, spec: dict, timeout_s: float = 20.0) -> dict:
         conn = self._by_shop.get(shop_id)
         if conn is None:
+            if self.relay:
+                return await self.relay.forward("query", "shop", shop_id, {"spec": spec}, timeout_s)
             raise AgentUnavailable()
         if conn.interactive_approval and not self.store.pos_discovery_permission(conn.tenant_id)["allowed"]:
             raise AgentError("permission_required", "The owner revoked POS discovery permission.")
@@ -198,6 +226,11 @@ class AgentHub:
     async def rotate_token(self, agent_id: str) -> bool:
         conn = self._find(agent_id)
         if conn is None:
+            if self.relay:
+                try:
+                    return bool((await self.relay.forward("rotate_token", "agent", agent_id, {}, 15)).get("ok"))
+                except AgentUnavailable:
+                    return False
             return False
         token = self.store.begin_token_rotation(agent_id)
         await self._request(conn, {"type": m.ROTATE_TOKEN, "token": token}, 15)
@@ -207,6 +240,9 @@ class AgentHub:
         conn = self._find(agent_id)
         if conn is not None:
             await conn.ws.close(message=b"revoked")
+        elif self.relay:
+            with contextlib.suppress(AgentUnavailable):
+                await self.relay.forward("disconnect", "agent", agent_id, {}, 10)
 
     async def revoke_discovery(self, tenant_id: str) -> None:
         """Cancel in-flight interactive queries when the owner withdraws permission."""

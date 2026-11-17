@@ -23,6 +23,8 @@ import re
 import time
 import uuid
 
+from ..llm import current_trace
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory_items (
     id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL,
@@ -92,6 +94,13 @@ def _fts_query(text: str) -> str:
     return " OR ".join('"' + w.replace('"', "") + '"' for w in words)
 
 
+def _emit(**event) -> None:
+    """Tell the request being served (if any) what memory just changed, for the observability record. Never raises."""
+    trace = current_trace.get()
+    if trace is not None:
+        trace.memory_events.append({"at": time.time(), **event})
+
+
 def _id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:16]}"
 
@@ -117,6 +126,8 @@ class MemoryStore:
             c.execute("INSERT INTO memory_versions (item_id, version, content, status, changed_by, reason, created_at) VALUES (?,?,?,?,?,?,?)",
                       (item["id"], 1, item["content"], status, changed_by, reason[:200], now))
             _reindex(c, item)
+        _emit(op="create" if status == "active" else "pending", layer=layer, item_id=item["id"], key=item["key"], version_before=None, version_after=1,
+              before=None, after=item["content"], actor=changed_by, reason=reason, confidence=item["confidence"])
         return item
 
     def update_item(self, item_id: str, *, content=None, priority=None, confidence=None, status=None, changed_by="manager", reason="") -> dict | None:
@@ -133,6 +144,10 @@ class MemoryStore:
             c.execute("INSERT INTO memory_versions (item_id, version, content, status, changed_by, reason, created_at) VALUES (?,?,?,?,?,?,?)",
                       (item_id, changes["version"], changes.get("content", item["content"]), changes.get("status", item["status"]), changed_by, reason[:200], changes["updated_at"]))
             _reindex(c, {**item, **changes})
+        new_status = changes.get("status", item["status"])
+        _emit(op={"superseded": "supersede", "deleted": "delete", "rejected": "reject"}.get(new_status, "update"), layer=item["layer"], item_id=item_id, key=item["key"],
+              version_before=item["version"], version_after=changes["version"], before=item["content"], after=changes.get("content", item["content"]), actor=changed_by,
+              reason=reason, confidence=changes.get("confidence", item["confidence"]))
         return self.get_item(item_id)
 
     def get_item(self, item_id: str) -> dict | None:
@@ -150,7 +165,14 @@ class MemoryStore:
         match = _fts_query(query)
         if not match:
             return {}
-        rows = self.db._all("SELECT item_id FROM memory_fts WHERE memory_fts MATCH ? AND user_id = ? ORDER BY bm25(memory_fts) LIMIT ?", (match, user_id, limit))
+        if self.db.dialect == "postgresql":
+            # to_tsquery over the 'simple' configuration (no stemming or stop words), so Urdu script and Roman text both match.
+            # Every token is a \w-only word and is quoted, so user text can never be read as tsquery syntax.
+            query_text = " | ".join("'" + w + "'" for w in sorted(tokens(query))[:24])
+            rows = self.db._all("SELECT item_id FROM memory_fts WHERE tsv @@ to_tsquery('simple', ?) AND user_id = ? "
+                                "ORDER BY ts_rank(tsv, to_tsquery('simple', ?)) DESC, item_id LIMIT ?", (query_text, user_id, query_text, limit))
+        else:
+            rows = self.db._all("SELECT item_id FROM memory_fts WHERE memory_fts MATCH ? AND user_id = ? ORDER BY bm25(memory_fts) LIMIT ?", (match, user_id, limit))
         return {r["item_id"]: round(1 - 0.5 * i / max(1, len(rows)), 3) for i, r in enumerate(rows)}
 
     def versions(self, item_id: str) -> list[dict]:
@@ -279,6 +301,8 @@ class MemoryStore:
             else:
                 state["working"] = {**values, "expires_at": time.time() + ttl_minutes * 60}
             c.execute("UPDATE threads SET state_json = ? WHERE id = ?", (json.dumps(state, ensure_ascii=False), thread_id))
+        _emit(op="update" if values is not None else "expire", layer="working", item_id=thread_id, key="pending", version_before=None, version_after=None,
+              before=None, after=json.dumps(values, ensure_ascii=False) if values is not None else None, actor="system", reason="", confidence=None)
 
     # ---------- Session memory ----------
     def session(self, session_ref: str | None, user_id: str | None = None) -> dict:
@@ -300,6 +324,8 @@ class MemoryStore:
         now = time.time()
         with self.db._tx() as c:
             c.execute("INSERT OR REPLACE INTO session_memory VALUES (?,?,?,?,?)", (session_ref, user_id, json.dumps(data, ensure_ascii=False), now, now + ttl_hours * 3600))
+        _emit(op="update", layer="session", item_id=session_ref, key="session", version_before=None, version_after=None, before=None,
+              after=json.dumps(data, ensure_ascii=False), actor="system", reason="", confidence=None)
         return data
 
     # ---------- Feedback ----------
