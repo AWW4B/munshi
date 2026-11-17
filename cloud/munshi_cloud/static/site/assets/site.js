@@ -1,7 +1,7 @@
-// Two small behaviours on the public site: the support form and the downloads list. Text is only ever set with textContent.
-const form = document.getElementById("support");
-if (form) {
-  const result = document.getElementById("result");
+// The platform's two live parts: the support and pilot forms, and the printed release facts (batch, date, seal) read from
+// releases.json. Pages print "Not yet published" and stay correct with JavaScript off. Text is only ever set with textContent.
+for (const form of document.querySelectorAll("form#support")) {
+  const result = form.querySelector("#result");
   const button = form.querySelector("button[type=submit]");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -29,27 +29,38 @@ if (form) {
   });
 }
 
-const list = document.getElementById("downloads");
-if (list) {
-  const text = (tag, value, cls) => { const el = document.createElement(tag); el.textContent = value; if (cls) el.className = cls; return el; };
-  fetch("/site/releases.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : { releases: [] })).catch(() => ({ releases: [] })).then(({ releases }) => {
-    const labels = { windows: list.dataset.windows, android: list.dataset.android };
-    const rows = Object.keys(labels).map((platform) => ({ platform, release: (releases || []).find((r) => r.platform === platform) }));
-    if (!rows.some((r) => r.release)) return;                      // nothing published yet: keep the server-written message
-    const table = document.createElement("table");
-    table.className = "dl";
-    const head = table.createTHead().insertRow();
-    for (const name of [list.dataset.name, list.dataset.version, list.dataset.file, list.dataset.check]) head.append(text("th", name));
-    const body = table.createTBody();
-    for (const { platform, release } of rows) {
-      const row = body.insertRow();
-      row.insertCell().textContent = labels[platform];
-      if (!release) { row.insertCell().textContent = list.dataset.soon; row.insertCell(); row.insertCell(); continue; }
-      row.insertCell().textContent = release.version;
-      const cell = row.insertCell();
-      if (/^\/downloads\/[A-Za-z0-9._-]+$/.test(release.url)) { const a = document.createElement("a"); a.href = release.url; a.className = "btn"; a.textContent = list.dataset.file; cell.append(a); }
-      row.insertCell().append(text("code", release.sha256 || ""));
+// releases.json: { "releases": [{ "platform": "windows" | "android" | "connector", "version", "date", "url", "sha256", "notes": [..] }] }
+const SAFE_URL = /^\/downloads\/[A-Za-z0-9._-]+$/;
+const fill = (selector, text) => { for (const el of document.querySelectorAll(selector)) el.textContent = text; };
+
+fetch("/site/releases.json", { cache: "no-store" })
+  .then((r) => (r.ok ? r.json() : { releases: [] }))
+  .catch(() => ({ releases: [] }))
+  .then(({ releases }) => {
+    const latest = new Map();
+    for (const r of releases || []) if (r && typeof r.platform === "string" && typeof r.version === "string" && !latest.has(r.platform)) latest.set(r.platform, r);
+    const table = document.getElementById("downloads");
+    for (const [platform, release] of latest) {
+      fill(`[data-batch="${platform}"]`, release.version);
+      if (release.date) fill(`[data-released="${platform}"]`, String(release.date));
+      if (release.sha256) fill(`[data-seal="${platform}"]`, String(release.sha256));
+      for (const notes of document.querySelectorAll(`[data-notes="${platform}"]`)) {
+        if (!Array.isArray(release.notes) || !release.notes.length) continue;
+        const list = document.createElement("ul");
+        list.className = "ticks";
+        for (const line of release.notes) { const li = document.createElement("li"); li.textContent = String(line); list.append(li); }
+        notes.replaceChildren(list);
+      }
+      if (table && SAFE_URL.test(release.url || "")) {
+        for (const cell of table.querySelectorAll(`[data-file="${platform}"]`)) {
+          const a = document.createElement("a");
+          a.className = "btn primary";
+          a.href = release.url;
+          a.textContent = table.dataset.fileLabel;
+          cell.replaceChildren(a);
+        }
+      }
     }
-    list.replaceChildren(table);
+    const none = document.getElementById("dl-none");
+    if (none && latest.size) none.hidden = true;
   });
-}

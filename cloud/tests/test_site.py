@@ -7,7 +7,8 @@ from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud.api import STORE
 
-PAGES = ["", "features", "downloads", "support", "privacy", "terms", "team"]
+PAGES = ["", "apps", "app-desktop", "app-mobile", "app-connector", "app-shopapp", "downloads", "docs", "docs-install", "docs-pair", "docs-pos",
+         "docs-records", "docs-access", "docs-help", "integrations", "updates", "support", "privacy", "terms", "team"]
 
 
 async def get(env, path):
@@ -34,7 +35,7 @@ async def test_every_public_page_is_served_in_both_languages_with_the_security_h
 
 async def test_all_links_between_pages_work_and_the_language_switch_stays_on_the_same_page(site):
     seen = set()
-    for start in ("/", "/ur/", "/features", "/ur/support"):
+    for start in ("/", "/ur/", "/apps", "/docs", "/ur/support", "/ur/app-desktop"):
         _, text, _ = await get(site, start)
         for href in re.findall(r'href="(/[^"#]*)"', text):
             if href in seen:
@@ -42,18 +43,25 @@ async def test_all_links_between_pages_work_and_the_language_switch_stays_on_the
             seen.add(href)
             if href.startswith("/api/"):
                 continue
-            status, _, _ = await get(site, href)
-            assert status == 200, f"{start} links to {href} which answered {status}"
-    assert {"/features", "/ur/features", "/team", "/downloads", "/support", "/privacy", "/terms", "/ur/"} <= seen
-    _, en, _ = await get(site, "/features")
-    _, ur, _ = await get(site, "/ur/features")
-    assert 'href="/ur/features" hreflang="ur"' in en and 'href="/features" hreflang="en"' in ur
+            async with site.http.get(site.url + href) as r:         # fonts and icons are binary: only the status matters here
+                assert r.status == 200, f"{start} links to {href} which answered {r.status}"
+    assert {"/apps", "/ur/apps", "/team", "/downloads", "/docs", "/docs-install", "/support", "/privacy", "/terms", "/ur/", "/app-desktop"} <= seen
+    _, en, _ = await get(site, "/docs-pair")
+    _, ur, _ = await get(site, "/ur/docs-pair")
+    assert 'href="/ur/docs-pair" hreflang="ur"' in en and 'href="/docs-pair" hreflang="en"' in ur
+
+
+async def test_the_old_features_address_moves_to_apps(site):
+    async with site.http.get(site.url + "/features", allow_redirects=False) as r:
+        assert r.status == 301 and r.headers["Location"] == "/apps"
+    async with site.http.get(site.url + "/ur/features", allow_redirects=False) as r:
+        assert r.status == 301 and r.headers["Location"] == "/ur/apps"
 
 
 async def test_the_team_page_links_to_the_three_sign_in_pages_and_nothing_internal_appears_elsewhere(site):
     _, team, _ = await get(site, "/team")
     assert all(f'href="{p}"' in team for p in ("/app/", "/admin/", "/dev/"))
-    for page in ("/", "/features", "/downloads", "/support", "/privacy", "/terms"):
+    for page in ("/", "/apps", "/app-desktop", "/downloads", "/docs", "/integrations", "/updates", "/support", "/privacy", "/terms"):
         _, text, _ = await get(site, page)
         assert "/dev/" not in text and "/api/admin" not in text and "password" not in text.lower().replace("hashed password", "")
 
@@ -199,7 +207,7 @@ def test_the_static_export_is_a_complete_data_free_folder(tmp_path):
     spec.loader.exec_module(module)
     out = tmp_path / "site"
     files = module.export(out, "https://api.example.com", "https://console.example.com")
-    for needed in ("index.html", "features.html", "support.html", "ur/index.html", "ur/support.html", "_headers", "robots.txt", "site/assets/site.js", "site/assets/site.css",
+    for needed in ("index.html", "apps.html", "app-desktop.html", "docs-install.html", "support.html", "ur/index.html", "ur/support.html", "_headers", "robots.txt", "site/assets/site.js", "site/assets/site.css",
                    "site/releases.json", "common/tokens.css", "common/base.css", "app/icon.svg"):
         assert needed in files and (out / needed).is_file(), needed
     support = (out / "support.html").read_text(encoding="utf-8")

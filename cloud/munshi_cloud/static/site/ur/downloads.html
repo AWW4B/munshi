@@ -3,32 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f8f9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#eef0ed" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1318" media="(prefers-color-scheme: dark)">
 <title>ڈاؤن لوڈ: منشی</title>
-<meta name="description" content="آپ کی دکان کا منشی، آپ کی جیب میں۔">
+<meta name="description" content="منشی ایپس: اپنی زبان میں دکان کا حساب پوچھیں۔ ڈاؤن لوڈ، رہنمائی اور نئی باتیں۔">
 <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="/downloads">
+<link rel="preload" href="/common/fonts/sourcesans3.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/common/tokens.css">
 <link rel="stylesheet" href="/common/base.css">
 <link rel="stylesheet" href="/site/assets/site.css">
 </head>
-<body>
+<body class="pg-downloads">
 <a class="skip" href="#main">مواد پر جائیں</a>
 <header class="top"><div class="wrap bar">
-  <a class="brand" href="/ur/"><img src="/app/icon.svg" alt="" width="28" height="28"><span>منشی</span></a>
-  <nav aria-label="Main"><a href="/ur/features">خصوصیات</a><a href="/ur/downloads" aria-current="page">ڈاؤن لوڈ</a><a href="/ur/support">مدد</a></nav>
-  <div class="actions"><a class="lang" href="/downloads" hreflang="en">English</a><a class="btn" href="/ur/team">لاگ اِن</a></div>
+  <a class="brand" href="/ur/"><img src="/app/icon.svg" alt="" width="30" height="30"><span class="brand-twin"><b>منشی</b><span lang="en">Munshi</span></span></a>
+  <nav class="main-nav" aria-label="مینو"><a href="/ur/apps">ایپس</a><a href="/ur/downloads" aria-current="page">ڈاؤن لوڈ</a><a href="/ur/docs">رہنمائی</a><a href="/ur/integrations">رابطے</a><a href="/ur/updates">نئی باتیں</a><a href="/ur/support">مدد</a></nav>
+  <div class="actions"><a class="lang" href="/downloads" hreflang="en" lang="en">English</a><a class="btn" href="/ur/team">لاگ اِن</a></div>
 </div></header>
 <main id="main">
-<section><div class="wrap"><h1>منشی ڈاؤن لوڈ کریں</h1><p class="lead">پہلے دکان کے کمپیوٹر پر منشی لگائیں، پھر اپنا فون جوڑیں۔</p>
-<div id="downloads" data-soon="جلد آ رہا ہے" data-none="پہلا ورژن ابھی جاری نہیں ہوا۔" data-name="ایپ" data-version="ورژن" data-file="ڈاؤن لوڈ" data-check="چیک سم (SHA-256)"
-     data-windows="ونڈوز کے لیے منشی (دکان کا کمپیوٹر)" data-android="اینڈرائیڈ کے لیے منشی (فون)"><p>پہلا ورژن ابھی جاری نہیں ہوا۔</p></div>
-<p class="hint">لگانے سے پہلے چیک سم دیکھ لیں: اس سے ثابت ہوتا ہے کہ فائل وہی ہے جو ہم نے جاری کی۔</p></div></section>
+
+<header class="page-head wrap"><h1>ڈاؤن لوڈ</h1><p class=lead>پہلے دکان کے کمپیوٹر پر منشی ڈیسک ٹاپ لگائیں، پھر فون اس سے جوڑیں۔</p></header>
+<section class="tight"><div class="wrap">
+  <div class="table-scroll"><table class="data" id="downloads" data-file-label="ڈاؤن لوڈ" data-released="جاری"><thead><tr><th scope="col">ایپ</th><th scope="col">پلیٹ فارم</th><th scope="col">ورژن</th><th scope="col">ڈاؤن لوڈ</th><th scope="col">مہر (SHA-256)</th></tr></thead><tbody><tr data-platform="windows"><th scope="row">منشی ڈیسک ٹاپ</th><td>ونڈوز</td><td data-batch="windows">ابھی جاری نہیں ہوا</td><td data-file="windows"><span class="stamp st-testing" data-stamp-for="desktop">آزمائش میں</span></td><td><span class="seal" data-seal="windows">—</span></td></tr><tr data-platform="android"><th scope="row">منشی موبائل</th><td>اینڈرائیڈ</td><td data-batch="android">ابھی جاری نہیں ہوا</td><td data-file="android"><span class="stamp st-testing" data-stamp-for="mobile">آزمائش میں</span></td><td><span class="seal" data-seal="android">—</span></td></tr></tbody></table></div>
+  <div class="notice" id="dl-none"><h2>ابھی کچھ جاری نہیں ہوا</h2><p>ایپس پائلٹ دکانوں کے ساتھ آزمائش میں ہیں۔ پائلٹ میں شامل ہونے کی درخواست کریں، ہم آپ کو نسخہ بھیج دیں گے۔</p><p><a class="btn primary" href="/ur/support">پائلٹ میں شامل ہوں</a></p></div>
+</div></section>
+<section class="quiet"><div class="wrap narrow"><h2>ہر فائل پر مہر کیوں ہے</h2><p>مہر فائل کا SHA-256 چیک سم ہے۔ اگر آپ کی ڈاؤن لوڈ کی ہوئی فائل کی مہر مختلف ہو تو وہ ہماری جاری کی ہوئی فائل نہیں: اسے نہ لگائیں۔</p></div></section>
 </main>
-<footer class="foot"><div class="wrap">
-  <span>© منشی</span>
-  <nav aria-label="Footer"><a href="/ur/privacy">پرائیویسی</a><a href="/ur/terms">شرائط</a><a href="/ur/support">مدد</a><a href="/ur/team">ٹیم لاگ اِن</a></nav>
-</div></footer>
+<footer class="foot"><div class="wrap foot-grid">
+  <div class="foot-brand"><img src="/app/icon.svg" alt="" width="34" height="34"><p><b>منشی</b> <span lang="en">Munshi</span></p><p class="muted">اپنی زبان میں دکان کا حساب پوچھیں۔</p></div>
+  <div class="foot-group"><h2>پلیٹ فارم</h2><ul><li><a href="/ur/apps">ایپس</a></li><li><a href="/ur/downloads">ڈاؤن لوڈ</a></li><li><a href="/ur/docs">رہنمائی</a></li><li><a href="/ur/integrations">رابطے</a></li><li><a href="/ur/updates">نئی باتیں</a></li></ul></div><div class="foot-group"><h2>مدد</h2><ul><li><a href="/ur/support">مدد</a></li><li><a href="/ur/team">لاگ اِن</a></li><li><a href="/ur/privacy">پرائیویسی</a></li><li><a href="/ur/terms">شرائط</a></li></ul></div>
+</div><div class="wrap foot-base"><span>© منشی</span><a class="lang" href="/downloads" hreflang="en" lang="en">English</a></div></footer>
 <script src="/site/assets/site.js"></script>
 </body>
 </html>

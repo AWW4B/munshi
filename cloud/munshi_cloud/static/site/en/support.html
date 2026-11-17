@@ -3,39 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f8f9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#eef0ed" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1318" media="(prefers-color-scheme: dark)">
 <title>Support: Munshi</title>
-<meta name="description" content="Your shop&#x27;s munshi, in your pocket.">
+<meta name="description" content="The Munshi apps: ask your shop&#x27;s books in your own language. Downloads, guides and updates.">
 <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="ur" href="/ur/support">
+<link rel="preload" href="/common/fonts/sourcesans3.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/common/tokens.css">
 <link rel="stylesheet" href="/common/base.css">
 <link rel="stylesheet" href="/site/assets/site.css">
 </head>
-<body>
+<body class="pg-support">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap bar">
-  <a class="brand" href="/"><img src="/app/icon.svg" alt="" width="28" height="28"><span>Munshi</span></a>
-  <nav aria-label="Main"><a href="/features">Features</a><a href="/downloads">Downloads</a><a href="/support" aria-current="page">Support</a></nav>
-  <div class="actions"><a class="lang" href="/ur/support" hreflang="ur">اردو</a><a class="btn" href="/team">Sign in</a></div>
+  <a class="brand" href="/"><img src="/app/icon.svg" alt="" width="30" height="30"><span class="brand-twin"><b>Munshi</b><span lang="ur">منشی</span></span></a>
+  <nav class="main-nav" aria-label="Main"><a href="/apps">Apps</a><a href="/downloads">Downloads</a><a href="/docs">Docs</a><a href="/integrations">Integrations</a><a href="/updates">Updates</a><a href="/support" aria-current="page">Support</a></nav>
+  <div class="actions"><a class="lang" href="/ur/support" hreflang="ur" lang="ur">اردو</a><a class="btn" href="/team">Sign in</a></div>
 </div></header>
 <main id="main">
-<section><div class="wrap narrow"><h1>Talk to us</h1><p class="lead">Questions, a problem, or a billing question: write to us and we will reply on the contact you give.</p>
-<form id="support" novalidate data-lang="en" data-thanks="Thank you. We have your message. Your reference is {ref}." data-error="That did not go through. Please check the form and try again." data-sending="Sending…">
-  <label for="name">Your name</label><input id="name" name="name" type="text" maxlength="80" autocomplete="name" required>
-  <label for="contact">Email or phone number</label><input id="contact" name="contact" type="text" maxlength="120" autocomplete="email" required>
-  <label for="topic">What is it about?</label><select id="topic" name="topic"><option value="question">A question</option><option value="problem">Something is not working</option><option value="billing">Billing</option><option value="other">Something else</option></select>
-  <label for="message">How can we help?</label><textarea id="message" name="message" rows="6" maxlength="2000" required></textarea>
-  <div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
-  <p class="hint">We use what you send only to answer you.</p>
+
+<header class="page-head wrap"><h1>Talk to us</h1><p class=lead>A question, a problem, or you want to join the pilot: write to us and we will reply on the contact you give.</p></header>
+<section class="tight"><div class="wrap narrow"><div class="leaflet">
+<form id="support" class="leaflet-form" data-lang="en" data-sending="Sending…" data-thanks="Thank you. We have your message. Your reference is {ref}." data-error="That did not send. Please check the form and try again.">
+  <label for="s-name">Your name</label><input id="s-name" name="name" required maxlength="80" autocomplete="name">
+  <label for="s-contact">Email or phone number</label><input id="s-contact" name="contact" required maxlength="120" autocomplete="email" dir="ltr">
+  <label for="s-topic">What is it about?</label><select id="s-topic" name="topic"><option value="question">A question</option><option value="problem">Something is not working</option><option value="billing">Billing</option><option value="other">Joining the pilot, or something else</option></select>
+  <label for="s-message">How can we help?</label><textarea id="s-message" name="message" required minlength="10" maxlength="2000" rows="6"></textarea>
+  <div class="hp" aria-hidden="true"><label for="s-website">Website</label><input id="s-website" name="website" tabindex="-1" autocomplete="off"></div>
   <button class="btn primary" type="submit">Send</button>
-  <p id="result" role="status" aria-live="polite"></p>
-</form></div></section>
+  <p class="hint">We use what you send only to answer you.</p><p id="result" role="status"></p>
+</form></div></div></section>
 </main>
-<footer class="foot"><div class="wrap">
-  <span>© Munshi</span>
-  <nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="/team">Team sign-in</a></nav>
-</div></footer>
+<footer class="foot"><div class="wrap foot-grid">
+  <div class="foot-brand"><img src="/app/icon.svg" alt="" width="34" height="34"><p><b>Munshi</b> <span lang="ur">منشی</span></p><p class="muted">Ask your shop&#x27;s books in your own language.</p></div>
+  <div class="foot-group"><h2>Platform</h2><ul><li><a href="/apps">Apps</a></li><li><a href="/downloads">Downloads</a></li><li><a href="/docs">Docs</a></li><li><a href="/integrations">Integrations</a></li><li><a href="/updates">Updates</a></li></ul></div><div class="foot-group"><h2>Help</h2><ul><li><a href="/support">Support</a></li><li><a href="/team">Sign in</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul></div>
+</div><div class="wrap foot-base"><span>© Munshi</span><a class="lang" href="/ur/support" hreflang="ur" lang="ur">اردو</a></div></footer>
 <script src="/site/assets/site.js"></script>
 </body>
 </html>
