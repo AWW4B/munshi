@@ -13,3 +13,12 @@ build/
 # Secrets
 .env
 .demo-agent/
+
+# Agent skills and per-machine tool settings (kept local, not shared)
+.claude/skills/
+.claude/settings.local.json
+.claude/launch.json
+skills-lock.json
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.idea/

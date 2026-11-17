@@ -25,7 +25,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from .api import ASSISTANT, TENANT_ROLES, USER, _error, _json_body, requires
+from .api import ASSISTANT, SHOP, TENANT_ROLES, USER, _error, _json_body, requires
 
 RECORDS = web.AppKey("records", object)
 WRITERS = ("owner", "accountant", "salesman")
@@ -167,7 +167,15 @@ async def restore_table(request, tables, records):
 
 @route(*OWNER)
 async def delete_table(request, tables, records):
+    """Destructive, so it needs both the owner's PIN and the table's name typed back."""
     body = await _json_body(request)
+    verdict = request.app[SHOP].check_pin(request[USER]["id"], str(body.get("pin") or ""))
+    if verdict == "unset":
+        return _error(409, "Set a PIN first (Settings, Team).")
+    if verdict == "locked":
+        return _error(423, "Too many wrong PINs. Try again in 15 minutes.")
+    if verdict != "ok":
+        return _error(403, "That PIN is not right.")
     removed = tables.delete_table_permanently(request.match_info["table_id"], str(body.get("typed", "")))
     return web.json_response({"ok": True, "rows_removed": removed})
 

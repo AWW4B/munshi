@@ -1,9 +1,14 @@
-// The desktop console: a calm six-item sidebar, an Add menu, and one page at a time.
+// The desktop console: sidebar, an alert strip for what is urgent, one page at a time, and a calm status bar.
+// Urgent states (shop computer offline, entries or phones waiting, demo mode) stay in the strip at the top until resolved;
+// the status bar at the bottom only ever carries calm information, so nothing urgent can hide there.
 import { h, icon, brandMark, openMenu, closeMenus, onRoute, go, initials, titleCase } from "/common/lib.js";
 import { t, getLang, setLang } from "/common/i18n.js";
+import { getTheme, setTheme } from "/common/theme.js";
+import { timeText } from "/common/format.js";
+import { bindPalette, openPalette } from "/app/desktop/palette.js";
 
 const NAV = [
-  { id: "today", label: "Today", icon: "today" },
+  { id: "daybook", label: "Day Book", icon: "book" },
   { id: "ask", label: "Ask", icon: "ask" },
   { id: "customers", label: "Customers", icon: "customers" },
   { id: "money", label: "Money", icon: "money" },
@@ -11,113 +16,239 @@ const NAV = [
   { id: "reports", label: "Reports", icon: "reports" },
   { id: "records", label: "Records", icon: "list" },
 ];
-const VIEWS = { today: "today", ask: "ask", customers: "customers", money: "money", stock: "stock", reports: "reports", settings: "settings", import: "import", records: "records" };
+const SCREENS = [...NAV, { id: "settings", label: "Settings", icon: "settings" }, { id: "import", label: "Bring in records", icon: "upload" }];
+const VIEWS = { daybook: "daybook", today: "daybook", ask: "ask", customers: "customers", money: "money", stock: "stock", reports: "reports", settings: "settings", import: "import", records: "records" };
+const TITLES = { daybook: "Day Book", ask: "Ask", customers: "Customers", money: "Money", stock: "Stock", reports: "Reports", settings: "Settings", import: "Bring in records", records: "Records" };
+const STATUS_EVERY_MS = 30_000;
 
 export function startDesktop(root, ctx) {
   const { me, data } = ctx;
-  const canWrite = me.role === "owner" || me.role === "accountant" || me.role === "salesman";   // the people the server lets record entries
+  const canWrite = me.role === "owner" || me.role === "accountant" || me.role === "salesman";   // who the server lets record entries
+  const isOwner = me.role === "owner";
   const shop = me.shops?.[0];
   const page = h("div", { class: "dx-page", id: "main", tabindex: "-1" });
-  const banners = h("div", { class: "dx-banners" });
-  const links = new Map();
+  const strip = h("div", { class: "dx-strip", role: "region", "aria-label": t("Needs attention") });
+  const announcer = h("div", { class: "sr-only", role: "alert" });
+  const statusBar = h("footer", { class: "dx-status", "aria-label": t("Status") });
+  const sideHost = h("div", { class: "dx-side-host" });
+  let status = { shopComputer: { online: Boolean(shop?.online) }, approvals: 0, phonesWaiting: null, checkedAt: null };
+  let statusError = false;
+  let current = null;
   let cleanup = null;
+  let view = null;      // { name, onRoute } of the page on screen
   let routeId = 0;
+  let stale = false;
+  const links = new Map();
 
-  const navLink = (item) => {
-    const badge = h("span", { class: "dx-badge", hidden: true });
-    const a = h("a", { class: "dx-link", href: `#/${item.id}` }, icon(item.icon, 20), h("span", { class: "dx-label" }, t(item.label)), badge);
-    links.set(item.id, { a, badge });
-    return a;
-  };
+  /* ---------- Sidebar ---------- */
 
-  const addBtn = h("button", { class: "btn btn-primary dx-add", type: "button", disabled: !canWrite, "aria-haspopup": "menu" }, icon("plus", 18), h("span", { class: "dx-label" }, t("Add")));
-  addBtn.addEventListener("click", () => openMenu(addBtn, [
-    { label: t("New entry"), hint: t("A sale, payment or expense"), icon: "edit", onClick: async () => (await import("/app/desktop/entry.js")).openEntry(ctx) },
-    { label: t("Import a file"), hint: t("Excel or CSV from your old records"), icon: "upload", onClick: () => go("import") },
-    { label: t("Scan a bill"), hint: t("A photo of a bill or khata page"), icon: "scan", onClick: () => go("import?mode=scan") },
-  ]));
-
-  const userBtn = h("button", { class: "dx-user", type: "button", "aria-haspopup": "menu" },
-    h("span", { class: "mono-tile neutral" }, initials(me.username)),
-    h("span", { class: "dx-label dx-user-text" }, h("b", null, titleCase(me.username)), h("small", null, t(titleCase(me.role)))),
-  );
-  userBtn.addEventListener("click", () => openMenu(userBtn, [
-    { heading: t("Language") },
-    { label: "English", check: getLang() === "en", onClick: () => { setLang("en"); ctx.restart(); } },
-    { label: "اردو", check: getLang() === "ur", onClick: () => { setLang("ur"); ctx.restart(); } },
-    { separator: true },
-    ...(data.sampleOn() ? [{ label: t("Use real data"), icon: "refresh", onClick: () => { data.setSample(false); ctx.restart(); } }] : [{ label: t("Explore with sample data"), icon: "eye", onClick: () => { data.setSample(true); ctx.restart(); } }]),
-    { label: t("Log out"), icon: "logout", onClick: () => ctx.logout() },
-  ], { align: "start" }));
-
-  const side = h("aside", { class: "dx-side" },
-    h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi")),
-    h("div", { class: "dx-shop" }, h("span", { class: `dot ${shop?.online ? "dot-ok" : "dot-warn"}` }), h("span", { class: "dx-label" }, h("b", null, shop?.name ?? "-"), h("small", null, shop?.online ? t("Shop computer connected") : t("Shop computer offline")))),
-    addBtn,
-    h("nav", { class: "dx-nav", "aria-label": t("Main") }, NAV.map(navLink)),
-    h("div", { class: "dx-foot" },
-      (() => { const a = h("a", { class: "dx-link", href: "#/settings" }, icon("settings", 20), h("span", { class: "dx-label" }, t("Settings"))); links.set("settings", { a }); return a; })(),
-      userBtn));
-
-  root.replaceChildren(h("div", { class: "dx" }, h("a", { class: "skip-link", href: "#main", onclick: (e) => { e.preventDefault(); page.focus(); } }, t("Skip to content")), side, h("main", { class: "dx-main" }, banners, page)));
-
-  function paintBanners() {
-    const items = [];
-    if (data.sampleOn()) {
-      items.push(h("div", { class: "banner banner-warn" }, icon("info", 18), h("p", null, t("You are viewing sample data. Nothing here comes from your shop.")), h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => { data.setSample(false); ctx.restart(); } }, t("Use real data"))));
-    } else if (shop && !shop.online) {
-      items.push(h("div", { class: "banner banner-warn" }, icon("alert", 18), h("p", null, t("Your shop computer is offline, so figures may be a few minutes old.")), h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => { await ctx.refreshMe(); ctx.restart(); } }, t("Check again"))));
-    }
-    banners.replaceChildren(...items);
+  function paintSide() {
+    links.clear();
+    const navLink = (item) => {
+      const badge = h("span", { class: "dx-badge", hidden: true });
+      const a = h("a", { class: "dx-link", href: `#/${item.id}` }, icon(item.icon, 20), h("span", { class: "dx-label" }, t(item.label)), badge);
+      links.set(item.id, { a, badge });
+      return a;
+    };
+    const addBtn = h("button", { class: "btn btn-primary dx-add", type: "button", disabled: !canWrite, "aria-haspopup": "menu", title: canWrite ? null : t("Your role cannot add entries") },
+      icon("plus", 18), h("span", { class: "dx-label" }, t("Add")));
+    addBtn.addEventListener("click", () => openMenu(addBtn, [
+      { label: t("New sale, payment or expense"), hint: t("Say it or fill it in"), icon: "edit", onClick: async () => (await import("/app/desktop/entry.js")).openEntry(ctx) },
+      { label: t("Bring in a file"), hint: t("Excel or CSV from your old records"), icon: "upload", onClick: () => go("import") },
+      { label: t("Scan a bill"), hint: t("A photo of a bill or khata page"), icon: "scan", onClick: () => go("import?mode=scan") },
+    ]));
+    const userBtn = h("button", { class: "dx-user", type: "button", "aria-haspopup": "menu" },
+      h("span", { class: "mono-tile neutral" }, initials(me.username)),
+      h("span", { class: "dx-label dx-user-text" }, h("b", null, titleCase(me.username)), h("small", null, t(titleCase(me.role)))), icon("more", 18, "dx-label"));
+    userBtn.addEventListener("click", () => openMenu(userBtn, [
+      { heading: t("Language") },
+      { label: "اردو", check: getLang() === "ur", onClick: () => setLang("ur") },
+      { label: "English", check: getLang() === "en", onClick: () => setLang("en") },
+      { heading: t("Appearance") },
+      { label: t("Same as this computer"), check: getTheme() === "system", onClick: () => setTheme("system") },
+      { label: t("Light"), icon: "sun", check: getTheme() === "light", onClick: () => setTheme("light") },
+      { label: t("Dark"), icon: "moon", check: getTheme() === "dark", onClick: () => setTheme("dark") },
+      { separator: true },
+      data.demoAllowed() && (data.sampleOn()
+        ? { label: t("Leave the demo shop"), icon: "refresh", onClick: () => { data.setSample(false); refreshAll(); } }
+        : { label: t("Try the demo shop"), hint: t("Made-up figures, clearly marked"), icon: "eye", onClick: () => { data.setSample(true); refreshAll(); } }),
+      { label: t("Log out"), icon: "logout", onClick: () => ctx.logout() },
+    ].filter(Boolean), { align: "start" }));
+    const online = status.shopComputer.online;
+    const side = h("aside", { class: "dx-side" },
+      h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi")),
+      h("div", { class: "dx-shop" },
+        h("span", { class: `dx-shop-mark ${online ? "is-on" : "is-off"}`, "aria-hidden": "true" }, icon(online ? "monitor" : "alert", 16)),
+        h("span", { class: "dx-label" }, h("b", { dir: "auto", title: shop?.name ?? null }, shop?.name ?? "-"), h("small", null, online ? t("Shop computer connected") : t("Shop computer offline")))),
+      addBtn,
+      h("button", { class: "dx-find", type: "button", onclick: () => openPalette(ctx, SCREENS) }, icon("search", 18), h("span", { class: "dx-label grow" }, t("Ask or go to")), h("kbd", { class: "dx-label" }, "Ctrl K")),
+      h("nav", { class: "dx-nav", "aria-label": t("Main") }, NAV.map(navLink)),
+      h("div", { class: "dx-foot" },
+        (() => { const a = h("a", { class: "dx-link", href: "#/settings" }, icon("settings", 20), h("span", { class: "dx-label" }, t("Settings"))); links.set("settings", { a }); return a; })(),
+        userBtn));
+    sideHost.replaceChildren(side);
+    markCurrent();
+    paintBadges();
   }
 
-  let current = null;
-  let stale = false;
+  function markCurrent() {
+    const name = current ? VIEWS[current.segments[0]] ?? "daybook" : null;
+    for (const [key, { a }] of links) {
+      if (key === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    }
+  }
+
+  function paintBadges() {
+    const badge = links.get("money")?.badge;
+    if (!badge) return;
+    badge.textContent = String(status.approvals || "");
+    badge.hidden = !status.approvals;
+    badge.setAttribute("aria-label", t("{n} waiting", { n: status.approvals }));
+  }
+
+  /* ---------- Alert strip and status bar ---------- */
+
+  let lastUrgent = "";
+  function paintStrip() {
+    const items = [];
+    if (data.sampleOn()) {
+      items.push({ key: "demo", tone: "alert", glyph: "eye", text: t("Demo shop. These figures are made up; nothing here is your shop's."),
+        action: [t("Leave the demo"), () => { data.setSample(false); refreshAll(); }] });
+    } else {
+      if (!status.shopComputer.online) {
+        items.push({ key: "offline", tone: "owed", glyph: "alert", text: t("Your shop computer is offline. Sales, stock and POS figures cannot be read until it is on and connected."),
+          action: [t("Check again"), () => checkStatus(true)] });
+      }
+      if (status.approvals) {
+        items.push({ key: "approvals", tone: "alert", glyph: "pause", text: status.approvals === 1 ? t("1 entry is waiting for approval.") : t("{n} entries are waiting for approval.", { n: status.approvals }),
+          action: [isOwner ? t("Review") : t("See them"), () => go("money/approvals")] });
+      }
+      if (status.phonesWaiting) {
+        items.push({ key: "phones", tone: "alert", glyph: "phone", text: status.phonesWaiting === 1 ? t("A phone is waiting to be allowed.") : t("{n} phones are waiting to be allowed.", { n: status.phonesWaiting }),
+          action: [t("Open Phones on the desktop app"), null] });
+      }
+      if (statusError) items.push({ key: "status", tone: "alert", glyph: "info", text: t("Munshi could not check the shop's status just now."), action: [t("Check again"), () => checkStatus(true)] });
+    }
+    strip.replaceChildren(...items.map((i) => h("div", { class: `dx-alert tone-${i.tone}`, dataset: { key: i.key } },
+      icon(i.glyph, 18), h("p", null, i.text),
+      i.action && (i.action[1] ? h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: i.action[1] }, i.action[0]) : h("small", null, i.action[0])))));
+    const urgent = items.map((i) => i.key).join(",");
+    if (urgent !== lastUrgent && items.length) announcer.textContent = items.map((i) => i.text).join(" ");
+    lastUrgent = urgent;
+  }
+
+  function paintStatusBar() {
+    const online = status.shopComputer.online;
+    statusBar.replaceChildren(
+      h("span", { class: "dx-status-item" }, icon(online ? "monitor" : "alert", 14), online ? t("Shop computer connected") : t("Shop computer offline")),
+      status.checkedAt && h("span", { class: "dx-status-item" }, icon("clock", 14), t("Checked at {time}", { time: timeText(status.checkedAt, getLang()) })),
+      h("span", { class: "grow" }),
+      h("button", { class: "dx-status-btn", type: "button", onclick: () => setLang(getLang() === "ur" ? "en" : "ur") }, icon("globe", 14), getLang() === "ur" ? "English" : "اردو"),
+      h("button", { class: "dx-status-btn", type: "button", onclick: () => openPalette(ctx, SCREENS) }, h("kbd", null, "Ctrl K"), t("Ask or go to")));
+  }
+
+  async function checkStatus(announce = false) {
+    try {
+      const r = await data.status();
+      const wasOnline = status.shopComputer.online;
+      status = r.data;
+      statusError = false;
+      if (wasOnline !== status.shopComputer.online) paintSide();
+      else paintBadges();
+    } catch (error) {
+      if (error?.status === 401) return;
+      statusError = true;
+    }
+    paintStrip();
+    paintStatusBar();
+    if (announce && !statusError && status.shopComputer.online) announcer.textContent = t("Shop computer connected");
+  }
+
+  /* ---------- Pages ---------- */
+
+  // quiet: a redraw of the page already on screen (refresh, language), so its drawings do not grow again.
+  async function render(route, { quiet = false } = {}) {
+    current = route;
+    stale = false;
+    strip.querySelector("[data-key=stale]")?.remove();
+    const id = ++routeId;
+    closeMenus();
+    const first = route.segments[0];
+    if (!first || first === "today") { go("daybook", { replace: true }); return; }
+    const name = VIEWS[first] ?? "daybook";
+    markCurrent();
+    const sub = { segments: route.segments.slice(1), query: route.query };
+    if (view?.name === name && view.onRoute?.(sub) === true) return;      // the page handled its own detail change in place
+    cleanup?.();
+    cleanup = null;
+    view = null;
+    document.title = `${t(TITLES[name])} · Munshi`;
+    page.replaceChildren();
+    scrollTo(0, 0);
+    const module = await import(`/app/desktop/views/${name}.js`);
+    if (id !== routeId) return;
+    page.classList.toggle("is-settled", quiet);
+    const result = await module.default(page, sub, { ...ctx, canWrite, isOwner, status: () => status });
+    if (id !== routeId) return;
+    if (!quiet) setTimeout(() => { if (id === routeId) page.classList.add("is-settled"); }, 400);
+    cleanup = typeof result === "function" ? result : result?.cleanup ?? null;
+    view = { name, onRoute: result?.onRoute };
+  }
+
+  function refreshAll() {
+    data.clearCache();
+    paintSide();
+    checkStatus();
+    view = null;
+    if (current) render(current);
+  }
 
   // Another device saved something. Re-read the open page now, unless the owner is typing in it: then offer a refresh instead.
   function changedElsewhere() {
+    checkStatus();
     if (!current) return;
     data.clearCache();
     const active = document.activeElement;
     const busy = active && page.contains(active) && active.matches("input, textarea, select, [contenteditable]");
-    if (!busy && !document.querySelector("dialog[open], .dialog-backdrop")) { render(current); return; }
+    if (!busy && !document.querySelector("dialog[open]")) { view = null; render(current, { quiet: true }); return; }
     if (stale) return;
     stale = true;
-    banners.prepend(h("div", { class: "banner", role: "status", "data-stale": "" }, icon("info", 18), h("p", null, t("Something changed on another device.")),
-      h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => render(current) }, t("Refresh"))));
+    strip.prepend(h("div", { class: "dx-alert tone-ink", dataset: { key: "stale" } }, icon("refresh", 18), h("p", null, t("Something changed on another device.")),
+      h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => { view = null; render(current, { quiet: true }); } }, t("Refresh"))));
   }
+
+  // Language changes redraw in place: same route, no restart.
+  function relabel() {
+    paintSide();
+    paintStrip();
+    paintStatusBar();
+    strip.setAttribute("aria-label", t("Needs attention"));
+    view = null;
+    if (current) render(current, { quiet: true });
+  }
+
+  root.replaceChildren(h("div", { class: "dx" },
+    h("a", { class: "skip-link", href: "#main", onclick: (e) => { e.preventDefault(); page.focus(); } }, t("Skip to content")),
+    sideHost,
+    h("div", { class: "dx-main" }, strip, h("main", { class: "dx-content" }, page), statusBar),
+    announcer));
+
+  paintSide();
+  paintStrip();
+  paintStatusBar();
+  checkStatus();
+  const timer = setInterval(() => { if (document.visibilityState === "visible") checkStatus(); }, STATUS_EVERY_MS);
+  const onVisible = () => { if (document.visibilityState === "visible") checkStatus(); };
+  document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("munshi:changed", changedElsewhere);
-
-  async function render(route) {
-    current = route;
-    stale = false;
-    banners.querySelector("[data-stale]")?.remove();
-    const id = ++routeId;
-    closeMenus();
-    cleanup?.();
-    cleanup = null;
-    const name = VIEWS[route.segments[0] ?? "today"] ?? "today";
-    if (!route.segments.length) go("today", { replace: true });
-    for (const [key, { a }] of links) {
-      if (key === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-    }
-    document.title = `${t(name[0].toUpperCase() + name.slice(1))} · Munshi`;
-    page.replaceChildren();
-    page.scrollTop = 0;
-    scrollTo(0, 0);
-    const module = await import(`/app/desktop/views/${name}.js`);
-    if (id !== routeId) return;
-    const result = await module.default(page, { segments: route.segments.slice(1), query: route.query }, { ...ctx, canWrite });
-    if (id === routeId) cleanup = typeof result === "function" ? result : null;
-  }
-
-  paintBanners();
+  window.addEventListener("munshi:lang", relabel);
+  const unbindPalette = bindPalette(ctx, SCREENS);
   const stopRoute = onRoute(render);
-  data.approvals().then((r) => {
-    const n = r.data.items.length;
-    const badge = links.get("money")?.badge;
-    if (badge && n) { badge.textContent = String(n); badge.hidden = false; }
-  }).catch(() => {});
 
-  return () => { stopRoute(); cleanup?.(); closeMenus(); window.removeEventListener("munshi:changed", changedElsewhere); };
+  return () => {
+    stopRoute(); cleanup?.(); closeMenus(); clearInterval(timer); unbindPalette();
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("munshi:changed", changedElsewhere);
+    window.removeEventListener("munshi:lang", relabel);
+  };
 }

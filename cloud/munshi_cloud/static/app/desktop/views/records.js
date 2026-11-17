@@ -1,6 +1,6 @@
 // Records: the shop's own tables. Built with Munshi (a few questions, then a suggested table), from a file, or by hand; then used and
 // changed over time. They live in the shop's own database on the shop computer (cloud/munshi_cloud/records.py).
-import { h, icon, go, toast, openDialog, confirmDialog, emptyState, errorState, skeleton, setBusy, fmtMoney, fmtNumber, fmtDate, debounce, openMenu } from "/common/lib.js";
+import { h, icon, go, toast, openDialog, confirmDialog, emptyState, errorState, skeleton, setBusy, fmtMoney, fmtNumber, fmtDate, debounce, openMenu, askPin, field } from "/common/lib.js";
 import { t } from "/common/i18n.js";
 import { pageHead } from "../ui.js";
 
@@ -68,7 +68,50 @@ async function listPage(page, ctx, { canDesign, isOwner }) {
       h("div", { class: "faint" }, (tb.row_count === 1 ? t("1 row") : t("{n} rows", { n: fmtNumber(tb.row_count ?? 0) })), " · ", t("{n} columns", { n: tb.columns.length }))))),
     canDesign && h("details", { class: "rec-more" }, h("summary", null, t("Another way to add a table")), ways),
     isOwner && h("p", { class: "faint" }, icon("lock", 14), " ", data.encryption === "sqlcipher" ? t("Kept encrypted on the shop computer.") : t("Kept on the shop computer."), " ",
-      h("button", { class: "link-btn", type: "button", onclick: () => downloadBackup(ctx) }, t("Download a backup"))));
+      h("button", { class: "link-btn", type: "button", onclick: () => downloadBackup(ctx) }, t("Download a backup"))),
+    isOwner && archivedSection(ctx));
+}
+
+/** Archived tables: restore one, or delete it for good (PIN plus its name typed back). */
+function archivedSection(ctx) {
+  const host = h("div");
+  const section = h("details", { class: "rec-more" }, h("summary", null, t("Archived tables")), host);
+  section.addEventListener("toggle", async () => {
+    if (!section.open || host.firstChild) return;
+    host.replaceChildren(skeleton(2));
+    try {
+      const all = (await api(ctx).get("/api/records?archived=1")).tables.filter((tb) => tb.archived);
+      host.replaceChildren(all.length
+        ? h("ul", { class: "list" }, all.map((tb) => h("li", null,
+          h("div", { class: "grow" }, h("div", { class: "list-title", dir: "auto" }, tb.label), h("div", { class: "list-sub" }, tb.row_count === 1 ? t("1 row") : t("{n} rows", { n: fmtNumber(tb.row_count ?? 0) }))),
+          h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => {
+            try { await api(ctx).post(`/api/records/tables/${tb.id}/restore`, {}); toast(t("Table restored.")); go(`records/${tb.id}`); } catch (error) { toast(error.message, { tone: "error" }); }
+          } }, icon("undo", 16), t("Restore")),
+          h("button", { class: "btn btn-danger btn-sm", type: "button", onclick: () => deleteForGood(ctx, tb) }, icon("trash", 16), t("Delete for good")))))
+        : h("p", { class: "muted" }, t("No archived tables.")));
+    } catch (error) { host.replaceChildren(unavailable(error)); }
+  });
+  return section;
+}
+
+async function deleteForGood(ctx, table) {
+  const pin = await askPin({ title: t("Enter your PIN to delete \"{name}\"", { name: table.label }), message: t("Deleting a table removes all its rows for good.") });
+  if (!pin) return;
+  const typed = h("input", { class: "input", dir: "auto", autocomplete: "off" });
+  const yes = h("button", { class: "btn btn-danger", type: "button", onclick: async () => {
+    if (typed.value.trim() !== table.label) { typed.setAttribute("aria-invalid", "true"); toast(t("The name does not match."), { tone: "error" }); return; }
+    setBusy(yes, true);
+    try {
+      const r = await api(ctx).post(`/api/records/tables/${table.id}/delete`, { typed: typed.value.trim(), pin });
+      dialog.close();
+      toast(r.rows_removed === 1 ? t("Deleted, with 1 row.") : t("Deleted, with {n} rows.", { n: fmtNumber(r.rows_removed) }));
+      go("records", { replace: true });
+    } catch (error) { toast(error.message, { tone: "error" }); setBusy(yes, false); }
+  } }, icon("trash", 16), t("Delete for good"));
+  const dialog = openDialog({ title: t("Delete \"{name}\" for good?", { name: table.label }), subtitle: t("This cannot be undone. Type the table's name to confirm."),
+    body: field({ label: t("Table name"), control: typed }),
+    actions: [h("button", { class: "btn btn-secondary", type: "button", onclick: () => dialog.close() }, t("Keep it")), yes] });
+  setTimeout(() => typed.focus(), 30);
 }
 
 function wayCard(iconName, title, text, onClick, recommended = false) {

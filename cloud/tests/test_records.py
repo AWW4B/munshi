@@ -162,3 +162,24 @@ async def test_the_recovery_key_is_shown_once(shop):
         await desktop.local("POST", "/local/recovery/seen", {})
         status, data, _ = await desktop.local("GET", "/local/status")
         assert data["records"]["recovery_key"] is None
+
+
+async def test_deleting_a_table_needs_it_archived_the_pin_and_its_name(shop):
+    hub, desktop, phones, tmp, _ = shop
+    await set_up(desktop)
+    await desktop.login()
+    _, table = await desktop.api("POST", "/api/records/tables", {"label": "Old orders", "columns": [{"label": "What", "type": "text"}]})
+    path = f"/api/records/tables/{table['id']}"
+    assert (await desktop.api("POST", f"{path}/delete", {"typed": "Old orders", "pin": "1234"}))[0] == 409          # no PIN set yet
+    assert (await desktop.api("POST", "/api/pin", {"pin": "1234"}))[0] == 200
+    status, out = await desktop.api("POST", f"{path}/delete", {"typed": "Old orders", "pin": "1234"})
+    assert status == 400 and "Archive" in out["error"]                                                              # still live
+    assert (await desktop.api("POST", f"{path}/archive", {}))[0] == 200
+    listed = (await desktop.api("GET", "/api/records?archived=1"))[1]["tables"]
+    assert [t["archived"] for t in listed if t["id"] == table["id"]] == [True]
+    assert (await desktop.api("POST", f"{path}/delete", {"typed": "Old orders", "pin": "0000"}))[0] == 403
+    assert (await desktop.api("POST", f"{path}/delete", {"typed": "old order", "pin": "1234"}))[0] == 400
+    assert (await desktop.api("POST", f"{path}/restore", {}))[0] == 200 and (await desktop.api("POST", f"{path}/archive", {}))[0] == 200
+    status, out = await desktop.api("POST", f"{path}/delete", {"typed": "Old orders", "pin": "1234"})
+    assert status == 200 and out["ok"] is True
+    assert table["id"] not in {t["id"] for t in (await desktop.api("GET", "/api/records?archived=1"))[1]["tables"]}

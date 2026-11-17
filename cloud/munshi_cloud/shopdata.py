@@ -188,11 +188,23 @@ class ShopData:
 
     def entries_for_party(self, tenant_id: str, party: str) -> list[dict]:
         """Confirmed sales and payments recorded in Munshi for one customer (shown in their ledger)."""
-        rows = self.db._all("SELECT * FROM entries WHERE tenant_id = ? AND status = 'confirmed' AND kind IN ('sale','payment_received') "
-                            "AND lower(party) = lower(?) ORDER BY created_at", (tenant_id, party))
+        wanted = " ".join(party.split()).lower()        # spacing and case are matched the way the customer list groups names
+        rows = [r for r in self.db._all("SELECT * FROM entries WHERE tenant_id = ? AND status = 'confirmed' AND kind IN ('sale','payment_received') "
+                                        "AND party IS NOT NULL ORDER BY created_at", (tenant_id,)) if " ".join(r["party"].split()).lower() == wanted]
         for r in rows:
             r["lines"] = json.loads(r.pop("lines_json"))
         return rows
+
+    def party_entries(self, tenant_id: str) -> list[dict]:
+        """Every confirmed sale and payment received that names a customer: the source for customers when there is no POS."""
+        return self.db._all("SELECT id, kind, party, total, paid, created_at, confirmed_at FROM entries WHERE tenant_id = ? AND status = 'confirmed' "
+                            "AND kind IN ('sale','payment_received') AND party IS NOT NULL AND trim(party) != '' ORDER BY created_at", (tenant_id,))
+
+    def entries_between(self, tenant_id: str, start: float, end: float) -> list[dict]:
+        """Confirmed entries of every kind confirmed in [start, end)."""
+        return self.db._all("SELECT id, kind, party, total, paid, note, created_at, confirmed_at FROM entries WHERE tenant_id = ? AND status = 'confirmed' "
+                            "AND COALESCE(confirmed_at, created_at) >= ? AND COALESCE(confirmed_at, created_at) < ? ORDER BY COALESCE(confirmed_at, created_at)",
+                            (tenant_id, start, end))
 
     def pending_adjustments(self, tenant_id: str) -> dict[str, float]:
         rows = self.db._all("SELECT product, SUM(change) AS n FROM stock_adjustments WHERE tenant_id = ? AND pos_sync = 'pending' GROUP BY product", (tenant_id,))

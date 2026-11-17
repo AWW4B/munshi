@@ -93,6 +93,25 @@ def spec_last_sold() -> dict:
             "filters": [{"column": "sale_date", "op": ">=", "value": _days_ago(365)}], "group_by": ["product_name"], "limit": 500}
 
 
+def spec_sales_same_days_last_month(today: date) -> dict:
+    """Last month's sales over the same number of days that have passed this month, so the comparison is like for like."""
+    last_month_days = monthrange(*((today.replace(day=1) - timedelta(days=1)).timetuple()[:2]))[1]
+    start = {"relative": "start_of_last_month", "offset_days": 0}
+    end = {"relative": "start_of_last_month", "offset_days": min(today.day, last_month_days)}
+    return {"dataset": "sales", "select": [{"column": "total", "agg": "sum", "as": "total_sales"}, {"column": "*", "agg": "count", "as": "number_of_sales"}],
+            "filters": [{"column": "sale_date", "op": ">=", "value": start}, {"column": "sale_date", "op": "<", "value": end}], "limit": 1}
+
+
+def spec_sales_on(day: date) -> dict:
+    return {"dataset": "sales", "select": [{"column": c} for c in ("order_code", "sale_date", "customer_name", "payment_status", "total", "paid", "due")],
+            "filters": [{"column": "sale_date", "op": "=", "value": day.isoformat()}], "order_by": [{"field": "order_code", "dir": "asc"}], "limit": 500}
+
+
+def spec_purchases_on(day: date) -> dict:
+    return {"dataset": "purchases", "select": [{"column": c} for c in ("purchase_date", "supplier_name", "invoice_reference", "value", "payment_status")],
+            "filters": [{"column": "purchase_date", "op": "=", "value": day.isoformat()}], "order_by": [{"field": "invoice_reference", "dir": "asc"}], "limit": 500}
+
+
 def spec_phone(name: str) -> dict:
     return {"dataset": "customer_balances", "select": [{"column": "customer_name"}, {"column": "phone"}, {"column": "balance_due"}],
             "filters": [{"column": "customer_name", "op": "=", "value": name[:200]}], "limit": 1}
@@ -118,8 +137,50 @@ def customers(result: dict, limits: dict[str, float], opted_out: set[str], norma
         out.append({"id": key, "name": name, "phone": phone, "owed": owed, "credit_limit": limit,
                     "due_0_30": num(r.get("due_0_30")), "due_31_60": num(r.get("due_31_60")), "due_over_60": num(r.get("due_over_60")),
                     "last_sale_date": r.get("last_sale_date"), "opted_out": bool(normalised and normalised in opted_out),
-                    "over_limit": bool(limit and owed > limit), "limit_source": "munshi" if override is not None else "pos"})
+                    "over_limit": bool(limit and owed > limit), "limit_source": "munshi" if override is not None else "pos", "source": "pos"})
     return out
+
+
+def local_customers(entries: list[dict], limits: dict[str, float], today: date) -> list[dict]:
+    """Customers built only from sales and payments recorded in Munshi, for shops with no POS link (or while it is down).
+    Payments settle the oldest debt first, so what is left is aged by the date of the sale it belongs to."""
+    people: dict[str, dict] = {}
+    for e in sorted(entries, key=lambda e: e["confirmed_at"] or e["created_at"]):
+        name = " ".join((e.get("party") or "").split())
+        if not name:
+            continue
+        person = people.setdefault(name.lower(), {"name": name, "debts": [], "paid": 0.0, "last_sale": None})
+        day = datetime.fromtimestamp(e["confirmed_at"] or e["created_at"]).date()
+        if e["kind"] == "sale":
+            unpaid = round(num(e["total"]) - num(e["paid"]), 2)
+            if unpaid > 0:
+                person["debts"].append([day, unpaid])
+            person["last_sale"] = day
+        elif e["kind"] == "payment_received":
+            person["paid"] += num(e["total"])
+    out = []
+    for person in people.values():
+        credit, buckets = person["paid"], [0.0, 0.0, 0.0]
+        for debt in person["debts"]:
+            settled = min(credit, debt[1])
+            credit -= settled
+            age = (today - debt[0]).days
+            buckets[0 if age <= 30 else 1 if age <= 60 else 2] += debt[1] - settled
+        owed = round(sum(buckets) - credit, 2)          # a payment larger than every debt leaves the customer in credit (a negative balance)
+        key = customer_key(person["name"], None)
+        limit = limits.get(key)
+        out.append({"id": key, "name": person["name"], "phone": None, "owed": owed, "credit_limit": limit,
+                    "due_0_30": round(buckets[0], 2), "due_31_60": round(buckets[1], 2), "due_over_60": round(buckets[2], 2),
+                    "last_sale_date": person["last_sale"].isoformat() if person["last_sale"] else None, "opted_out": False,
+                    "over_limit": bool(limit and owed > limit), "limit_source": "munshi", "source": "munshi"})
+    out.sort(key=lambda c: (-c["owed"], c["name"].lower()))
+    return out
+
+
+def merge_customers(pos_list: list[dict], local: list[dict]) -> list[dict]:
+    """The POS list, plus customers who so far exist only in Munshi's own entries."""
+    known = {c["name"].lower() for c in pos_list}
+    return pos_list + [c for c in local if c["name"].lower() not in known]
 
 
 def name_from_key(key: str) -> str:
@@ -208,6 +269,42 @@ def entries(kind: str, pos_result: dict | None, cloud_rows: list[dict]) -> list[
     return items
 
 
+DAYBOOK_IN = {"sale", "payment_received"}
+DAYBOOK_OUT = {"purchase", "expense", "payment_made"}
+
+
+def daybook(day: date, pos_sales: dict | None, pos_purchases: dict | None, cloud_rows: list[dict]) -> dict:
+    """One day's money: what came in (sales, payments received) against what went out (purchases, expenses, payments made).
+    Sales count at their full value; the part still owed is reported separately so a credit sale is never mistaken for cash."""
+    money_in, money_out = [], []
+    for r in rows_as_dicts(pos_sales) if pos_sales else []:
+        total, paid = num(r["total"]), num(r["paid"])
+        money_in.append({"id": f"pos-{r['order_code']}", "kind": "sale", "party": r["customer_name"] or "", "ref": r["order_code"], "amount": total,
+                         "onCredit": round(max(0.0, total - paid), 2), "via": "pos", "at": None, "note": ""})
+    for r in rows_as_dicts(pos_purchases) if pos_purchases else []:
+        value = num(r["value"])
+        money_out.append({"id": f"pos-{r['invoice_reference'] or len(money_out)}", "kind": "purchase", "party": r["supplier_name"] or "", "ref": r["invoice_reference"] or "",
+                          "amount": value, "onCredit": 0.0 if r["payment_status"] == "paid" else value, "via": "pos", "at": None, "note": ""})
+    for e in cloud_rows:
+        row = {"id": e["id"], "kind": e["kind"], "party": e.get("party") or "", "ref": f"M-{e['id'][-6:].upper()}", "amount": num(e["total"]),
+               "onCredit": round(max(0.0, num(e["total"]) - num(e["paid"])), 2) if e["kind"] in {"sale", "purchase"} else 0.0,
+               "via": "munshi", "at": e["confirmed_at"] or e["created_at"], "note": e.get("note") or ""}
+        if e["kind"] in DAYBOOK_IN:
+            money_in.append(row)
+        elif e["kind"] in DAYBOOK_OUT:
+            money_out.append(row)
+
+    def total(rows, kinds):
+        return round(sum(r["amount"] for r in rows if r["kind"] in kinds), 2)
+
+    totals = {"sales": total(money_in, {"sale"}), "salesOnCredit": round(sum(r["onCredit"] for r in money_in if r["kind"] == "sale"), 2),
+              "paymentsIn": total(money_in, {"payment_received"}), "purchases": total(money_out, {"purchase"}), "expenses": total(money_out, {"expense"}),
+              "paymentsOut": total(money_out, {"payment_made"})}
+    totals["in"] = round(totals["sales"] + totals["paymentsIn"], 2)
+    totals["out"] = round(totals["purchases"] + totals["expenses"] + totals["paymentsOut"], 2)
+    return {"date": day.isoformat(), "in": money_in, "out": money_out, "totals": totals}
+
+
 def daily(result: dict, today: date) -> list[dict]:
     """The last 14 days, zero-filled so a quiet day is a short bar rather than a missing one."""
     by_day = {r["sale_date"]: num(r["value"]) for r in rows_as_dicts(result)}
@@ -233,7 +330,8 @@ def slow_movers(stock_result: dict, last_sold: dict, today: date, limit: int = 8
 
 
 def insights(*, customer_list: list[dict], expiring_rows: list[dict], low_count: int, current: float, previous: float | None, today: date) -> list[dict]:
-    """Plain-language observations, computed by code. Titles are fixed English strings so the app can translate them."""
+    """Plain-language observations, computed by code. Titles are fixed English strings so the app can translate them.
+    `previous` is last month's sales over the same days as this month so far, so the comparison is like for like."""
     out = []
     over = sorted((c for c in customer_list if c["over_limit"]), key=lambda c: -c["owed"])
     if over:
@@ -247,11 +345,9 @@ def insights(*, customer_list: list[dict], expiring_rows: list[dict], low_count:
         out.append({"id": "low-stock", "tone": "warn", "title": "Some products are running low", "route": "stock",
                     "body": f"{low_count} product{'s' if low_count != 1 else ''} are at or below their alert level."})
     if previous:
-        elapsed = max(1, today.day)
-        last_days = monthrange(*((today.replace(day=1) - timedelta(days=1)).timetuple()[:2]))[1]
-        change = (current / elapsed) / (previous / last_days) - 1
+        change = current / previous - 1
         if abs(change) >= 0.15:
-            out.append({"id": "daily-average", "tone": "ok" if change > 0 else "warn", "route": "reports",
-                        "title": "Daily sales are higher than last month" if change > 0 else "Daily sales are lower than last month",
-                        "body": f"Your daily average is about {abs(round(change * 100))}% {'higher' if change > 0 else 'lower'} than last month's."})
+            out.append({"id": "same-days", "tone": "ok" if change > 0 else "warn", "route": "reports",
+                        "title": "Sales are higher than the same days last month" if change > 0 else "Sales are lower than the same days last month",
+                        "body": f"So far this month you have sold about {abs(round(change * 100))}% {'more' if change > 0 else 'less'} than over the same days last month."})
     return out

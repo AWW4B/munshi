@@ -58,6 +58,15 @@ const P = {
   key: "M14.5 10.5a4 4 0 1 0-3.8 2.8L13 16h2v2h2v2h3v-3l-5-5.5z",
   heart: "M12 19.5s-7-4.2-7-9.5a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.3-7 9.5-7 9.5z",
   box: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4",
+  half: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M12 4v16 M12 8h4.5 M12 12h6 M12 16h4.5",
+  hourglass: "M7 4h10 M7 20h10 M8 4c0 4 8 4.5 8 8s-8 4-8 8 M16 4c0 4-8 4.5-8 8s8 4 8 8",
+  pause: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M10 9v6 M14 9v6",
+  dot: "M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  "arrow-down": "M12 5v14 M6 13l6 6 6-6",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M12 3v2 M12 19v2 M3 12h2 M19 12h2 M5.6 5.6l1.4 1.4 M17 17l1.4 1.4 M5.6 18.4L7 17 M17 7l1.4-1.4",
+  moon: "M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z",
+  book: "M5 5.5A1.5 1.5 0 0 1 6.5 4H19v14H6.5A1.5 1.5 0 0 0 5 19.5z M5 19.5A1.5 1.5 0 0 0 6.5 21H19 M9 8h6",
+  table: "M4.5 5h15a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M3.5 10h17 M3.5 14.5h17 M10 10v9",
 };
 
 const FILLED = { stop: "M7 7h10v10H7z" };
@@ -71,6 +80,6 @@ export function iconSvg(name, size = 20, extra = "") {
   return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
 }
 
-export const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="var(--accent)"/><path d="M19 46V19.5l13 14.5 13-14.5V46" fill="none" stroke="var(--on-accent)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1e5a47"/><path d="M19 46V19.5l13 14.5 13-14.5V46" fill="none" stroke="#fbfaf6" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export const iconNames = Object.keys(P);

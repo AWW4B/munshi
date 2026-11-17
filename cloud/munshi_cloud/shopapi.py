@@ -15,6 +15,7 @@ import json
 import math
 import re
 import time
+from datetime import date, datetime, timedelta
 from functools import wraps
 
 from aiohttp import web
@@ -24,6 +25,7 @@ from . import catalogue, reads
 from .api import AICONFIG, ASSISTANT, HUB, MESSAGING, SHOP, STORE, TENANT_ROLES, USER, TOKEN, _error, _json_body, requires
 from .gateway import AgentError, AgentUnavailable
 from .llm import LLMError, LLMNotConfigured
+from .devices.auth import DEVICES
 from .messaging import normalise_phone
 from .shopdata import MONEY_TABS
 
@@ -81,9 +83,27 @@ async def agent_reads(request: web.Request, specs: list[dict]) -> list[dict]:
     try:
         return list(await asyncio.gather(*(hub.query(shop["id"], spec) for spec in clean)))
     except AgentUnavailable:
-        raise Abort(503, "Your shop computer is offline. Make sure it is on and connected to the internet.")
+        raise Abort(503, OFFLINE)
     except AgentError as exc:
         raise Abort(502, str(exc))
+
+
+OFFLINE = "Your shop computer is offline. Make sure it is on and connected to the internet."
+
+
+async def pos_reads(request: web.Request, specs: list[dict]) -> tuple[list[dict | None], str]:
+    """Like agent_reads, but a POS that cannot answer leaves every slot None and says why ("offline" or "error"),
+    so a screen can still show what Munshi itself holds (approvals, setup, its own entries)."""
+    try:
+        return await agent_reads(request, specs), "ok"
+    except Abort as abort:
+        if abort.status not in (502, 503):
+            raise
+        return [None] * len(specs), "offline" if abort.status == 503 else "error"
+
+
+def _pos_state(state: str) -> dict:
+    return {"state": state, "message": None if state == "ok" else OFFLINE if state == "offline" else "The shop computer could not read the POS just now."}
 
 
 def _approval_item(e: dict, limit: float) -> dict:
@@ -284,18 +304,28 @@ def _customer_name(request: web.Request) -> str:
     return name
 
 
+def _customer_list(request: web.Request, people: dict | None) -> list[dict]:
+    """POS customers when the POS answered, plus anyone known only from Munshi's own entries."""
+    shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]
+    limits = shop.credit_limits(tenant_id)
+    local = reads.local_customers(shop.party_entries(tenant_id), limits, reads.shop_today())
+    if people is None:
+        return local
+    return reads.merge_customers(reads.customers(people, limits, shop.opted_out(tenant_id), normalise_phone), local)
+
+
 @endpoint(*TENANT_ROLES)
 async def get_customers(request: web.Request) -> web.Response:
-    shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]
-    (result,) = await agent_reads(request, [reads.spec_customers()])
-    return web.json_response({"list": reads.customers(result, shop.credit_limits(tenant_id), shop.opted_out(tenant_id), normalise_phone), "partial": False})
+    (people,), state = await pos_reads(request, [reads.spec_customers()])
+    return web.json_response({"list": _customer_list(request, people), "partial": state != "ok", "pos": _pos_state(state)})
 
 
 @endpoint(*TENANT_ROLES)
 async def get_ledger(request: web.Request) -> web.Response:
     shop, name = request.app[SHOP], _customer_name(request)
-    (sales,) = await agent_reads(request, [reads.spec_ledger(name)])
-    return web.json_response({"ledger": reads.ledger(sales, shop.entries_for_party(request[USER]["tenant_id"], name))})
+    (sales,), state = await pos_reads(request, [reads.spec_ledger(name)])
+    sales = sales or {"columns": ["order_code", "sale_date", "total", "paid", "due"], "rows": []}
+    return web.json_response({"ledger": reads.ledger(sales, shop.entries_for_party(request[USER]["tenant_id"], name)), "partial": state != "ok", "pos": _pos_state(state)})
 
 
 @endpoint(*OWNER)
@@ -352,20 +382,54 @@ async def get_setup(request: web.Request) -> web.Response:
 
 @endpoint(*TENANT_ROLES)
 async def get_today(request: web.Request) -> web.Response:
+    """Each section stands on its own: with the POS down, the sections it feeds are null and the rest still arrive."""
     shop_row, shop, tenant_id = _shop(request), request.app[SHOP], request[USER]["tenant_id"]
-    sales, receivable, low, expiring, people = await agent_reads(request, [reads.catalogue_spec("sales_today"), reads.catalogue_spec("total_receivables"),
-                                                                           reads.catalogue_spec("low_stock"), reads.catalogue_spec("expiring_soon"), reads.spec_customers()])
-    s, r = (reads.rows_as_dicts(sales) or [{}])[0], (reads.rows_as_dicts(receivable) or [{}])[0]
+    (sales, receivable, low, expiring, people), state = await pos_reads(request, [reads.catalogue_spec("sales_today"), reads.catalogue_spec("total_receivables"),
+                                                                                  reads.catalogue_spec("low_stock"), reads.catalogue_spec("expiring_soon"), reads.spec_customers()])
     limit = shop.settings(tenant_id)["approvalLimit"]
-    return web.json_response({
-        "sales": {"total": reads.num(s.get("total_sales")), "count": int(reads.num(s.get("number_of_sales"))), "credit": reads.num(s.get("on_credit"))},
-        "receivable": {"total": reads.num(r.get("total_owed")), "over60": reads.num(r.get("owed_over_60_days"))},
-        "lowStock": {"count": len(low["rows"]), "items": reads.rows_as_dicts(low)[:5]},
-        "expiring": {"count": len(expiring["rows"]), "items": reads.rows_as_dicts(expiring)[:5]},
-        "customers": reads.customers(people, shop.credit_limits(tenant_id), shop.opted_out(tenant_id), normalise_phone),
-        "approvals": {"items": [_approval_item(e, limit) for e in shop.approvals(tenant_id)]},
-        "setup": {"steps": await _setup_steps(request, shop_row)},
-    })
+    out = {"pos": _pos_state(state), "sales": None, "receivable": None, "lowStock": None, "expiring": None,
+           "customers": _customer_list(request, people),
+           "approvals": {"items": [_approval_item(e, limit) for e in shop.approvals(tenant_id)]},
+           "setup": {"steps": await _setup_steps(request, shop_row)}}
+    if state == "ok":
+        s, r = (reads.rows_as_dicts(sales) or [{}])[0], (reads.rows_as_dicts(receivable) or [{}])[0]
+        out.update({"sales": {"total": reads.num(s.get("total_sales")), "count": int(reads.num(s.get("number_of_sales"))), "credit": reads.num(s.get("on_credit"))},
+                    "receivable": {"total": reads.num(r.get("total_owed")), "over60": reads.num(r.get("owed_over_60_days"))},
+                    "lowStock": {"count": len(low["rows"]), "items": reads.rows_as_dicts(low)[:5]},
+                    "expiring": {"count": len(expiring["rows"]), "items": reads.rows_as_dicts(expiring)[:5]}})
+    return web.json_response(out)
+
+
+@endpoint(*TENANT_ROLES)
+async def get_status(request: web.Request) -> web.Response:
+    """The urgent states the console keeps on screen until they are resolved. Cheap: no POS query."""
+    shop_row, shop, user = _shop(request), request.app[SHOP], request[USER]
+    devices = request.app.get(DEVICES)
+    phones = len(devices.pending_for_shop(shop_row["id"])) if devices is not None and user["role"] == "owner" else None
+    return web.json_response({"shopComputer": {"online": await request.app[HUB].is_online(shop_row["id"])},
+                              "approvals": len(shop.approvals(user["tenant_id"])), "phonesWaiting": phones, "checkedAt": time.time()})
+
+
+def _day(request: web.Request) -> date:
+    today, raw = reads.shop_today(), request.query.get("date")
+    if not raw:
+        return today
+    try:
+        day = date.fromisoformat(raw)
+    except ValueError:
+        raise Abort(400, "date must look like 2026-11-17.")
+    if day > today or (today - day).days > 3650:
+        raise Abort(400, "Choose a day from the last ten years, up to today.")
+    return day
+
+
+@endpoint(*TENANT_ROLES)
+async def get_daybook(request: web.Request) -> web.Response:
+    day = _day(request)
+    (sales, purchases), state = await pos_reads(request, [reads.spec_sales_on(day), reads.spec_purchases_on(day)])
+    start = datetime(day.year, day.month, day.day).timestamp()
+    cloud_rows = request.app[SHOP].entries_between(request[USER]["tenant_id"], start, (datetime(day.year, day.month, day.day) + timedelta(days=1)).timestamp())
+    return web.json_response({**reads.daybook(day, sales, purchases, cloud_rows), "partial": state != "ok", "pos": _pos_state(state)})
 
 
 @endpoint(*TENANT_ROLES)
@@ -374,20 +438,23 @@ async def get_reports(request: web.Request) -> web.Response:
     shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]
     today = reads.shop_today()
     specs = [catalogue.build("sales_last_month" if period == "last" else "sales_this_month", {}), catalogue.build("sales_last_month", {}), reads.spec_top_products(period),
-             reads.spec_daily_sales(), reads.spec_stock(), reads.spec_last_sold(), reads.spec_customers(), reads.spec_expiring()]
-    current, previous, top, daily, stock_rows, last_sold, people, expiring = await agent_reads(request, specs)
+             reads.spec_daily_sales(), reads.spec_stock(), reads.spec_last_sold(), reads.spec_customers(), reads.spec_expiring(), reads.spec_sales_same_days_last_month(today)]
+    current, previous, top, daily, stock_rows, last_sold, people, expiring, same_days = await agent_reads(request, specs)
     cur, prev = (reads.rows_as_dicts(current) or [{}])[0], (reads.rows_as_dicts(previous) or [{}])[0]
+    same = (reads.rows_as_dicts(same_days) or [{}])[0]
+    same_total = None if period == "last" else reads.num(same.get("total_sales"))
     customer_list = reads.customers(people, shop.credit_limits(tenant_id), shop.opted_out(tenant_id), normalise_phone)
     shaped_stock = reads.stock(stock_rows, expiring, {})
     return web.json_response({
         "sales": {"current": reads.num(cur.get("total_sales")), "previous": None if period == "last" else reads.num(prev.get("total_sales")),
+                  "sameDaysPrevious": same_total, "daysSoFar": None if period == "last" else today.day,
                   "count": int(reads.num(cur.get("number_of_sales"))), "credit": reads.num(cur.get("on_credit"))},
         "topProducts": [{"name": r["product_name"], "value": reads.num(r["sales_value"]), "quantity": reads.num(r["quantity_sold"])} for r in reads.rows_as_dicts(top)],
         "daily": reads.daily(daily, today),
         "slow": reads.slow_movers(stock_rows, last_sold, today),
         "insights": reads.insights(customer_list=customer_list, expiring_rows=shaped_stock["expiring"]["rows"], low_count=len(shaped_stock["low"]["rows"]),
                                    current=reads.num(cur.get("total_sales")) if period == "this" else 0.0,
-                                   previous=reads.num(prev.get("total_sales")) or None, today=today) if period == "this" else [],
+                                   previous=same_total or None, today=today) if period == "this" else [],
     })
 
 
@@ -424,5 +491,7 @@ def add_shop_routes(app: web.Application) -> None:
     r.add_post("/api/stock/adjust", adjust_stock)
     r.add_get("/api/setup", get_setup)
     r.add_get("/api/today", get_today)
+    r.add_get("/api/status", get_status)
+    r.add_get("/api/daybook", get_daybook)
     r.add_get("/api/reports", get_reports)
     r.add_post("/api/explain", explain)

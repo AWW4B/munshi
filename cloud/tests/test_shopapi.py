@@ -2,7 +2,7 @@
 
 import json
 import time
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from conftest import FakeLLM, interp
@@ -30,6 +30,9 @@ EXPIRING_COLS = ["product_name", "unit_name", "purchase_reference", "expiry_date
 POS_SALES = [("S-2480", "2026-11-12", "Bilal Medical", "partially_paid", 30000.0, 10000.0, 20000.0), ("S-2479", "2026-11-11", "Bilal Medical", "paid", 5000.0, 5000.0, 0.0),
              ("S-2470", "2026-11-05", "Walk Cash", "paid", 450.0, 450.0, 0.0)]
 SALES_COLS = ["order_code", "sale_date", "customer_name", "payment_status", "total", "paid", "due"]
+PURCHASES = [(TODAY.isoformat(), "Getz Pharma", "INV-77", 120000.0, "paid"), (TODAY.isoformat(), "Abbott", "INV-78", 40000.0, "unpaid"),
+             ((TODAY - timedelta(days=2)).isoformat(), "Getz Pharma", "INV-70", 9000.0, "paid")]
+PURCHASE_COLS = ["purchase_date", "supplier_name", "invoice_reference", "value", "payment_status"]
 
 
 def result(columns, rows):
@@ -63,6 +66,11 @@ def agent(spec):
     if ds == "sales" and aliases == ["total_sales", "number_of_sales", "on_credit"]:
         relative = spec["filters"][0]["value"]["relative"]
         return result(aliases, [{"today": [24000.0, 7, 9000.0], "start_of_month": [310000.0, 40, 90000.0], "start_of_last_month": [500000.0, 60, 100000.0]}[relative]])
+    if ds == "sales" and aliases == ["total_sales", "number_of_sales"]:          # last month, same days as this month so far
+        assert [f["value"]["relative"] for f in spec["filters"]] == ["start_of_last_month", "start_of_last_month"]
+        return result(aliases, [[200000.0, 30]])
+    if ds == "purchases":
+        return table(PURCHASE_COLS, PURCHASES, spec)
     if ds == "sales" and aliases == ["sale_date", "value"]:
         return result(aliases, [[(TODAY - timedelta(days=1)).isoformat(), 20000.0], [(TODAY - timedelta(days=3)).isoformat(), 5000.0]])
     if ds == "sales" and aliases == SALES_COLS:
@@ -92,7 +100,7 @@ async def shop(make_env):
     return env
 
 
-KEYS_CUSTOMER = {"id", "name", "phone", "owed", "credit_limit", "due_0_30", "due_31_60", "due_over_60", "last_sale_date", "opted_out", "over_limit", "limit_source"}
+KEYS_CUSTOMER = {"id", "name", "phone", "owed", "credit_limit", "due_0_30", "due_31_60", "due_over_60", "last_sale_date", "opted_out", "over_limit", "limit_source", "source"}
 
 
 # ------------------------------------------------------------------ every spec the cloud sends is valid
@@ -101,6 +109,7 @@ KEYS_CUSTOMER = {"id", "name", "phone", "owed", "credit_limit", "due_0_30", "due
 def test_every_read_spec_passes_the_protocol_validator():
     specs = [reads.spec_customers(), reads.spec_ledger("Bilal Medical"), reads.spec_stock(), reads.spec_expiring(), reads.spec_sales_list(), reads.spec_purchases_list(),
              reads.spec_top_products("this"), reads.spec_top_products("last"), reads.spec_daily_sales(), reads.spec_last_sold(), reads.spec_phone("X"),
+             reads.spec_sales_on(TODAY), reads.spec_purchases_on(TODAY), *(reads.spec_sales_same_days_last_month(date(2026, m, d)) for m, d in ((3, 31), (1, 1), (11, 17))),
              *(reads.catalogue_spec(q) for q in ("sales_today", "total_receivables", "low_stock", "expiring_soon", "sales_this_month", "sales_last_month"))]
     for spec in specs:
         assert validate_spec(spec)["dataset"]
@@ -281,7 +290,8 @@ async def test_nothing_is_reachable_across_tenants(shop):
 async def test_customers_shape_ids_and_opt_out(shop):
     shop.app[SHOP].opt_out(shop.tenant["id"], "923001112223")
     status, out = await shop.call("GET", "/api/customers")
-    assert status == 200 and out["partial"] is False and [c["name"] for c in out["list"]] == ["Bilal Medical", "Noor Hall", "Walk Cash"]
+    assert status == 200 and out["partial"] is False and out["pos"] == {"state": "ok", "message": None}
+    assert [c["name"] for c in out["list"]] == ["Bilal Medical", "Noor Hall", "Walk Cash"] and {c["source"] for c in out["list"]} == {"pos"}
     bilal, noor, walk = out["list"]
     assert set(bilal) == KEYS_CUSTOMER and bilal["id"] == "Bilal Medical|3001112223" and bilal["owed"] == 82000.0 and bilal["credit_limit"] == 100000.0
     assert bilal["opted_out"] is True and noor["opted_out"] is False and bilal["limit_source"] == "pos"
@@ -377,7 +387,7 @@ async def test_payments_and_expenses_come_from_munshi_only(shop):
 
 async def test_today_has_exactly_the_shape_the_screen_reads(shop):
     status, out = await shop.call("GET", "/api/today")
-    assert status == 200 and set(out) == {"sales", "receivable", "lowStock", "expiring", "customers", "approvals", "setup"}
+    assert status == 200 and set(out) == {"pos", "sales", "receivable", "lowStock", "expiring", "customers", "approvals", "setup"} and out["pos"]["state"] == "ok"
     assert out["sales"] == {"total": 24000.0, "count": 7, "credit": 9000.0} and out["receivable"] == {"total": 133000.0, "over60": 32000.0}
     assert out["lowStock"]["count"] == 1 and out["lowStock"]["items"][0]["product_name"] == "Amoxil 500"
     assert out["expiring"]["count"] == 1 and out["expiring"]["items"][0]["days_to_expiry"] == 5          # the 37-day lot is outside the 30-day window
@@ -396,19 +406,21 @@ async def test_dashboard_reads_never_touch_the_question_quota(make_env):
 async def test_reports_this_month(shop):
     status, out = await shop.call("GET", "/api/reports?period=this")
     assert status == 200 and set(out) == {"sales", "topProducts", "daily", "slow", "insights"}
-    assert out["sales"] == {"current": 310000.0, "previous": 500000.0, "count": 40, "credit": 90000.0}
+    assert out["sales"] == {"current": 310000.0, "previous": 500000.0, "sameDaysPrevious": 200000.0, "daysSoFar": TODAY.day, "count": 40, "credit": 90000.0}
     assert out["topProducts"][0] == {"name": "Panadol 500mg", "value": 482000.0, "quantity": 402.0}
     assert len(out["daily"]) == 14 and out["daily"][-1]["date"] == TODAY.isoformat() and out["daily"][-2]["value"] == 20000.0 and out["daily"][-1]["value"] == 0.0   # zero-filled
     assert [s["name"] for s in out["slow"]] == ["Old Syrup", "Amoxil 500"] and out["slow"][0]["days"] == 365 and out["slow"][1]["days"] == 45
     ids = {i["id"] for i in out["insights"]}
-    assert {"over-limit", "expiring-week", "low-stock"} <= ids
+    assert {"over-limit", "expiring-week", "low-stock", "same-days"} <= ids                                    # 310,000 against 200,000 over the same days
+    same = next(i for i in out["insights"] if i["id"] == "same-days")
+    assert same["tone"] == "ok" and "55% more" in same["body"]
     assert all(set(i) == {"id", "tone", "title", "route", "body"} and i["tone"] in {"ok", "warn", "owe"} for i in out["insights"])
     assert next(i for i in out["insights"] if i["id"] == "over-limit")["body"].endswith("The biggest is Noor Hall.")
 
 
 async def test_reports_last_month_has_no_comparison_and_no_insights(shop):
     out = (await shop.call("GET", "/api/reports?period=last"))[1]
-    assert out["sales"]["current"] == 500000.0 and out["sales"]["previous"] is None and out["insights"] == []
+    assert out["sales"]["current"] == 500000.0 and out["sales"]["previous"] is None and out["sales"]["sameDaysPrevious"] is None and out["insights"] == []
     assert (await shop.call("GET", "/api/reports?period=whatever"))[1]["sales"]["current"] == 310000.0       # unknown periods mean "this"
 
 
@@ -418,12 +430,126 @@ async def test_setup_steps_reflect_what_is_done(shop):
     assert steps["team"] is True and steps["pc"] is False and steps["wa"] is False and steps["import"] is False
 
 
-async def test_every_read_is_a_clean_503_when_the_shop_computer_is_offline(make_env):
+async def test_pos_only_reads_are_a_clean_503_when_the_shop_computer_is_offline(make_env):
     env = await make_env(FakeLLM(), results=lambda spec: AgentUnavailable())
-    for path in ("/api/today", "/api/customers", "/api/customers/a%7Cb", "/api/stock", "/api/reports", "/api/entries?kind=sales", "/api/entries?kind=purchases"):
+    for path in ("/api/stock", "/api/reports", "/api/entries?kind=sales", "/api/entries?kind=purchases"):
         status, out = await env.call("GET", path)
         assert status == 503 and "offline" in out["error"], path
     assert (await env.call("GET", "/api/entries?kind=payments"))[0] == 200                                    # cloud-only lists do not need the shop computer
+
+
+async def test_today_keeps_munshi_sections_when_the_pos_is_offline(make_env):
+    env = await make_env(FakeLLM(), results=lambda spec: AgentUnavailable())
+    env.add_user("salesman1", "salesman")
+    salesman = await env.login("salesman1")
+    big = await draft_id(env, token=salesman, amount=90000)                                                   # over the approval limit: waits for the owner
+    await env.call("POST", f"/api/entries/{big}/confirm", {}, token=salesman)
+    status, out = await env.call("GET", "/api/today")
+    assert status == 200 and out["pos"]["state"] == "offline" and "offline" in out["pos"]["message"]
+    assert out["sales"] is None and out["receivable"] is None and out["lowStock"] is None and out["expiring"] is None
+    assert len(out["approvals"]["items"]) == 1 and {s["id"] for s in out["setup"]["steps"]} == {"pc", "wa", "team", "import"}
+
+
+async def test_a_pos_error_is_reported_apart_from_offline(make_env):
+    from munshi_cloud.gateway import AgentError
+    env = await make_env(FakeLLM(), results=lambda spec: AgentError("db_locked", "The POS database is locked."))
+    status, out = await env.call("GET", "/api/today")
+    assert status == 200 and out["pos"]["state"] == "error" and out["sales"] is None
+
+
+async def test_customers_come_from_munshi_entries_when_there_is_no_pos(make_env):
+    env = await make_env(FakeLLM(), results=lambda spec: AgentUnavailable())
+    shop = env.app[SHOP]
+    now = time.time()
+
+    def entry(kind, party, total, paid, days_ago):
+        e = shop.create_draft(tenant_id=env.tenant["id"], shop_id=env.shop["id"], user_id="u", kind=kind, party=party, lines=[], amount=total,
+                              on_credit=paid < total, created_at=now - days_ago * 86400)
+        with shop.db._tx() as c:
+            c.execute("UPDATE entries SET status = 'confirmed', confirmed_at = ?, paid = ? WHERE id = ?", (now - days_ago * 86400, paid, e["id"]))
+
+    entry("sale", "Rehman Medicos", 30000, 0, 75)             # oldest debt
+    entry("sale", "Rehman Medicos", 20000, 0, 40)
+    entry("sale", "  rehman   medicos ", 10000, 0, 5)          # same customer, spelt loosely
+    entry("payment_received", "Rehman Medicos", 35000, 35000, 2)  # settles the 75-day debt and 5,000 of the 40-day one
+    entry("sale", "Walk-in", 500, 500, 1)                       # paid in full
+    entry("payment_received", "Advance Ali", 2000, 2000, 1)    # paid before buying: in credit
+    entry("sale", "", 999, 0, 1)                                # no name: not a customer
+    status, out = await env.call("GET", "/api/customers")
+    assert status == 200 and out["partial"] is True and out["pos"]["state"] == "offline"
+    by = {c["name"]: c for c in out["list"]}
+    assert set(by) == {"Rehman Medicos", "Walk-in", "Advance Ali"} and [c["name"] for c in out["list"]][0] == "Rehman Medicos"
+    rehman = by["Rehman Medicos"]
+    assert set(rehman) == KEYS_CUSTOMER and rehman["source"] == "munshi" and rehman["id"] == "Rehman Medicos|"
+    assert rehman["owed"] == 25000.0 and (rehman["due_0_30"], rehman["due_31_60"], rehman["due_over_60"]) == (10000.0, 15000.0, 0.0)
+    assert by["Walk-in"]["owed"] == 0.0 and by["Advance Ali"]["owed"] == -2000.0 and by["Advance Ali"]["last_sale_date"] is None
+    ledger = (await env.call("GET", "/api/customers/Rehman%20Medicos%7C"))[1]
+    assert ledger["partial"] is True and ledger["ledger"][0]["balance"] == 25000.0                              # Munshi's own rows still make a statement
+
+
+async def test_munshi_only_customers_join_the_pos_list(shop):
+    pay = await shop.call("POST", "/api/entries/draft", {"fields": {"type": "sale", "party": "New Pharmacy", "amount": 7000}})
+    await shop.call("POST", f"/api/entries/{pay[1]['id']}/confirm", {})
+    names = [c["name"] for c in (await shop.call("GET", "/api/customers"))[1]["list"]]
+    assert names[:3] == ["Bilal Medical", "Noor Hall", "Walk Cash"] and "New Pharmacy" in names
+
+
+def test_local_customer_limits_and_over_limit():
+    today = date(2026, 11, 17)
+    stamp = datetime(2026, 11, 10).timestamp()
+    rows = [{"id": "e1", "kind": "sale", "party": "Zubaida", "total": 300000.0, "paid": 0.0, "created_at": stamp, "confirmed_at": stamp}]
+    (z,) = reads.local_customers(rows, {"Zubaida|": 250000.0}, today)
+    assert z["over_limit"] is True and z["credit_limit"] == 250000.0 and z["due_0_30"] == 300000.0
+    assert reads.local_customers([], {}, today) == []
+
+
+async def test_status_lists_urgent_states_without_asking_the_pos(shop):
+    before = len(shop.queries)
+    status, out = await shop.call("GET", "/api/status")
+    assert status == 200 and set(out) == {"shopComputer", "approvals", "phonesWaiting", "checkedAt"} and len(shop.queries) == before
+    assert out["shopComputer"] == {"online": False} and out["approvals"] == 0
+    big = await draft_id(shop, token=shop.tokens["salesman"], amount=90000)
+    await shop.call("POST", f"/api/entries/{big}/confirm", {}, token=shop.tokens["salesman"])
+    assert (await shop.call("GET", "/api/status"))[1]["approvals"] == 1
+    viewer = (await shop.call("GET", "/api/status", token=shop.tokens["viewer"]))[1]
+    assert viewer["phonesWaiting"] is None and viewer["approvals"] == 1                                       # only the owner sees phones waiting
+    assert (await shop.call("GET", "/api/status", token="bogus"))[0] == 401
+
+
+async def test_daybook_puts_money_in_against_money_out(shop):
+    sale = await shop.call("POST", "/api/entries/draft", {"fields": {"type": "sale", "party": "Noor Hall", "amount": 6000}})
+    await shop.call("POST", f"/api/entries/{sale[1]['id']}/confirm", {})
+    exp = await shop.call("POST", "/api/entries/draft", {"fields": {"type": "expense", "note": "Electricity", "amount": 4000}})
+    await shop.call("POST", f"/api/entries/{exp[1]['id']}/confirm", {})
+    paid = await shop.call("POST", "/api/entries/draft", {"fields": {"type": "paid", "party": "Getz Pharma", "amount": 50000}})
+    await shop.call("POST", f"/api/entries/{paid[1]['id']}/confirm", {})
+    undone = await draft_id(shop, amount=777)
+    await shop.call("POST", f"/api/entries/{undone}/confirm", {})
+    await shop.call("POST", f"/api/entries/{undone}/undo", {})
+    status, out = await shop.call("GET", "/api/daybook")
+    assert status == 200 and out["date"] == TODAY.isoformat() and out["partial"] is False and out["pos"]["state"] == "ok"
+    assert {r["ref"] for r in out["out"] if r["via"] == "pos"} == {"INV-77", "INV-78"}                         # the purchase from two days ago is not today's
+    t = out["totals"]
+    assert t["purchases"] == 160000.0 and t["expenses"] == 4000.0 and t["paymentsOut"] == 50000.0 and t["out"] == 214000.0
+    assert t["sales"] == 6000.0 and t["paymentsIn"] == 0.0 and t["in"] == 6000.0                               # the undone payment is left out
+    assert next(r for r in out["out"] if r["ref"] == "INV-78")["onCredit"] == 40000.0
+    assert all(set(r) == {"id", "kind", "party", "ref", "amount", "onCredit", "via", "at", "note"} for r in out["in"] + out["out"])
+
+
+async def test_daybook_reads_a_past_day_and_refuses_bad_dates(shop):
+    past = (TODAY - timedelta(days=2)).isoformat()
+    out = (await shop.call("GET", f"/api/daybook?date={past}"))[1]
+    assert out["date"] == past and [r["ref"] for r in out["out"]] == ["INV-70"] and out["totals"]["out"] == 9000.0
+    for bad in ("tomorrow", "2026-13-01", (TODAY + timedelta(days=1)).isoformat(), "1990-01-01"):
+        assert (await shop.call("GET", f"/api/daybook?date={bad}"))[0] == 400, bad
+
+
+async def test_daybook_still_shows_munshi_entries_when_the_pos_is_offline(make_env):
+    env = await make_env(FakeLLM(), results=lambda spec: AgentUnavailable())
+    pay = await draft_id(env, amount=1500)
+    await env.call("POST", f"/api/entries/{pay}/confirm", {})
+    out = (await env.call("GET", "/api/daybook"))[1]
+    assert out["partial"] is True and out["pos"]["state"] == "offline" and out["totals"]["paymentsIn"] == 1500.0 and out["totals"]["sales"] == 0.0
 
 
 async def test_unauthenticated_and_cross_shop_requests(shop):

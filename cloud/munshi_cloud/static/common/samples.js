@@ -1,4 +1,4 @@
-// Sample data for screens whose backend is not built yet. Every consumer marks it with a "Preview" tag.
+// Sample data for demo mode only. It is never shown in place of a shop's own data; demo mode carries a permanent banner.
 // Names and numbers are invented for a small Lahore pharmacy distributor. Dates are relative to today.
 
 const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -41,6 +41,25 @@ export function customerLedger(name) {
   }
   let running = 0;
   return rows.map((r) => { running += r.debit - r.credit; return { ...r, balance: running }; }).reverse();
+}
+
+export function daybook(date) {
+  const row = (id, kind, party, ref, amount, onCredit, via, hoursAgo, note = "") => ({ id, kind, party, ref, amount, onCredit, via, at: via === "pos" ? null : ts(hoursAgo), note });
+  const money_in = [
+    row("pos-S-2481", "sale", "Al-Shifa Pharmacy", "S-2481", 48600, 30000, "pos", 0), row("pos-S-2482", "sale", "", "S-2482", 3250, 0, "pos", 0),
+    row("pos-S-2483", "sale", "Rehman Medicos", "S-2483", 21400, 21400, "pos", 0), row("ent_a1", "payment_received", "Madina Clinic", "M-A1B2C3", 25000, 0, "munshi", 3),
+    row("ent_a2", "sale", "Hira Pharmacy", "M-D4E5F6", 5250, 5250, "munshi", 2),
+  ];
+  const money_out = [
+    row("pos-INV-77", "purchase", "Getz Pharma", "INV-77", 120000, 0, "pos", 0), row("ent_b1", "expense", "", "M-G7H8I9", 4000, 0, "munshi", 5, "Electricity"),
+    row("ent_b2", "payment_made", "Abbott", "M-J1K2L3", 50000, 0, "munshi", 1),
+  ];
+  const sum = (rows, kind) => rows.filter((r) => r.kind === kind).reduce((a, r) => a + r.amount, 0);
+  const totals = { sales: sum(money_in, "sale"), salesOnCredit: money_in.reduce((a, r) => a + r.onCredit, 0), paymentsIn: sum(money_in, "payment_received"),
+                   purchases: sum(money_out, "purchase"), expenses: sum(money_out, "expense"), paymentsOut: sum(money_out, "payment_made") };
+  totals.in = totals.sales + totals.paymentsIn;
+  totals.out = totals.purchases + totals.expenses + totals.paymentsOut;
+  return { date: date || day(0), in: money_in, out: money_out, totals, partial: false, pos: { state: "ok", message: null } };
 }
 
 export function reminders() {

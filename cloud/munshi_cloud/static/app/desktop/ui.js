@@ -1,7 +1,9 @@
-// Desktop-only building blocks: page header, loading wrapper, preview notes, shared dialogs.
-import { h, icon, skeleton, errorState, previewTag, toast, openDialog, field, setBusy, initials, fmtMoney, moneyEl, fmtDate } from "/common/lib.js";
+// Desktop-only building blocks: page header, loading with honest states, section heads, shared buttons.
+import { h, icon, skeleton, toast, openDialog, field, setBusy, initials, fmtMoney, moneyEl, fmtDate } from "/common/lib.js";
 import { t } from "/common/i18n.js";
 import { actionErrorText, friendlyError } from "/common/answer.js";
+import { stateBlock, stamp, measure, measureKey } from "/common/visual.js";
+import { niceMax } from "/common/scale.js";
 
 export function pageHead({ title, subtitle, actions }) {
   return h("header", { class: "page-head" },
@@ -9,8 +11,20 @@ export function pageHead({ title, subtitle, actions }) {
     actions && h("div", { class: "page-actions" }, actions));
 }
 
-/** Loads into a host with a skeleton, an error state (with retry and, when the shop is offline, sample data) and the real render. */
-export async function loadInto(host, ctx, load, render, { lines = 5 } = {}) {
+/** The honest state for a failed read: what happened, what still works, what to do next. Never sample data. */
+export function errorBlock(error, { onRetry, what } = {}) {
+  const retry = onRetry && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: onRetry }, icon("refresh", 16), t("Try again"));
+  if (error?.status === 503 || error?.status === 502 || error?.status === 504) {
+    return stateBlock({ kind: "offline", body: what ?? t("These figures come from your POS through the shop computer. Entries you record in Munshi are still saved."), action: retry });
+  }
+  if (error?.status === 403) return stateBlock({ kind: "forbidden", body: t("Ask the shop owner if you need this.") });
+  if (error?.status === 501) return stateBlock({ kind: "setup", body: error.message || t("This part of Munshi is not switched on for your shop yet.") });
+  const info = friendlyError(error ?? {});
+  return stateBlock({ kind: "error", title: info.title, body: info.body, action: info.retry ? retry : null });
+}
+
+/** Loads into a host: a skeleton, then the render, or an honest state with a retry. */
+export async function loadInto(host, ctx, load, render, { lines = 5, what } = {}) {
   const token = Symbol();
   host._token = token;
   host.replaceChildren(skeleton(lines));
@@ -20,53 +34,51 @@ export async function loadInto(host, ctx, load, render, { lines = 5 } = {}) {
     host.replaceChildren(render(result));
   } catch (error) {
     if (host._token !== token) return;
-    const info = friendlyError(error);
-    host.replaceChildren(errorState({
-      title: info.title, body: info.body, onRetry: () => loadInto(host, ctx, load, render, { lines }),
-    }));
-    if (info.offline) {
-      host.firstElementChild.append(h("button", { class: "link-btn", type: "button", onclick: () => { ctx.data.setSample(true); ctx.restart(); } }, t("Explore with sample data instead")));
-    }
+    if (error?.status === 401) return;
+    host.replaceChildren(errorBlock(error, { what, onRetry: () => loadInto(host, ctx, load, render, { lines, what }) }));
   }
 }
 
-export function sectionHead(title, { preview, action } = {}) {
-  return h("div", { class: "section-head" }, h("h2", null, title, preview && previewTag()), action);
+/** When the POS could not be read but Munshi's own rows still came back: say so above them. */
+export function partialNote(pos) {
+  if (!pos || pos.state === "ok") return null;
+  return h("div", { class: "note tone-alert", role: "status" }, icon("alert", 16),
+    h("p", null, pos.state === "offline"
+      ? t("Your shop computer is offline, so this shows only what was recorded in Munshi. POS sales are missing until it is back.")
+      : t("The POS could not be read just now, so this shows only what was recorded in Munshi.")));
+}
+
+export function sectionHead(title, { action, sub } = {}) {
+  return h("div", { class: "section-head" }, h("div", null, h("h2", null, title), sub && h("p", { class: "section-sub" }, sub)), action);
 }
 
 export const mono = (name, tone) => h("span", { class: `mono-tile${tone ? " " + tone : ""}`, "aria-hidden": "true" }, initials(name));
 
-export function previewBanner(text) {
-  return h("div", { class: "banner" }, icon("info", 18), h("p", null, text ?? t("This part shows sample data until it is connected.")));
+/** A server status word as a Stamp (glyph plus word). */
+export const statusTag = (status) => stamp(status);
+
+/** A customer's debt by age on a shared scale: recent outline, 31 to 60 days hatched, over 60 days solid. */
+export function ageMeasure({ a, b, c }, { scale, limit, compact = false } = {}) {
+  const total = a + b + c;
+  const end = scale ?? niceMax(Math.max(total, limit ?? 0));
+  const label = t("{total} owed: {a} from the last 30 days, {b} from 31 to 60 days, {c} over 60 days.", { total: fmtMoney(total), a: fmtMoney(a), b: fmtMoney(b), c: fmtMoney(c) })
+    + (limit ? " " + t("Credit limit {limit}.", { limit: fmtMoney(limit) }) : "");
+  return measure({
+    parts: [{ key: "a", value: a, pattern: "outline", tone: "owed" }, { key: "b", value: b, pattern: "hatch", tone: "owed" }, { key: "c", value: c, pattern: "solid", tone: "owed" }],
+    scale: end, notch: limit ? { value: limit, label: t("Limit") } : null, label, compact,
+  });
 }
 
-export function statusTag(status) {
-  const map = { Paid: "tag-ok", Saved: "tag-ok", Delivered: "tag-ok", Read: "tag-ok", Approved: "tag-ok", Active: "tag-ok", "On credit": "tag-owe", "Part paid": "tag-warn", Scheduled: "tag-warn", Invited: "tag-warn", "In review": "tag-warn", "Not delivered": "tag-owe", Recorded: "" };
-  return h("span", { class: `tag ${map[status] ?? ""}` }, t(status));
+export function ageKey({ a, b, c }) {
+  return measureKey([
+    { pattern: "outline", tone: "owed", label: t("0 to 30 days"), value: a },
+    { pattern: "hatch", tone: "owed", label: t("31 to 60 days"), value: b },
+    { pattern: "solid", tone: "owed", label: t("Over 60 days"), value: c },
+  ]);
 }
 
-export function ageBar({ a, b, c }) {
-  const total = a + b + c || 1;
-  const bar = h("div", { class: "agebar", role: "img", "aria-label": `${fmtMoney(a)} ${t("recent")}, ${fmtMoney(b)} ${t("31 to 60 days")}, ${fmtMoney(c)} ${t("over 60 days")}` },
-    h("span", { class: "a1" }), h("span", { class: "a2" }), h("span", { class: "a3" }));
-  [a, b, c].forEach((v, i) => { bar.children[i].style.flexGrow = String(v / total * 100); bar.children[i].hidden = v === 0; });
-  return bar;
-}
-
-export function ageLegend({ a, b, c }) {
-  const item = (cls, label, v) => h("span", null, h("i", { class: `dot ${cls}` }), `${label} `, h("b", { class: "num" }, fmtMoney(v)));
-  return h("div", { class: "legend" }, item("dot-ok", t("0 to 30 days"), a), item("dot-warn", t("31 to 60 days"), b), item("dot-owe", t("Over 60 days"), c));
-}
-
-export function meter(ratio, tone) {
-  const el = h("div", { class: `meter ${tone ?? ""}`, role: "img", "aria-label": `${Math.round(ratio * 100)}%` }, h("span"));
-  el.firstChild.style.transform = `scaleX(${Math.min(1, Math.max(0, ratio))})`;
-  return el;
-}
-
-/** Resolves true/false, so sensitive actions can ask for a PIN first. */
 export function mutationToast(result, doneMessage) {
-  toast(result.preview ? `${t("Preview only")}: ${t("nothing was saved.")}` : doneMessage);
+  toast(result.preview ? t("Demo: nothing was saved.") : doneMessage);
 }
 
 export function actionButton(label, iconName, onClick, { variant = "secondary", small = false } = {}) {

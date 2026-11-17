@@ -18,7 +18,7 @@ async def test_every_screen_read_runs_against_the_real_database(cloud, shop_db, 
     try:
         status, today = await cloud.call("GET", "/api/today", owner)
         assert status == 200, today
-        assert set(today) == {"sales", "receivable", "lowStock", "expiring", "customers", "approvals", "setup"}
+        assert set(today) == {"pos", "sales", "receivable", "lowStock", "expiring", "customers", "approvals", "setup"} and today["pos"]["state"] == "ok"
         # the headline receivable equals the sum of what the customer list says is owed (two different queries, one truth)
         assert today["receivable"]["total"] > 0
         assert abs(today["receivable"]["total"] - sum(c["owed"] for c in today["customers"])) < 1, today["receivable"]
@@ -27,7 +27,7 @@ async def test_every_screen_read_runs_against_the_real_database(cloud, shop_db, 
         status, people = await cloud.call("GET", "/api/customers", owner)
         assert status == 200 and people["list"], people
         first = people["list"][0]
-        assert {"id", "name", "phone", "owed", "credit_limit", "due_0_30", "due_31_60", "due_over_60", "last_sale_date", "opted_out", "over_limit", "limit_source"} == set(first)
+        assert {"id", "name", "phone", "owed", "credit_limit", "due_0_30", "due_31_60", "due_over_60", "last_sale_date", "opted_out", "over_limit", "limit_source", "source"} == set(first)
         assert [c["owed"] for c in people["list"]] == sorted((c["owed"] for c in people["list"]), reverse=True)
         debtor = next(c for c in people["list"] if c["owed"] > 0)
 
@@ -57,11 +57,14 @@ async def test_every_screen_read_runs_against_the_real_database(cloud, shop_db, 
         await stop(client, task)
 
 
-async def test_reads_are_503_when_the_agent_is_not_connected(cloud, tmp_path):
+async def test_pos_reads_are_503_and_munshi_sections_stay_when_the_agent_is_not_connected(cloud, tmp_path):
     staff = await cloud.login("ops", STAFF_PASSWORD)
     shop = await onboard(cloud, staff, "Bilal")                       # onboarded, but no agent has enrolled
     owner = await cloud.login(shop["owner"], OWNER_PASSWORD)
-    for path in ("/api/today", "/api/customers", "/api/stock", "/api/reports"):
+    for path in ("/api/stock", "/api/reports"):
         status, out = await cloud.call("GET", path, owner)
         assert status == 503 and "offline" in out["error"]
+    for path in ("/api/today", "/api/customers", "/api/daybook"):                 # what Munshi holds itself still arrives, marked partial
+        status, out = await cloud.call("GET", path, owner)
+        assert status == 200 and out["pos"]["state"] == "offline", path
     assert (await cloud.call("GET", "/api/settings", owner))[0] == 200            # cloud-held data does not need the shop computer

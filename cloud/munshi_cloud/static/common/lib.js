@@ -101,10 +101,7 @@ export function ago(ts) {
 export function daysSince(iso) {
   return iso ? Math.max(0, Math.round((Date.now() - new Date(iso + "T00:00:00").getTime()) / 86400000)) : null;
 }
-export function initials(name = "") {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
-}
+export { initialsOf as initials } from "/common/format.js";
 export function greeting() {
   const hour = new Date().getHours();
   return hour < 12 ? t("Good morning") : hour < 17 ? t("Good afternoon") : t("Good evening");
@@ -206,6 +203,7 @@ export function openMenu(anchor, items, { align = "start" } = {}) {
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
   menu.style.setProperty("--origin", `${flip ? "bottom" : "top"} ${left === rect.left ? "left" : "right"}`);
+  menu.dataset.flip = flip ? "up" : "down";
   const buttons = [...menu.querySelectorAll(".menu-item")];
   buttons[0]?.focus();
   const onKey = (e) => {

@@ -2,6 +2,8 @@
 every interface string is translated, and the colour tokens stay accessible."""
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import aiohttp
@@ -45,7 +47,7 @@ def test_every_static_import_and_asset_reference_resolves():
 
 
 def test_routed_views_exist():
-    for name in ("today", "ask", "customers", "money", "stock", "reports", "settings", "import"):
+    for name in ("daybook", "ask", "customers", "money", "stock", "reports", "settings", "import", "records"):
         assert (STATIC / "app" / "desktop" / "views" / f"{name}.js").is_file(), name
     for name in ("overview", "customers", "agents", "usage", "messaging", "quality", "audit"):
         assert (STATIC / "admin" / "views" / f"{name}.js").is_file(), name
@@ -82,7 +84,7 @@ def _ui_strings():
     for path in JS:
         if path.name in {"strings-ur.js", "samples.js"}:
             continue
-        found.update(m.replace('\\"', '"') for m in re.findall(r'\bt\(\s*"((?:[^"\\]|\\.)*)"', path.read_text(encoding="utf-8")))
+        found.update(m.replace('\\"', '"') for m in re.findall(r'\b(?:t|phrase)\(\s*"((?:[^"\\]|\\.)*)"', path.read_text(encoding="utf-8")))
     found.discard("Some English text")
     return found
 
@@ -106,8 +108,10 @@ def test_urdu_translations_keep_their_placeholders():
 
 
 def test_colour_tokens_meet_wcag_aa():
+    """Every pairing the console uses, in the light theme, the system dark theme and the dark theme chosen in the app."""
     css = (STATIC / "common" / "tokens.css").read_text(encoding="utf-8")
-    light, dark = css.split("@media (prefers-color-scheme: dark)")
+    light, rest = css.split("@media (prefers-color-scheme: dark)")
+    system_dark, chosen_dark = rest.split(':root[data-theme="dark"]')
 
     def tokens(block):
         return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", block))
@@ -121,10 +125,12 @@ def test_colour_tokens_meet_wcag_aa():
         hi, lo = sorted((lum(a), lum(b)), reverse=True)
         return (hi + 0.05) / (lo + 0.05)
 
-    pairs = [("ink", "canvas"), ("ink", "sunken"), ("ink-2", "canvas"), ("ink-2", "sunken"), ("ink-3", "canvas"), ("ink-3", "sunken"), ("ink-3", "surface"),
-             ("on-accent", "accent"), ("accent-ink", "accent-soft"), ("accent", "canvas"), ("owe", "owe-soft"), ("owe", "canvas"), ("warn", "warn-soft"), ("warn", "canvas")]
+    pairs = [("ink", "paper"), ("ink", "sunken"), ("ink", "surface"), ("ink-2", "paper"), ("ink-2", "sunken"), ("ink-3", "paper"), ("ink-3", "sunken"), ("ink-3", "surface"),
+             ("on-ink", "ink"), ("action-ink", "action-soft"), ("ink", "action-soft"), ("owed", "owed-soft"), ("owed", "paper"), ("owed", "surface"),
+             ("alert", "alert-soft"), ("alert", "paper"), ("in", "in-soft"), ("in", "paper"), ("out", "out-soft"), ("out", "paper"), ("ink", "owed-soft"), ("ink", "alert-soft")]
     base = tokens(light)
-    for name, theme in (("light", base), ("dark", {**base, **tokens(dark)})):
+    assert tokens(system_dark) == tokens(chosen_dark), "the two dark blocks must stay identical"
+    for name, theme in (("light", base), ("dark", {**base, **tokens(system_dark)})):
         for fg, bg in pairs:
             assert ratio(theme[fg], theme[bg]) >= 4.5, f"{name}: {fg} on {bg} is {ratio(theme[fg], theme[bg]):.2f}"
 
@@ -140,13 +146,36 @@ async def test_server_serves_the_frontend(tmp_path):
     try:
         async with aiohttp.ClientSession() as http:
             for path in ("/app/", "/admin/", "/common/tokens.css", "/common/lib.js", "/app/main.js", "/app/mobile/talk.js", "/app/desktop/shell.js",
-                         "/app/desktop/views/today.js", "/admin/main.js", "/admin/views/overview.js", "/app/manifest.json", "/app/sw.js"):
+                         "/app/desktop/views/daybook.js", "/admin/main.js", "/admin/views/overview.js", "/app/manifest.json", "/app/sw.js"):
                 async with http.get(str(server.make_url(path))) as response:
                     assert response.status == 200, path
-            async with http.get(str(server.make_url("/common/fonts/albertsans.ttf"))) as font:
-                # The MIME type comes from the host OS (octet-stream on Windows); browsers load the font either way.
-                assert font.status == 200 and int(font.headers["Content-Length"]) > 100_000
+            for name, size in (("sourcesans3.woff2", 20_000), ("notonaskharabic.woff2", 60_000), ("notonastaliqurdu.woff2", 150_000)):
+                async with http.get(str(server.make_url(f"/common/fonts/{name}"))) as font:
+                    # The MIME type comes from the host OS (octet-stream on Windows); browsers load the font either way.
+                    assert font.status == 200 and int(font.headers["Content-Length"]) > size, name
             async with http.get(str(server.make_url("/app/"))) as page:
                 assert "default-src 'self'" in page.headers["Content-Security-Policy"]
     finally:
         await server.close()
+
+
+def test_bundled_fonts_ship_with_their_licences():
+    fonts = STATIC / "common" / "fonts"
+    for name in ("sourcesans3", "notonaskharabic", "notonastaliqurdu"):
+        assert (fonts / f"{name}.woff2").read_bytes()[:4] == b"wOF2", name
+        assert "SIL Open Font License" in (fonts / f"{name}-OFL.txt").read_text(encoding="utf-8"), name
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
+def test_javascript_unit_tests_pass():
+    """Formatting (lakh grouping, Urdu digits) and the drawing arithmetic (scales, segments, stamps), run with node --test."""
+    root = Path(__file__).resolve().parent / "js"
+    result = subprocess.run(["node", "--test", *sorted(str(p) for p in root.glob("*.test.mjs"))], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-2000:]
+
+
+def test_translated_sentences_are_never_chosen_inside_the_call():
+    """t(cond ? "a" : "b") hides both strings from the translation check above; each branch must be its own t("...") or phrase("...")."""
+    pattern = re.compile(r"\b(?:t|phrase)\(\s*[A-Za-z_][\w.]*\s*(?:\?|===|!==|>=|<=|>|<)")
+    offenders = [f"{p.relative_to(STATIC)}: {m.group(0)}" for p in JS for m in pattern.finditer(p.read_text(encoding="utf-8"))]
+    assert not offenders, "\n".join(offenders)

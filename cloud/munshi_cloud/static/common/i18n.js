@@ -9,10 +9,12 @@ try { lang = localStorage.getItem(KEY) || (navigator.language?.startsWith("ur") 
 export const getLang = () => lang;
 export const isRtl = () => lang === "ur";
 
+/** Switches in place: screens listen for "munshi:lang" and redraw, keeping the route (no restart). */
 export function setLang(next) {
   lang = next === "ur" ? "ur" : "en";
   try { localStorage.setItem(KEY, lang); } catch { /* ignore */ }
   applyLang();
+  window.dispatchEvent(new CustomEvent("munshi:lang", { detail: lang }));
 }
 
 export function applyLang() {

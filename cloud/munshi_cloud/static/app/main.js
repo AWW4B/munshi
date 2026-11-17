@@ -1,6 +1,7 @@
 // Shop app entry. After sign-in it chooses between two deliberately different experiences:
 // a phone-width screen gets the one-screen "talk" experience, anything wider gets the desktop console.
 import { t } from "/common/i18n.js";
+import "/common/theme.js";
 import { createClient } from "/common/api.js";
 import { CONFIG, createData } from "/common/data.js";
 import { configureServerSpeech } from "/common/voice.js";

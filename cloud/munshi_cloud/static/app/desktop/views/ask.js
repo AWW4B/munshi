@@ -1,6 +1,9 @@
 // Ask: a conversation with the shop's records. Every figure comes from the rows shown under the answer.
-import { h, icon, previewTag, toast, seg, fmtMoney, fmtNumber, ago, toCsv, downloadText, $ } from "/common/lib.js";
-import { t, speechLang } from "/common/i18n.js";
+import { h, icon, toast, fmtMoney, fmtNumber, ago, toCsv, downloadText } from "/common/lib.js";
+import { t, speechLang, getLang } from "/common/i18n.js";
+import { niceMax } from "/common/scale.js";
+import { shortAmount } from "/common/format.js";
+import { measure, money } from "/common/visual.js";
 import { canListenAny, canRecord, canSpeak, listen, recordAudio, speak, stopSpeaking } from "/common/voice.js";
 import { actionErrorText, cellText, label, spokenText, friendlyError } from "/common/answer.js";
 import { resultToast } from "/common/data.js";
@@ -92,14 +95,18 @@ export default async function ask(page, route, ctx) {
       h("tbody", null, rows.map((r) => h("tr", null, r.map((v, i) => h("td", { class: typeof v === "number" ? "num" : i === 0 ? "cell-main" : "", dir: typeof v === "string" ? "auto" : null }, cellText(v, msg.column_types?.[i]))))))));
   }
 
-  function chart(msg) {
+  /** A ranked answer drawn to one scale: name, bar, exact figure. Negative values cannot be drawn this way, so they get no drawing. */
+  function ranked(msg) {
     const k = numericIndex(msg);
-    const max = Math.max(...msg.rows.map((r) => r[k]), 1);
-    return h("div", { class: "hbars" }, msg.rows.map((r) => {
-      const m = h("div", { class: "meter" }, h("span"));
-      m.firstChild.style.transform = `scaleX(${Math.max(0.01, r[k] / max)})`;
-      return h("div", { class: "hbar" }, h("span", { class: "hbar-name", dir: "auto" }, r[0]), m, h("span", { class: "num hbar-val" }, cellText(r[k], msg.column_types?.[k])));
-    }));
+    if (msg.rows.some((r) => r[k] < 0)) return null;
+    const scale = niceMax(Math.max(...msg.rows.map((r) => r[k]), 1));
+    const isMoney = msg.column_types?.[k] === "pkr";
+    return h("div", { class: "stack" },
+      h("div", { class: "ranked" }, msg.rows.map((r) => h("div", { class: "ranked-row" },
+        h("span", { class: "ranked-name", dir: "auto", title: String(r[0]) }, r[0]),
+        measure({ parts: [{ key: "v", value: r[k], pattern: "solid", tone: "ink" }], scale, compact: true, label: `${r[0]}: ${cellText(r[k], msg.column_types?.[k])}`, format: isMoney ? shortAmount : (n) => fmtNumber(n) }),
+        isMoney ? money(r[k]) : h("span", { class: "figure" }, cellText(r[k], msg.column_types?.[k]))))),
+      h("p", { class: "scale-note" }, h("span", { class: "scale-caption" }, t("Same scale for every row"), h("bdi", { dir: "ltr" }, `0 – ${isMoney ? shortAmount(scale, getLang()) : fmtNumber(scale)}`))));
   }
 
   function explainText(msg) {
@@ -115,12 +122,15 @@ export default async function ask(page, route, ctx) {
 
   function answerBlock(msg) {
     const hasRows = msg.kind === "result" && msg.rows.length > 0;
+    const visual = hasRows && chartable(msg) ? ranked(msg) : null;
     const body = h("div", { class: "answer-body" });
     let showAll = false;
-    let view = "table";
+    let open = !visual;
+    const toggle = visual && h("button", { class: "link-btn say-toggle", type: "button", "aria-expanded": "false", onclick: () => { open = !open; toggle.setAttribute("aria-expanded", String(open)); paint(); } });
     const paint = () => {
-      body.replaceChildren(view === "chart" ? chart(msg) : table(msg, showAll),
-        view === "table" && msg.rows.length > ROWS_SHOWN && h("button", { class: "link-btn", type: "button", onclick: () => { showAll = !showAll; paint(); } }, showAll ? t("Show fewer") : t("Show all {n}", { n: msg.rows.length })));
+      if (toggle) toggle.replaceChildren(icon("table", 16), open ? t("Hide the records") : msg.rows.length === 1 ? t("Show 1 record") : t("Show {n} records", { n: msg.rows.length }));
+      body.replaceChildren(open && table(msg, showAll),
+        open && msg.rows.length > ROWS_SHOWN && h("button", { class: "link-btn", type: "button", onclick: () => { showAll = !showAll; paint(); } }, showAll ? t("Show fewer") : t("Show all {n}", { n: msg.rows.length })));
     };
     if (hasRows) paint();
 
@@ -129,17 +139,15 @@ export default async function ask(page, route, ctx) {
       canSpeak && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => speak(spokenText(msg), speechLang()) }, icon("speaker", 16), t("Listen")),
       hasRows && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
         const r = await data.explain("rows", explainText(msg));
-        explanation.replaceChildren(icon("info", 16), h("p", null, r.data.text), r.preview && previewTag());
+        explanation.replaceChildren(icon("info", 16), h("p", null, r.data.text));
         explanation.hidden = false;
         speak(r.data.text, speechLang());
       } }, icon("info", 16), t("Explain")),
-      hasRows && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => downloadText("munshi-answer.csv", toCsv(msg.columns.map(label), msg.rows.map((r) => r.map((v, i) => cellText(v, msg.column_types?.[i]))))) }, icon("download", 16), t("Download")),
-      hasRows && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => toast(`${t("Preview only")}: ${t("sharing on WhatsApp is not connected yet.")}`) }, icon("share", 16), t("Share")));
+      hasRows && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => downloadText("munshi-answer.csv", toCsv(msg.columns.map(label), msg.rows.map((r) => r.map((v, i) => cellText(v, msg.column_types?.[i]))))) }, icon("download", 16), t("Download")));
 
     return h("div", { class: "answer" },
-      h("p", { class: "answer-lead", dir: "auto" }, msg.answer),
-      hasRows && chartable(msg) && seg([{ id: "table", label: t("Table") }, { id: "chart", label: t("Chart") }], "table", (id) => { view = id; paint(); }).el,
-      body, explanation,
+      h("p", { class: "answer-lead read", dir: "auto" }, msg.answer),
+      visual, toggle, body, explanation,
       hasRows && h("p", { class: "answer-source faint" }, t("From your shop records"), " · ", msg.route === "llm" ? t("AI-planned lookup") : t("standard lookup"), msg.truncated ? ` · ${t("first {n} shown", { n: msg.rows.length })}` : ""),
       actions);
   }
@@ -148,14 +156,14 @@ export default async function ask(page, route, ctx) {
     const d = msg.draft;
     const card = h("div", { class: "draft" });
     const paint = (outcome) => {
-      if (outcome) { card.replaceChildren(h("div", { class: "draft-done" }, icon(outcome === "saved" ? "check" : "x", 20), outcome === "saved" ? t("Saved") : t("Cancelled"), msg.preview && previewTag(t("Sample draft. Nothing is saved yet.")))); return; }
+      if (outcome) { card.replaceChildren(h("div", { class: "draft-done" }, icon(outcome === "saved" ? "check" : "x", 20), outcome === "saved" ? (msg.preview ? t("Demo: nothing was saved.") : t("Saved")) : t("Cancelled"))); return; }
       card.replaceChildren(
-        h("div", { class: "draft-head" }, h("b", null, d.kind), msg.preview && previewTag(t("Sample draft. Nothing is saved yet."))),
+        h("div", { class: "draft-head" }, h("b", null, d.kind), msg.preview && h("span", { class: "tag" }, t("Demo"))),
         h("h3", { dir: "auto" }, d.party),
-        h("ul", { class: "list" }, d.lines.map((l) => h("li", null, h("span", { class: "grow" }, `${l.quantity} ${l.unit} ${l.product}`), h("span", { class: "num muted" }, `${fmtMoney(l.price)} ${t("each")}`)))),
-        h("div", { class: "draft-total" }, h("span", null, t("Total")), h("b", { class: "num" }, fmtMoney(d.total))),
+        h("ul", { class: "list" }, d.lines.map((l) => h("li", null, h("span", { class: "grow", dir: "auto" }, `${l.quantity} ${l.unit} ${l.product}`), h("span", { class: "muted" }, money(l.price), ` ${t("each")}`)))),
+        h("div", { class: "draft-total" }, h("span", null, t("Total")), h("b", null, money(d.total))),
         h("div", { class: "answer-actions" },
-          h("button", { class: "btn btn-primary", type: "button", onclick: async () => { try { const r = await data.confirmDraft(d.id); resultToast(r, t("Saved"), t("Preview only: nothing was saved.")); paint("saved"); } catch (error) { toast(actionErrorText(error), { tone: "error" }); } } }, t("Confirm")),
+          h("button", { class: "btn btn-primary", type: "button", onclick: async () => { try { const r = await data.confirmDraft(d.id); resultToast(r, t("Saved")); paint("saved"); } catch (error) { toast(actionErrorText(error), { tone: "error" }); } } }, t("Confirm")),
           h("button", { class: "btn btn-secondary", type: "button", onclick: () => { paint("cancelled"); input.value = d.heard ?? ""; input.focus(); } }, t("Change")),
           h("button", { class: "btn btn-quiet", type: "button", onclick: () => paint("cancelled") }, t("Cancel")),
           canSpeak && h("button", { class: "btn btn-quiet", type: "button", onclick: () => speak(d.spoken, speechLang()) }, icon("speaker", 16), t("Read it back"))));

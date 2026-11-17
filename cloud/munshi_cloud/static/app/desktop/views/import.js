@@ -1,5 +1,5 @@
 // Bring in old records: a spreadsheet, or a photo of a bill or khata page. Always summarised and approved before saving.
-import { h, icon, tabs, go, fmtMoney, fmtNumber, previewTag, skeleton, errorState } from "/common/lib.js";
+import { h, icon, tabs, go, fmtMoney, fmtNumber, skeleton, errorState } from "/common/lib.js";
 import { t, speechLang } from "/common/i18n.js";
 import { canSpeak, speak } from "/common/voice.js";
 import { resultToast } from "/common/data.js";
@@ -10,7 +10,7 @@ export default async function importView(page, route, ctx) {
   let mode = route.query.mode === "scan" ? "scan" : "file";
   const stage = h("div", { class: "import-stage" });
   const modeTabs = tabs([{ id: "file", label: t("A spreadsheet") }, { id: "scan", label: t("A photo of a bill or khata page") }], mode, (id) => { mode = id; choose(); });
-  page.replaceChildren(pageHead({ title: t("Add your records"), subtitle: t("Munshi reads it, tells you what it found, and saves only after you say yes.") }), modeTabs.el, h("div", { class: "tab-panel" }, stage));
+  page.replaceChildren(pageHead({ title: t("Bring in records"), subtitle: t("Munshi reads it, tells you what it found, and saves only after you say yes.") }), modeTabs.el, h("div", { class: "tab-panel" }, stage));
   choose();
 
   function steps(n) {
@@ -51,18 +51,14 @@ export default async function importView(page, route, ctx) {
             h("b", null, t("Connect existing POS")),
             h("p", null, t("Munshi will ask permission before reading table names, column names, safe sample rows or row counts.")),
             h("p", { class: "muted" }, allowed ? t("Discovery is allowed") : t("Discovery is not allowed")),
-            h("details", null,
-              h("summary", null, t("Set up the agent on your POS computer")),
-              h("p", null, t("Install Munshi Agent on the computer that holds your POS database. Open its private setup link and approve each step there.")),
-              h("code", null, "python -m munshi_agent discover"),
-              h("p", { class: "muted" }, t("The current discovery connector supports SQLite. Ask your administrator for an enrollment code to connect it to Munshi."))))),
+            h("p", { class: "muted" }, t("Munshi Desktop on the computer that holds your POS does the reading. It asks you again on that computer before each step.")))),
           me.role === "owner"
             ? actionButton(allowed ? t("Revoke permission") : t("Allow schema discovery"), allowed ? "x" : "check", async () => {
                 const updated = await data.setPosDiscoveryPermission(!allowed);
-                resultToast(updated, !allowed ? t("Schema discovery allowed") : t("Schema discovery stopped"), `${t("Preview only")}: ${t("permission was not changed.")}`);
+                resultToast(updated, !allowed ? t("Schema discovery allowed") : t("Schema discovery stopped"));
                 await paintDiscovery(host);
               }, { variant: allowed ? "secondary" : "primary", small: true })
-            : h("span", { class: "muted" }, t("Only the owner can change this permission.")))));
+            : h("span", { class: "muted" }, t("Only the owner can change this permission."))));
     } catch {
       host.replaceChildren(h("div", { class: "banner banner-warn" }, icon("alert", 18), h("p", null, t("Could not load POS discovery permission."))));
     }
@@ -84,7 +80,7 @@ export default async function importView(page, route, ctx) {
     const spoken = t("I found {c} customers, {p} products and {s} sales. {i} things need a look before saving.", { c: fmtNumber(f.customers), p: fmtNumber(f.products), s: fmtNumber(f.sales), i: d.issues.length });
     stage.replaceChildren(steps(2),
       h("div", { class: "stack-lg" },
-        h("div", null, h("h2", null, t("Here is what we found")), preview && h("p", null, previewTag(t("Sample summary. Real counts appear when imports are connected."))),
+        h("div", null, h("h2", null, t("Here is what we found")), preview && h("p", { class: "hint" }, t("Demo: these counts are made up.")),
           h("div", { class: "figure-row import-found" },
             [[t("Customers"), f.customers], [t("Products"), f.products], [t("Sales"), f.sales]].map(([label, n]) => h("div", null, h("div", { class: "stat-label" }, label), h("div", { class: "stat-value figure" }, fmtNumber(n))))),
           canSpeak && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => speak(spoken, speechLang()) }, icon("speaker", 16), t("Read this to me"))),
@@ -103,7 +99,7 @@ export default async function importView(page, route, ctx) {
     const total = () => d.rows.filter((r) => picked.has(r.id)).reduce((a, r) => a + r.amount, 0);
     const totalEl = h("b", { class: "num" }, fmtMoney(total()));
     stage.replaceChildren(steps(2), h("div", { class: "stack-lg" },
-      h("div", null, h("h2", null, t("We read {n} lines", { n: d.rows.length })), h("p", { class: "muted" }, d.page), preview && previewTag(t("Sample reading. Real photos are read when scanning is connected."))),
+      h("div", null, h("h2", null, t("We read {n} lines", { n: d.rows.length })), h("p", { class: "muted" }, d.page), preview && h("p", { class: "hint" }, t("Demo: this reading is made up."))),
       h("div", { class: "table-wrap" }, h("table", { class: "table" },
         h("thead", null, h("tr", null, h("th"), h("th", null, t("Customer")), h("th", null, t("What")), h("th", { class: "num" }, t("Amount")), h("th", null, t("Confidence")))),
         h("tbody", null, d.rows.map((r) => h("tr", null,
@@ -122,7 +118,7 @@ export default async function importView(page, route, ctx) {
     stage.replaceChildren(steps(3), h("div", { class: "stack" },
       h("div", { class: "done-mark" }, icon("check", 28)),
       h("h2", null, r.preview ? t("That is how it will look") : t("All done")),
-      h("p", { class: "muted" }, r.preview ? t("Preview only: nothing was saved. When imports are connected, this is where your records land.") : t("Your records are in. Ask Munshi about them any time.")),
-      h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => go("customers") }, t("See customers")), h("button", { class: "btn btn-secondary", type: "button", onclick: () => go("today") }, t("Back to Today")))));
+      h("p", { class: "muted" }, r.preview ? t("Demo: nothing was saved.") : t("Your records are in. Ask Munshi about them any time.")),
+      h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => go("customers") }, t("See customers")), h("button", { class: "btn btn-secondary", type: "button", onclick: () => go("daybook") }, t("Back to the Day Book")))));
   }
 }
