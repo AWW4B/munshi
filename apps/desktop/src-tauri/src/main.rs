@@ -1,11 +1,13 @@
-// Munshi Desktop: the shop computer's window onto Munshi, and the home of the shop's own database.
+// Munshi Desktop: the shop computer. By default it IS the shop's server: it starts the Munshi service on this computer, shows the
+// shop app from it, and lets the owner connect the shop's phones (docs/DESKTOP_HUB.md). It can instead be pointed at a Munshi
+// service elsewhere ("remote" mode, the earlier behaviour).
 //
-//  * The main window shows the Munshi shop app from the cloud address the owner configured.
-//  * "Shop data" is a second window for the shop's own database (their own tables, backups). It talks to a local service that this app
-//    starts and stops; that service listens on 127.0.0.1 only, behind a per-start secret, and only this app knows the secret.
-//  * Closing the window keeps Munshi running in the tray (the shop computer serves phones and WhatsApp while it is on); Quit is in the tray menu.
-//
-// The shop app loaded from the cloud has no access to this shell: only the pages bundled in ../ui may call the commands below.
+//  * The shop server is a child process (python -m munshi_cloud.hub). It prints one JSON line (ports, a per-start secret, the
+//    certificate fingerprint) and stops when its standard input closes. A supervisor thread restarts it if it dies.
+//  * "Phones" (devices.html) manages paired phones through the server's /local API, using the per-start secret. Only pages bundled
+//    in ../ui get that secret; the shop app (served by the server itself) has no access to this shell.
+//  * "Shop data" is a second window for the shop's own encrypted database (agent/munshi_agent/localdb), started the same way.
+//  * Closing the window keeps Munshi running in the tray (the computer serves the phones while it is on); Quit is in the tray menu.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
@@ -15,7 +17,7 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     sync::{mpsc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -27,12 +29,26 @@ use tauri::{
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 struct Settings {
-    /// Where the Munshi cloud runs, for example https://munshi.example.com or http://127.0.0.1:8080
+    /// "server" (this computer runs the shop's server; the default) or "remote" (use the Munshi service at cloud_url)
+    #[serde(default)]
+    mode: String,
+    /// Remote mode: where the Munshi service runs, for example https://munshi.example.com
     cloud_url: String,
-    /// The Python that runs the local database service (empty: `python` from PATH)
+    /// The Python that runs the shop server and the shop database (empty: `python` from PATH)
     python: String,
-    /// Development: the repository folder that holds `agent` and `protocol` (empty when Munshi's agent is installed)
+    /// Development: the repository folder that holds `cloud`, `agent` and `protocol` (empty when Munshi is installed)
     agent_path: String,
+}
+
+impl Settings {
+    fn mode(&self) -> &str {
+        match self.mode.as_str() {
+            "remote" => "remote",
+            "server" => "server",
+            _ if !self.cloud_url.is_empty() => "remote",
+            _ => "server",
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -44,15 +60,55 @@ struct LocalInfo {
     recovery_key: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Clone)]
+struct HubInfo {
+    local_port: u16,
+    lan_port: Option<u16>,
+    #[serde(default)]
+    lan_error: String,
+    secret: String,
+    hub_id: String,
+    fingerprint: String,
+    check_code: String,
+}
+
+#[derive(Serialize, Clone)]
+struct HubStatus {
+    wanted: bool,
+    running: bool,
+    starting: bool,
+    info: Option<HubInfo>,
+    error: String,
+    restarts: u32,
+    log: String,
+}
+
 #[derive(Default)]
-struct LocalDb {
+struct Service {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
+}
+
+#[derive(Default)]
+struct Hub {
+    service: Service,
+    info: Option<HubInfo>,
+    wanted: bool,
+    starting: bool,
+    error: String,
+    restarts: u32,
+    recent_restarts: Vec<Instant>,
+}
+
+#[derive(Default)]
+struct LocalDb {
+    service: Service,
     info: Option<LocalInfo>,
 }
 
 struct AppState {
     db: Mutex<LocalDb>,
+    hub: Mutex<Hub>,
     home: Mutex<Option<tauri::Url>>,
 }
 
@@ -84,34 +140,216 @@ fn valid_cloud_url(url: &str) -> bool {
     }
 }
 
+#[derive(Serialize)]
+struct SettingsView {
+    #[serde(flatten)]
+    settings: Settings,
+    effective_mode: String,
+    data_dir: String,
+}
+
 #[tauri::command]
-fn get_settings(app: AppHandle) -> Settings {
-    load_settings(&app)
+fn get_settings(app: AppHandle) -> SettingsView {
+    let settings = load_settings(&app);
+    let effective_mode = settings.mode().to_string();
+    SettingsView { settings, effective_mode, data_dir: data_dir(&app).map(|d| d.display().to_string()).unwrap_or_default() }
 }
 
 #[tauri::command]
 fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
     settings.cloud_url = settings.cloud_url.trim().trim_end_matches('/').to_string();
     if !settings.cloud_url.is_empty() && !valid_cloud_url(&settings.cloud_url) {
-        return Err("The cloud address must look like https://munshi.example.com (no password, no extra parts).".into());
+        return Err("The address must look like https://munshi.example.com (no password, no extra parts).".into());
+    }
+    if settings.mode == "remote" && settings.cloud_url.is_empty() {
+        return Err("Enter the address of the Munshi service, or choose \"This computer is the shop's server\".".into());
     }
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     fs::write(data_dir(&app)?.join("settings.json"), text).map_err(|e| e.to_string())
 }
 
-/// Show the Munshi shop app (from the configured cloud) in the main window.
-#[tauri::command]
-fn open_cloud(app: AppHandle) -> Result<(), String> {
-    let settings = load_settings(&app);
-    if settings.cloud_url.is_empty() {
-        return Err("Set the cloud address first.".into());
+/// A Python child that speaks the "one JSON line, stop when stdin closes" protocol.
+fn spawn_python(app: &AppHandle, module: &str, args: &[String], log_name: &str) -> Result<(Service, serde_json::Value), String> {
+    let settings = load_settings(app);
+    let python = if settings.python.trim().is_empty() { "python".to_string() } else { settings.python.clone() };
+    let mut command = Command::new(&python);
+    command.arg("-m").arg(module).args(args);
+    if !settings.agent_path.trim().is_empty() {
+        let root = PathBuf::from(settings.agent_path.trim());
+        let joined = std::env::join_paths([root.join("cloud"), root.join("protocol"), root.join("agent")]).map_err(|e| e.to_string())?;
+        command.env("PYTHONPATH", joined);
     }
-    let url = format!("{}/app/", settings.cloud_url);
-    let window = app.get_webview_window("main").ok_or("The main window is not available.")?;
-    window.navigate(url.parse().map_err(|_| "The cloud address is not valid.".to_string())?).map_err(|e| e.to_string())
+    // Diagnostics go to a log file the owner can send to support; the JSON line comes on standard output.
+    let log = fs::File::create(data_dir(app)?.join(log_name)).map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = command.spawn().map_err(|e| format!("Could not start Python ({python}): {e}. Set the Python program in Settings, Advanced."))?;
+    let stdout = child.stdout.take().ok_or("No output from the service.")?;
+    let stdin = child.stdin.take();
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(stdout).read_line(&mut line);
+        let _ = sender.send(line);
+    });
+    let line = match receiver.recv_timeout(Duration::from_secs(40)) {
+        Ok(line) if !line.trim().is_empty() => line,
+        _ => {
+            let _ = child.kill();
+            return Err(format!("The service did not start. Check the Python program and the Munshi folder in Settings, Advanced (details in {log_name})."));
+        }
+    };
+    let value: serde_json::Value = serde_json::from_str(line.trim()).map_err(|_| "The service answered something unexpected.".to_string())?;
+    Ok((Service { child: Some(child), stdin }, value))
 }
 
-/// Back to the settings page that ships inside this app.
+fn stop_service(service: &mut Service) {
+    service.stdin.take(); // closing its input is how the service is told to stop and close its database cleanly
+    if let Some(mut child) = service.child.take() {
+        for _ in 0..50 {
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let _ = child.kill();
+    }
+}
+
+fn alive(service: &mut Service) -> bool {
+    service.child.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false)
+}
+
+// ------------------------------------------------------------------ the shop server
+fn launch_hub(app: &AppHandle) -> Result<HubInfo, String> {
+    {
+        let state = app.state::<AppState>();
+        let mut hub = state.hub.lock().unwrap();
+        if alive(&mut hub.service) {
+            if let Some(info) = hub.info.clone() {
+                return Ok(info);
+            }
+        }
+        if hub.starting {
+            return Err("The shop server is starting.".into());
+        }
+        hub.starting = true;
+        hub.wanted = true;
+    }
+    let dir = data_dir(app).map(|d| d.join("hub"));
+    let result = dir.and_then(|d| spawn_python(app, "munshi_cloud.hub", &["--dir".to_string(), d.display().to_string()], "shop-server.log"));
+    let state = app.state::<AppState>();
+    let mut hub = state.hub.lock().unwrap();
+    hub.starting = false;
+    match result {
+        Ok((service, value)) => match serde_json::from_value::<HubInfo>(value) {
+            Ok(info) => {
+                hub.service = service;
+                hub.info = Some(info.clone());
+                hub.error.clear();
+                Ok(info)
+            }
+            Err(_) => {
+                let mut service = service;
+                stop_service(&mut service);
+                hub.error = "The shop server answered something unexpected.".into();
+                Err(hub.error.clone())
+            }
+        },
+        Err(e) => {
+            hub.error = e.clone();
+            Err(e)
+        }
+    }
+}
+
+fn hub_status_of(app: &AppHandle) -> HubStatus {
+    let log = data_dir(app).map(|d| d.join("shop-server.log").display().to_string()).unwrap_or_default();
+    let state = app.state::<AppState>();
+    let mut hub = state.hub.lock().unwrap();
+    let running = alive(&mut hub.service);
+    HubStatus { wanted: hub.wanted, running, starting: hub.starting, info: if running { hub.info.clone() } else { None }, error: hub.error.clone(), restarts: hub.restarts, log }
+}
+
+#[tauri::command]
+fn start_hub(app: AppHandle) -> Result<HubInfo, String> {
+    launch_hub(&app)
+}
+
+#[tauri::command]
+fn hub_status(app: AppHandle) -> HubStatus {
+    hub_status_of(&app)
+}
+
+#[tauri::command]
+fn restart_hub(app: AppHandle) -> Result<HubInfo, String> {
+    {
+        let state = app.state::<AppState>();
+        let mut hub = state.hub.lock().unwrap();
+        stop_service(&mut hub.service);
+        hub.info = None;
+    }
+    launch_hub(&app)
+}
+
+#[tauri::command]
+fn stop_hub(state: State<AppState>) {
+    let mut hub = state.hub.lock().unwrap();
+    hub.wanted = false;
+    stop_service(&mut hub.service);
+    hub.info = None;
+}
+
+/// Restarts the shop server if it stops by itself, at most 5 times in 10 minutes (then it waits for the owner to press Restart).
+fn supervise(app: AppHandle) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(3));
+        let should_restart = {
+            let state = app.state::<AppState>();
+            let mut hub = state.hub.lock().unwrap();
+            if !hub.wanted || hub.starting || hub.service.child.is_none() || alive(&mut hub.service) {
+                false
+            } else {
+                hub.service = Service::default();
+                hub.info = None;
+                hub.recent_restarts.retain(|t| t.elapsed() < Duration::from_secs(600));
+                if hub.recent_restarts.len() >= 5 {
+                    hub.wanted = false;
+                    hub.error = "The shop server stopped several times. Press Restart, or send the log file to Munshi support.".into();
+                    false
+                } else {
+                    hub.recent_restarts.push(Instant::now());
+                    hub.restarts += 1;
+                    true
+                }
+            }
+        };
+        if should_restart {
+            let _ = launch_hub(&app);
+        }
+    });
+}
+
+// ------------------------------------------------------------------ windows
+/// Show the shop app: from this computer's server, or from the remote service. `page` is an app route such as "records".
+#[tauri::command]
+fn open_shop(app: AppHandle, page: Option<String>) -> Result<(), String> {
+    let settings = load_settings(&app);
+    let route = page.filter(|p| p.chars().all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '-')).map(|p| format!("#/{p}")).unwrap_or_default();
+    let url = if settings.mode() == "remote" {
+        format!("{}/app/{}", settings.cloud_url, route)
+    } else {
+        let info = launch_hub(&app)?;
+        format!("http://127.0.0.1:{}/app/{}", info.local_port, route)
+    };
+    let window = app.get_webview_window("main").ok_or("The main window is not available.")?;
+    window.navigate(url.parse().map_err(|_| "The address is not valid.".to_string())?).map_err(|e| e.to_string())
+}
+
 fn show_home(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let home = app.state::<AppState>().home.lock().unwrap().clone();
@@ -123,56 +361,49 @@ fn show_home(app: &AppHandle) {
     }
 }
 
+fn open_window(app: &AppHandle, label: &str, page: &str, title: &str, size: (f64, f64)) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(720.0, 520.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_devices(app: AppHandle) -> Result<(), String> {
+    open_window(&app, "devices", "devices.html", "Munshi: phones", (980.0, 760.0))
+}
+
+#[tauri::command]
+fn open_shop_data(app: AppHandle) -> Result<(), String> {
+    open_window(&app, "shop-data", "tables.html", "Munshi: shop data", (1100.0, 760.0))
+}
+
+// ------------------------------------------------------------------ the shop's own database
 #[tauri::command]
 fn start_local_db(app: AppHandle, state: State<AppState>) -> Result<LocalInfo, String> {
     let mut db = state.db.lock().unwrap();
-    let running = db.child.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
-    if running {
+    if alive(&mut db.service) {
         if let Some(info) = db.info.clone() {
             return Ok(LocalInfo { recovery_key: None, ..info });
         }
     }
-    let settings = load_settings(&app);
     let shop_dir = data_dir(&app)?.join("shop");
-    let python = if settings.python.trim().is_empty() { "python".to_string() } else { settings.python.clone() };
-    let mut command = Command::new(&python);
-    command.args(["-m", "munshi_agent.localdb", "--dir"]).arg(&shop_dir);
-    if !settings.agent_path.trim().is_empty() {
-        let root = PathBuf::from(settings.agent_path.trim());
-        let joined = std::env::join_paths([root.join("agent"), root.join("protocol")]).map_err(|e| e.to_string())?;
-        command.env("PYTHONPATH", joined);
-    }
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let mut child = command.spawn().map_err(|e| format!("Could not start Python ({python}): {e}. Set the Python path in Settings."))?;
-    let stdout = child.stdout.take().ok_or("No output from the database service.")?;
-    let stdin = child.stdin.take();
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        let mut line = String::new();
-        let _ = BufReader::new(stdout).read_line(&mut line);
-        let _ = sender.send(line);
-    });
-    let line = match receiver.recv_timeout(Duration::from_secs(25)) {
-        Ok(line) if !line.trim().is_empty() => line,
-        _ => {
-            let _ = child.kill();
-            return Err("The database service did not start. Check the Python path and the agent folder in Settings.".into());
-        }
-    };
-    let value: serde_json::Value = serde_json::from_str(line.trim()).map_err(|_| "The database service answered something unexpected.".to_string())?;
+    let (service, value) = spawn_python(&app, "munshi_agent.localdb", &["--dir".to_string(), shop_dir.display().to_string()], "shop-data.log")?;
     let info = LocalInfo {
         port: value["port"].as_u64().ok_or("No port from the database service.")? as u16,
         secret: value["secret"].as_str().ok_or("No secret from the database service.")?.to_string(),
         encryption: value["encryption"].as_str().unwrap_or("unknown").to_string(),
         recovery_key: value["recovery_key"].as_str().map(|s| s.to_string()),
     };
-    db.child = Some(child);
-    db.stdin = stdin;
+    db.service = service;
     db.info = Some(LocalInfo { recovery_key: None, ..info.clone() }); // the recovery key is handed out once, here
     Ok(info)
 }
@@ -180,43 +411,25 @@ fn start_local_db(app: AppHandle, state: State<AppState>) -> Result<LocalInfo, S
 #[tauri::command]
 fn local_db_info(state: State<AppState>) -> Option<LocalInfo> {
     let mut db = state.db.lock().unwrap();
-    let alive = db.child.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false);
-    if alive { db.info.clone() } else { None }
-}
-
-fn stop_db(state: &AppState) {
-    let mut db = state.db.lock().unwrap();
-    db.stdin.take(); // closing its input is how the service is told to stop and close the database cleanly
-    if let Some(mut child) = db.child.take() {
-        for _ in 0..40 {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                break;
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-        let _ = child.kill();
-    }
-    db.info = None;
+    if alive(&mut db.service) { db.info.clone() } else { None }
 }
 
 #[tauri::command]
 fn stop_local_db(state: State<AppState>) {
-    stop_db(&state);
+    let mut db = state.db.lock().unwrap();
+    stop_service(&mut db.service);
+    db.info = None;
 }
 
-#[tauri::command]
-fn open_shop_data(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("shop-data") {
-        let _ = window.show();
-        return window.set_focus().map_err(|e| e.to_string());
+fn stop_everything(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    {
+        let mut hub = state.hub.lock().unwrap();
+        hub.wanted = false;
+        stop_service(&mut hub.service);
     }
-    WebviewWindowBuilder::new(&app, "shop-data", WebviewUrl::App("tables.html".into()))
-        .title("Munshi: shop data")
-        .inner_size(1100.0, 760.0)
-        .min_inner_size(760.0, 520.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let mut db = state.db.lock().unwrap();
+    stop_service(&mut db.service);
 }
 
 fn main() {
@@ -227,30 +440,51 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .manage(AppState { db: Mutex::new(LocalDb::default()), home: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![get_settings, save_settings, open_cloud, start_local_db, local_db_info, stop_local_db, open_shop_data])
+        .manage(AppState { db: Mutex::new(LocalDb::default()), hub: Mutex::new(Hub::default()), home: Mutex::new(None) })
+        .invoke_handler(tauri::generate_handler![
+            get_settings, save_settings, open_shop, start_hub, hub_status, restart_hub, stop_hub, open_devices,
+            start_local_db, local_db_info, stop_local_db, open_shop_data
+        ])
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 if let Ok(url) = window.url() {
                     *app.state::<AppState>().home.lock().unwrap() = Some(url);
                 }
             }
+            // The shop server starts with the app (the window shows its progress), and is watched from then on.
+            if load_settings(app.handle()).mode() == "server" {
+                let handle = app.handle().clone();
+                thread::spawn(move || {
+                    let _ = launch_hub(&handle);
+                });
+            }
+            supervise(app.handle().clone());
             let open = MenuItem::with_id(app, "open", "Open Munshi", true, None::<&str>)?;
-            let data = MenuItem::with_id(app, "data", "Shop data", true, None::<&str>)?;
+            let phones = MenuItem::with_id(app, "phones", "Phones", true, None::<&str>)?;
+            let data = MenuItem::with_id(app, "data", "Records", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Munshi (phones and WhatsApp will stop working)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &data, &settings, &quit])?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Munshi (the shop's phones will stop working)", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &phones, &data, &settings, &quit])?;
             let mut tray = TrayIconBuilder::new().tooltip("Munshi is running").menu(&menu).on_menu_event(|app, event| match event.id.as_ref() {
                 "open" => {
                     show_home(app);
-                    let _ = open_cloud(app.clone());
+                    let _ = open_shop(app.clone(), None);
+                }
+                "phones" => {
+                    let _ = open_devices(app.clone());
                 }
                 "data" => {
-                    let _ = open_shop_data(app.clone());
+                    // On the shop's own server the tables are in the shop app (Records); the separate window is for remote mode.
+                    if load_settings(app).mode() == "server" {
+                        show_home(app);
+                        let _ = open_shop(app.clone(), Some("records".into()));
+                    } else {
+                        let _ = open_shop_data(app.clone());
+                    }
                 }
                 "settings" => show_home(app),
                 "quit" => {
-                    stop_db(&app.state::<AppState>());
+                    stop_everything(app);
                     app.exit(0);
                 }
                 _ => {}
@@ -274,7 +508,7 @@ fn main() {
         .expect("could not start Munshi Desktop")
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                stop_db(&app.state::<AppState>());
+                stop_everything(app);
             }
         });
 }

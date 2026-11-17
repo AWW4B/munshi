@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbfaf6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
+<title>Munshi</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <h1>Munshi</h1>
+
+  <!-- Not connected yet -->
+  <section id="s-none" hidden>
+    <p class="lead">Connect this phone to your shop computer.</p>
+    <ol class="steps">
+      <li>Join the <strong>same Wi-Fi</strong> as the shop computer.</li>
+      <li>On the computer, open Munshi, then <strong>Phones</strong>, then <strong>Add a phone</strong>.</li>
+      <li>Scan the code it shows.</li>
+    </ol>
+    <button id="scan" class="primary big" type="button">Scan the code on the computer</button>
+    <details id="manual">
+      <summary>Cannot scan? Type the code instead</summary>
+      <form id="manual-form">
+        <label for="m-address">Computer address</label>
+        <input id="m-address" placeholder="192.168.1.5:47843" inputmode="url" autocapitalize="none" spellcheck="false" required>
+        <label for="m-code">Pairing code</label>
+        <input id="m-code" placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" required>
+        <label for="m-check">Check code</label>
+        <input id="m-check" placeholder="ABCDE-FGHIJ" autocapitalize="characters" spellcheck="false" required>
+        <button class="primary" type="submit">Connect</button>
+      </form>
+    </details>
+  </section>
+
+  <!-- Waiting for the owner -->
+  <section id="s-pending" hidden>
+    <p class="lead">Almost done. On the shop computer, press <strong>Allow</strong>.</p>
+    <p>First check that the computer shows exactly these words:</p>
+    <p id="words" class="words"></p>
+    <p class="hint"><span class="spinner" aria-hidden="true"></span> Waiting for the shop computer…</p>
+    <button id="cancel" type="button">Cancel</button>
+  </section>
+
+  <!-- Connected -->
+  <section id="s-paired" hidden>
+    <p class="lead">Connected to <strong id="business"></strong>.</p>
+    <p id="paired-detail" class="hint"></p>
+    <button id="open" class="primary big" type="button">Open the shop</button>
+  </section>
+
+  <!-- Connected, but the computer cannot be reached -->
+  <section id="s-offline" class="box warn" hidden>
+    <p class="lead">Cannot reach your shop computer.</p>
+    <ul class="hint">
+      <li>Is this phone on the shop's Wi-Fi?</li>
+      <li>Is the shop computer on, with Munshi running (it can be minimised to the tray)?</li>
+      <li>Away from the shop, phones cannot reach the computer yet.</li>
+    </ul>
+    <button id="retry" class="primary" type="button">Try again</button>
+  </section>
+
+  <p id="message" role="status"></p>
+
+  <details id="more">
+    <summary>More</summary>
+    <div id="paired-more" hidden>
+      <p class="hint" id="identity"></p>
+      <button id="disconnect" class="danger" type="button">Disconnect this phone from the shop</button>
+    </div>
+    <div class="box">
+      <label for="cloud">Use a Munshi service address instead</label>
+      <input id="cloud" type="url" placeholder="https://app.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url">
+      <p class="hint">Only if your shop uses Munshi's online service. On the emulator, a service on your PC is at <code>http://10.0.2.2:8080</code>.</p>
+      <button id="open-cloud" type="button">Open</button>
+    </div>
+  </details>
+</main>
+<script src="launcher.js"></script>
+</body>
+</html>

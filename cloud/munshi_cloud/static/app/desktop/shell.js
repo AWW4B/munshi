@@ -9,8 +9,9 @@ const NAV = [
   { id: "money", label: "Money", icon: "money" },
   { id: "stock", label: "Stock", icon: "stock" },
   { id: "reports", label: "Reports", icon: "reports" },
+  { id: "records", label: "Records", icon: "list" },
 ];
-const VIEWS = { today: "today", ask: "ask", customers: "customers", money: "money", stock: "stock", reports: "reports", settings: "settings", import: "import" };
+const VIEWS = { today: "today", ask: "ask", customers: "customers", money: "money", stock: "stock", reports: "reports", settings: "settings", import: "import", records: "records" };
 
 export function startDesktop(root, ctx) {
   const { me, data } = ctx;
@@ -70,7 +71,27 @@ export function startDesktop(root, ctx) {
     banners.replaceChildren(...items);
   }
 
+  let current = null;
+  let stale = false;
+
+  // Another device saved something. Re-read the open page now, unless the owner is typing in it: then offer a refresh instead.
+  function changedElsewhere() {
+    if (!current) return;
+    data.clearCache();
+    const active = document.activeElement;
+    const busy = active && page.contains(active) && active.matches("input, textarea, select, [contenteditable]");
+    if (!busy && !document.querySelector("dialog[open], .dialog-backdrop")) { render(current); return; }
+    if (stale) return;
+    stale = true;
+    banners.prepend(h("div", { class: "banner", role: "status", "data-stale": "" }, icon("info", 18), h("p", null, t("Something changed on another device.")),
+      h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => render(current) }, t("Refresh"))));
+  }
+  window.addEventListener("munshi:changed", changedElsewhere);
+
   async function render(route) {
+    current = route;
+    stale = false;
+    banners.querySelector("[data-stale]")?.remove();
     const id = ++routeId;
     closeMenus();
     cleanup?.();
@@ -98,5 +119,5 @@ export function startDesktop(root, ctx) {
     if (badge && n) { badge.textContent = String(n); badge.hidden = false; }
   }).catch(() => {});
 
-  return () => { stopRoute(); cleanup?.(); closeMenus(); };
+  return () => { stopRoute(); cleanup?.(); closeMenus(); window.removeEventListener("munshi:changed", changedElsewhere); };
 }

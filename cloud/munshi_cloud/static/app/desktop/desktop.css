@@ -193,3 +193,32 @@
   .bars-live i { animation: none; transform: scaleY(0.6); }
   .btn-icon.is-live { animation: none; }
 }
+
+/* Records: the shop's own tables */
+.rec-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); }
+.rec-way, .rec-card { display: grid; gap: var(--s-2); text-align: start; padding: var(--s-4); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
+.rec-way { grid-template-columns: auto 1fr; align-items: start; }
+.rec-way.is-recommended { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.rec-way p, .rec-card p { margin: 0; }
+@media (hover: hover) { .rec-way:hover, .rec-card:hover { border-color: var(--ink-3); } }
+.rec-card-title { font-weight: 640; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-3); }
+.rec-more summary { cursor: pointer; color: var(--ink-2); margin-bottom: var(--s-3); }
+.rec-builder { max-width: 820px; }
+.rec-chat { display: grid; gap: var(--s-2); max-height: 360px; overflow-y: auto; padding: var(--s-1) 0; }
+.rec-msg { max-width: 85%; padding: var(--s-2) var(--s-3); border-radius: 14px; line-height: 1.45; white-space: pre-line; }
+.rec-munshi { background: var(--sunken); justify-self: start; border-end-start-radius: 4px; }
+.rec-owner { background: var(--accent-soft); color: var(--accent-ink); justify-self: end; border-end-end-radius: 4px; }
+.rec-ask { display: flex; gap: var(--s-2); } .rec-ask .input { flex: 1; }
+.rec-cols { display: grid; gap: var(--s-2); }
+.rec-col { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) auto auto; gap: var(--s-2); align-items: center; }
+.rec-col-head { font-size: var(--text-xs); margin-bottom: 4px; }
+.rec-choices, .rec-why { grid-column: 1 / -1; margin: 0; }
+.rec-req { display: inline-flex; gap: 6px; align-items: center; font-size: var(--text-sm); white-space: nowrap; }
+.rec-colrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s-2); align-items: center; }
+.rec-pick { display: flex; gap: var(--s-2); align-items: center; }
+@media (max-width: 640px) {
+  .rec-col { grid-template-columns: minmax(0, 1fr) auto; }
+  .rec-col > .select-wrap { grid-column: 1 / 2; }
+  .rec-col-head { display: none; }
+}

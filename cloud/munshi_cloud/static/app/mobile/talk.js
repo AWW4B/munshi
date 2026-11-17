@@ -256,6 +256,7 @@ export function startMobile(root, ctx) {
       data.sampleOn() && h("div", { class: "banner banner-warn" }, icon("info", 18), h("p", null, t("You are viewing sample data."), " ", h("button", { class: "link-btn", type: "button", onclick: () => { data.setSample(false); sheet.close(); ctx.restart(); } }, t("Use real data")))),
       h("div", { class: "mx-sheet-section" }, h("h3", null, t("Language")), langSeg.el),
       h("div", { class: "spread" }, h("div", null, h("div", { class: "list-title" }, t("Speak the answers")), h("div", { class: "list-sub" }, t("Read replies aloud"))), switchEl({ checked: state.voiceReplies, label: t("Speak the answers"), onChange: (on) => { state.voiceReplies = on; setPref("voiceReplies", on); if (!on) stopSpeaking(); } })),
+      h("button", { class: "btn btn-secondary btn-lg", type: "button", onclick: () => { sheet.close(); location.hash = "#/records"; } }, icon("list", 20), t("Records")),
       h("div", { class: "mx-sheet-section" }, h("h3", null, t("Recent questions")), recent),
       h("button", { class: "btn btn-secondary btn-lg", type: "button", onclick: () => ctx.logout() }, icon("logout", 20), t("Log out")));
     const sheet = openDialog({ variant: "sheet", title: t("Munshi"), body });

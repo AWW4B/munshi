@@ -30,13 +30,33 @@ def _error(status: int, message: str) -> web.Response:
     return web.json_response({"error": message}, status=status)
 
 
+# The "Shop data" window ships inside Munshi Desktop; its pages have these origins and call this API across origins.
+APP_ORIGINS = {"http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
+
+
 @web.middleware
 async def boundary(request: web.Request, handler):
     if (request.host or "").split(":")[0] not in {"127.0.0.1", "localhost", "[::1]", "::1"}:
         return _error(403, "This API only answers on the local computer.")
+    origin = request.headers.get("Origin", "")
+    if request.method == "OPTIONS":      # the browser's preflight carries no secret; it only learns which origins may call
+        return _cors(web.Response(status=204), origin)
     supplied = request.headers.get("Authorization", "")
     if not secrets.compare_digest(supplied, "Bearer " + request.app[SECRET]):
-        return _error(401, "Not authorised.")
+        return _cors(_error(401, "Not authorised."), origin)
+    return _cors(await _guarded(request, handler), origin)
+
+
+def _cors(response: web.StreamResponse, origin: str) -> web.StreamResponse:
+    if origin in APP_ORIGINS:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST"
+        response.headers["Vary"] = "Origin"
+    return response
+
+
+async def _guarded(request: web.Request, handler):
     try:
         return await handler(request)
     except CustomTableError as exc:

@@ -1,0 +1,13 @@
+{
+  "appId": "pk.munshi.mobile",
+  "appName": "Munshi",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": ["10.0.2.2", "localhost", "127.0.0.1", "*.workers.dev"]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

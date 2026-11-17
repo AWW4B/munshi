@@ -20,6 +20,8 @@ from .assistant import Assistant
 from .devices.api import add_device_routes
 from .kms import build_kms
 from .site import add_site_routes
+from . import sync
+from .records import add_record_routes
 from .support import add_support_routes
 from .observability import ContentVault
 from .devices.service import DeviceService, RedisReplayCache
@@ -99,7 +101,7 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     """Build the application. Every collaborator can be injected, which is how the tests run with no network:
     `llm` replaces the primary model client, and the memory supervisor and compaction engine default to the same one."""
     # Uploads (audio, images, CSV) need room; JSON routes enforce their own 64 KB limit in api._json_body.
-    app = web.Application(middlewares=[security_headers, json_errors], client_max_size=11 * 1024 * 1024)
+    app = web.Application(middlewares=[security_headers, json_errors, sync.consistency], client_max_size=11 * 1024 * 1024)
     config = ai_config or load_ai_config()
     owns_store = store is None
     app[STORE] = store = store or Store(settings.db_path, settings.engine)
@@ -146,6 +148,8 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
         devices_service.replay = RedisReplayCache(redis_client, devices_service.replay)
     add_device_routes(app, devices_service)
     add_import_routes(app)
+    sync.install(app, store)
+    add_record_routes(app)
     setup_jobs(app)
     # Optional plugins (for example the developer portal). A plugin that is listed but cannot load stops startup: a security
     # feature that silently fails to install is worse than one that refuses to start.

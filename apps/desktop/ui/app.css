@@ -30,3 +30,20 @@ td.num, th.num { text-align: end; font-variant-numeric: tabular-nums; }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--sunken); font-size: 12px; color: var(--ink-2); }
 .toast { position: fixed; inset-inline-end: 16px; bottom: 16px; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 8px; max-width: 360px; }
 input.inline { width: auto; } label.plain { margin: 0; font-weight: 400; } .span { grid-column: 1 / -1; } h2.flush { margin-top: 0; } .toast.error { background: var(--err); color: #fff; } [hidden] { display: none !important; } hr { border: 0; border-top: 1px solid var(--rule); margin: 16px 0; }
+/* home and phones */
+main.wide { max-width: 1040px; }
+.status-line { display: flex; align-items: center; gap: 10px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--rule); flex: none; }
+.dot-ok { background: var(--accent); } .dot-wait { background: var(--warn); } .dot-bad { background: var(--err); }
+fieldset.modes { border: 0; padding: 0; margin: 12px 0 0; } fieldset.modes legend { font-weight: 600; margin-bottom: 6px; } fieldset.modes label { margin: 6px 0; }
+.pair-grid { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; }
+@media (max-width: 760px) { .pair-grid { grid-template-columns: 1fr; } }
+.qr-wrap { background: #fff; border-radius: 12px; padding: 8px; border: 1px solid var(--rule); }
+.qr-wrap svg.qr { width: 100%; height: auto; display: block; }
+#qr.expired { opacity: .15; }
+ol.steps { padding-inline-start: 20px; margin: 8px 0; } ol.steps li { margin: 4px 0; color: var(--ink); }
+dl.manual { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0; } dl.manual dt { color: var(--ink-2); } dl.manual dd { margin: 0; font-size: 18px; letter-spacing: .04em; user-select: all; }
+.words { font-size: 26px; letter-spacing: .06em; color: var(--ink); }
+.tag-ok { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); }
+td.actions { white-space: nowrap; text-align: end; } td.actions button { padding: 5px 10px; margin-inline-start: 6px; font-size: 13px; }
+ul.hint { padding-inline-start: 18px; margin: 6px 0 0; } ul.hint li { margin: 4px 0; }

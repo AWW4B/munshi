@@ -130,6 +130,8 @@ async def pairing_claim(request: web.Request) -> web.Response:
         return failure
     body = await _json_body(request)
     pairing_id = str(body.get("pairing_id", ""))[:40]
+    if not pairing_id:          # typed by hand on the phone: the code alone finds the shop's one open pairing
+        pairing_id = _service(request).open_pairing_for_code(str(body.get("code", ""))[:20]) or ""
     if body.get("jwk") != jwk or not await limiter.allow(f"pair-claim-id:{pairing_id}", 12, 600):
         return deny(400, "pairing_invalid", "That pairing code is not valid. Ask for a new one on the computer.")
     result = _service(request).claim_pairing(pairing_id=pairing_id, code=str(body.get("code", ""))[:20], jwk=jwk, platform=body.get("platform", ""),

@@ -165,17 +165,18 @@ class ShopData:
             return entry
         # Staff below owner record large entries for the owner's approval.
         status = "awaiting_approval" if user["role"] != "owner" and entry["total"] > approval_limit else "confirmed"
-        with self.db._tx() as c:
-            c.execute("UPDATE entries SET status = ?, confirmed_at = ? WHERE id = ?", (status, time.time(), entry_id))
+        with self.db._tx() as c:      # only a draft moves: two devices confirming the same entry at once save it once
+            c.execute("UPDATE entries SET status = ?, confirmed_at = ? WHERE id = ? AND status = 'draft'", (status, time.time(), entry_id))
         return self.entry(tenant_id, entry_id)
 
     def set_status(self, tenant_id: str, entry_id: str, status: str, by: str | None = None, allowed_from=("draft", "confirmed")) -> dict | None:
         entry = self.entry(tenant_id, entry_id)
         if entry is None or entry["status"] not in allowed_from:
             return None
-        with self.db._tx() as c:
-            c.execute("UPDATE entries SET status = ?, decided_by = COALESCE(?, decided_by), decided_at = ? WHERE id = ?", (status, by, time.time(), entry_id))
-        return self.entry(tenant_id, entry_id)
+        with self.db._tx() as c:      # the status is checked again inside the write, so a concurrent decision cannot be overwritten
+            changed = c.execute("UPDATE entries SET status = ?, decided_by = COALESCE(?, decided_by), decided_at = ? WHERE id = ? AND status IN (%s)" % ",".join("?" * len(allowed_from)),
+                                (status, by, time.time(), entry_id, *allowed_from)).rowcount
+        return self.entry(tenant_id, entry_id) if changed else None
 
     def entries(self, tenant_id: str, kinds: tuple[str, ...], limit: int = 100) -> list[dict]:
         rows = self.db._all(
@@ -207,8 +208,8 @@ class ShopData:
         if time.time() - (entry["confirmed_at"] or 0) > window_s:
             return "late"
         with self.db._tx() as c:
-            c.execute("UPDATE entries SET status = 'undone', decided_at = ? WHERE id = ?", (time.time(), entry_id))
-        return "ok"
+            changed = c.execute("UPDATE entries SET status = 'undone', decided_at = ? WHERE id = ? AND status = 'confirmed'", (time.time(), entry_id)).rowcount
+        return "ok" if changed else "state"
 
     def owner_id(self, tenant_id: str) -> str | None:
         row = self.db._one("SELECT id FROM users WHERE tenant_id = ? AND role = 'owner' AND active = 1 ORDER BY created_at LIMIT 1", (tenant_id,))

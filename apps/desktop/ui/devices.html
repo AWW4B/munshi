@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munshi: phones</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main class="wide">
+  <h1>Phones</h1>
+  <p id="server-line" class="hint">Checking the shop server…</p>
+
+  <div class="row">
+    <button id="add" class="primary" type="button">Add a phone</button>
+  </div>
+
+  <section id="pairing" class="box" hidden>
+    <div class="pair-grid">
+      <div>
+        <h2 class="flush">Connect a phone</h2>
+        <ol class="steps">
+          <li>Connect the phone to <strong>the same Wi-Fi</strong> as this computer.</li>
+          <li>Open <strong>Munshi</strong> on the phone and tap <strong>Connect to shop computer</strong>.</li>
+          <li>Scan this code with the phone.</li>
+          <li>When the phone asks, check that the <strong>words</strong> on both screens match, then press <strong>Allow</strong> here.</li>
+        </ol>
+        <label for="label">Whose phone is it? <span class="hint">(optional)</span></label>
+        <input id="label" maxlength="60" placeholder="for example: Ali, counter phone">
+        <p class="hint" id="expires"></p>
+        <details>
+          <summary>The phone cannot scan? Type these on the phone instead</summary>
+          <dl class="manual">
+            <dt>Computer address</dt><dd id="m-address" class="mono"></dd>
+            <dt>Pairing code</dt><dd id="m-code" class="mono"></dd>
+            <dt>Check code</dt><dd id="m-check" class="mono"></dd>
+          </dl>
+        </details>
+        <div class="row"><button id="new-code" type="button">New code</button><button id="cancel" type="button">Close</button></div>
+      </div>
+      <div class="qr-wrap" aria-label="Pairing code for the phone to scan"><div id="qr"></div></div>
+    </div>
+    <div id="waiting" class="box warn-box" hidden>
+      <h2 class="flush">A phone wants to join</h2>
+      <p id="w-phone"></p>
+      <p>Check that the phone shows exactly these words:</p>
+      <p id="w-words" class="words mono"></p>
+      <div class="row"><button id="allow" class="primary" type="button">Allow</button><button id="deny" class="danger" type="button">Do not allow</button></div>
+    </div>
+  </section>
+
+  <h2>Connected devices</h2>
+  <table>
+    <thead><tr><th>Name</th><th>Device</th><th>Status</th><th>Connection</th><th>Added</th><th></th></tr></thead>
+    <tbody id="list"><tr><td colspan="6" class="hint">Loading…</td></tr></tbody>
+  </table>
+
+  <div class="box">
+    <h2 class="flush">Good to know</h2>
+    <ul class="hint">
+      <li>Phones connect to this computer over the shop's Wi-Fi. The connection is encrypted, and only phones you allowed here can open the shop.</li>
+      <li>If Windows asks whether Munshi (or Python) may use the network, choose <strong>Private networks</strong> and allow it. Phones cannot connect until you do.</li>
+      <li>Away from the shop's Wi-Fi, phones cannot reach this computer yet. Reaching the shop from anywhere needs Munshi's online service, which is not switched on.</li>
+      <li>Lost a phone? Press <strong>Remove</strong>. It stops working at once, even if it is signed in.</li>
+    </ul>
+  </div>
+</main>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="devices.js"></script>
+</body>
+</html>

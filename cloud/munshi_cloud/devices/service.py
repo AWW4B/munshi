@@ -177,7 +177,7 @@ class DeviceService:
             row = c.execute("SELECT * FROM device_pairings WHERE id = ?", (pairing_id,)).fetchone()
             if row is None or row["status"] != "open" or row["expires_at"] < now:
                 failure = generic
-            elif not secrets.compare_digest(row["code_hash"], hash_token(str(code).strip().upper())):
+            elif not secrets.compare_digest(row["code_hash"], hash_token(str(code).strip().upper().replace("-", ""))):
                 attempts = row["attempts"] + 1
                 c.execute("UPDATE device_pairings SET attempts = ?, status = ? WHERE id = ?", (attempts, "burned" if attempts >= MAX_PAIRING_ATTEMPTS else "open", pairing_id))
                 failure = generic
@@ -195,7 +195,14 @@ class DeviceService:
             raise failure
         device = self.device(device_id)
         self.event("pairing.claimed", device)
-        return {"device_id": device_id, "status": "pending", "verification_words": verification_words(thumbprint)}
+        return {"device_id": device_id, "pairing_id": pairing_id, "status": "pending", "verification_words": verification_words(thumbprint)}
+
+    def open_pairing_for_code(self, code: str) -> str | None:
+        """The open, unexpired pairing whose code this is (codes are 8 characters from a 30-letter alphabet, live 5 minutes, and claims are
+        rate limited per address, so guessing one is not practical)."""
+        row = self.store._one("SELECT id FROM device_pairings WHERE code_hash = ? AND status = 'open' AND expires_at > ?",
+                              (hash_token(str(code).strip().upper().replace("-", "")), time.time()))
+        return row["id"] if row else None
 
     def pairing_status(self, pairing_id: str, device: dict) -> dict:
         row = self.store._one("SELECT * FROM device_pairings WHERE id = ? AND claimed_device_id = ?", (pairing_id, device["id"]))
@@ -244,6 +251,11 @@ class DeviceService:
         with self.store._tx() as c:
             c.execute("INSERT INTO device_sessions (token_hash, device_id) VALUES (?,?)", (hash_token(token), device["id"]))
         return token
+
+    def bind_session(self, token: str, device: dict) -> None:
+        """Tie a session created by the normal sign-in to the device it was created on (the shop server's Wi-Fi sign-in)."""
+        with self.store._tx() as c:
+            c.execute("INSERT INTO device_sessions (token_hash, device_id) VALUES (?,?)", (hash_token(token), device["id"]))
 
     def session_user(self, token: str, device: dict) -> dict | None:
         """The user behind `token`, only if that session was created on THIS device and the user still belongs to the device's tenant."""
