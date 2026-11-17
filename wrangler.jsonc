@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers (static assets). The build command writes the public website into dist/site;
+  // `npx wrangler deploy` then serves that folder. No Worker code runs: it is static files only.
+  // The name must match the project name in the Cloudflare dashboard.
+  "name": "munshi",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist/site"
+  }
+}
