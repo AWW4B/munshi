@@ -1,11 +1,10 @@
 name: deploy-website
 
-# Publishes the public website to Cloudflare Pages. It runs ONLY when a change that touches the website's own files lands on main
-# (or when you start it by hand). A merge that changes only the desktop app, the cloud service, the agent, the mobile app and so on
-# does not match the paths below, so it does not deploy anything.
+# Publishes the public website to Cloudflare Pages. Main is the production deployment;
+# product/m0-foundations publishes a preview branch for verification.
 on:
   push:
-    branches: [main]
+    branches: [main, product/m0-foundations]
     paths:
       - "cloud/munshi_cloud/static/site/**"
       - "cloud/munshi_cloud/static/common/tokens.css"
@@ -26,8 +25,7 @@ concurrency:
 
 jobs:
   deploy:
-    # Belt and braces: even if someone starts this by hand from another branch, it refuses to publish anything but main.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/product/m0-foundations'
     runs-on: ubuntu-latest
     # The Cloudflare token lives in this GitHub "environment", not in the repository, so only this job can read it.
     environment: website
@@ -56,4 +54,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist/site --project-name=${{ vars.CF_PAGES_PROJECT }} --branch=main --commit-dirty=true
+          command: pages deploy dist/site --project-name=${{ vars.CF_PAGES_PROJECT }} --branch=${{ github.ref_name }} --commit-dirty=true
