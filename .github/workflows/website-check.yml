@@ -1,0 +1,38 @@
+name: website-check
+
+# On a pull request that touches the website: confirm the pages are up to date and the upload folder builds. Nothing is published and no
+# secret is used, so it is safe for any branch, including ones from forks.
+on:
+  pull_request:
+    paths:
+      - "cloud/munshi_cloud/static/site/**"
+      - "cloud/munshi_cloud/static/common/tokens.css"
+      - "cloud/munshi_cloud/static/common/base.css"
+      - "cloud/munshi_cloud/static/common/fonts/**"
+      - "cloud/munshi_cloud/static/app/icon.svg"
+      - "scripts/make_site.py"
+      - "scripts/export_static_site.py"
+      - ".github/workflows/deploy-website.yml"
+      - ".github/workflows/website-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: The committed pages must match their source
+        run: |
+          python scripts/make_site.py
+          git diff --exit-code -- cloud/munshi_cloud/static/site || { echo "::error::Run python scripts/make_site.py and commit the result."; exit 1; }
+      - name: The upload folder builds, and contains only public files
+        run: |
+          python scripts/export_static_site.py --api https://api.example.com --out dist/site
+          test -f dist/site/index.html -a -f dist/site/ur/index.html -a -f dist/site/_headers
+          ! find dist/site -type f \( -name '*.py' -o -name '*.sqlite' -o -name '.env*' -o -name '*.pem' -o -name '*.key' \) | grep .
+          ! grep -rIl "api/admin\|/dev/api" dist/site || { echo "::error::an internal address leaked into a public page"; exit 1; }

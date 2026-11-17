@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbfaf6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
+<title>Support: Munshi</title>
+<meta name="description" content="Your shop&#x27;s munshi, in your pocket.">
+<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/common/tokens.css">
+<link rel="stylesheet" href="/common/base.css">
+<link rel="stylesheet" href="/site/assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="/"><img src="/app/icon.svg" alt="" width="28" height="28"><span>Munshi</span></a>
+  <nav aria-label="Main"><a href="/features">Features</a><a href="/downloads">Downloads</a><a href="/support" aria-current="page">Support</a></nav>
+  <div class="actions"><a class="lang" href="/ur/support" hreflang="ur">اردو</a><a class="btn" href="/team">Sign in</a></div>
+</div></header>
+<main id="main">
+<section><div class="wrap narrow"><h1>Talk to us</h1><p class="lead">Questions, a problem, or a billing question: write to us and we will reply on the contact you give.</p>
+<form id="support" novalidate data-lang="en" data-thanks="Thank you. We have your message. Your reference is {ref}." data-error="That did not go through. Please check the form and try again." data-sending="Sending…">
+  <label for="name">Your name</label><input id="name" name="name" type="text" maxlength="80" autocomplete="name" required>
+  <label for="contact">Email or phone number</label><input id="contact" name="contact" type="text" maxlength="120" autocomplete="email" required>
+  <label for="topic">What is it about?</label><select id="topic" name="topic"><option value="question">A question</option><option value="problem">Something is not working</option><option value="billing">Billing</option><option value="other">Something else</option></select>
+  <label for="message">How can we help?</label><textarea id="message" name="message" rows="6" maxlength="2000" required></textarea>
+  <div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+  <p class="hint">We use what you send only to answer you.</p>
+  <button class="btn primary" type="submit">Send</button>
+  <p id="result" role="status" aria-live="polite"></p>
+</form></div></section>
+</main>
+<footer class="foot"><div class="wrap">
+  <span>© Munshi</span>
+  <nav aria-label="Footer"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="/team">Team sign-in</a></nav>
+</div></footer>
+<script src="/site/assets/site.js"></script>
+</body>
+</html>
