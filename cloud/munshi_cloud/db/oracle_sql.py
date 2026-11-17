@@ -7,6 +7,7 @@ Statements:
   ?                       ->  :1, :2, ...        (oracledb positional binds; :name is already Oracle's own spelling)
   INSERT OR REPLACE       ->  MERGE ... WHEN MATCHED THEN UPDATE ... WHEN NOT MATCHED THEN INSERT   (needs table metadata)
   INSERT OR IGNORE        ->  MERGE ... WHEN NOT MATCHED THEN INSERT
+  ON CONFLICT .. DO ..    ->  MERGE, with `excluded.x` becoming the source row's `s.x`
   LIMIT n                 ->  FETCH FIRST n ROWS ONLY        LIMIT n OFFSET m -> OFFSET m ROWS FETCH NEXT n ROWS ONLY
   X LIKE Y                ->  UPPER(X) LIKE UPPER(Y)         (SQLite's LIKE ignores ASCII case; Oracle's does not)
   CAST(.. AS INTEGER)     ->  AS NUMBER(19)                  CAST(.. AS REAL) -> AS BINARY_DOUBLE
@@ -145,8 +146,49 @@ def _split_values(values: str) -> list[str]:
     return [part for part in out if part.strip()]
 
 
+_ON_CONFLICT = re.compile(
+    r"^\s*INSERT\s+INTO\s+(\w+)\s*\(([^)]*)\)\s*VALUES\s*\((.*?)\)\s*"
+    r"ON\s+CONFLICT\s*(?:\(([^)]*)\))?\s*DO\s+(?:NOTHING|UPDATE\s+SET\s+(.*?))\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _on_conflict(sql: str, table_info: TableInfo | None) -> str | None:
+    """PostgreSQL's upsert, which a few statements write directly, as Oracle's MERGE.
+
+    `excluded.x` is PostgreSQL's name for the row that was being inserted; in a MERGE that is the source row, `s`.
+    An assignment to a literal (`allowed = 1`) is left as it is."""
+    match = _ON_CONFLICT.match(sql)
+    if not match:
+        return None
+    table, columns, values, keys, assignments = match.groups()
+    names = [c.strip() for c in columns.split(",") if c.strip()]
+    key_columns = [k.strip() for k in (keys or "").split(",") if k.strip()]
+    if not key_columns:
+        if table_info is None:
+            raise ValueError(f"ON CONFLICT on {table} without a key list needs table metadata")
+        _, key_columns = table_info(table)
+    if not key_columns:
+        raise ValueError(f"ON CONFLICT on {table} needs a primary key")
+    sources = ", ".join(f"{value.strip()} AS {name}" for name, value in zip(names, _split_values(values)))
+    on = " AND ".join(f"t.{key} = s.{key}" for key in key_columns)
+    merge = f"MERGE INTO {table} t USING (SELECT {sources} FROM dual) s ON ({on})"
+    if assignments:
+        sets = []
+        for part in _split_values(assignments):
+            column, _, expression = part.partition("=")
+            expression = re.sub(r"(?i)\bexcluded\.(\w+)", r"s.\1", expression.strip())
+            sets.append(f"t.{column.strip()} = {expression}")
+        merge += " WHEN MATCHED THEN UPDATE SET " + ", ".join(sets)
+    insert_values = ", ".join(f"s.{name}" for name in names)
+    return f"{merge} WHEN NOT MATCHED THEN INSERT ({', '.join(names)}) VALUES ({insert_values})"
+
+
 def translate_statement(sql: str, table_info: TableInfo | None = None) -> str:
     """One application statement as Oracle SQL. Binds become :1, :2, ... in the order the `?` appeared."""
+    rewritten = _on_conflict(sql, table_info)
+    if rewritten is not None:
+        sql = rewritten
     match = _INSERT_OR.match(sql)
     if match:
         sql = _merge(match.group(1).upper(), match.group(2), match.group(3), match.group(4), table_info)

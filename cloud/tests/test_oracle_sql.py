@@ -101,6 +101,44 @@ def test_a_function_call_in_the_values_list_survives_the_split():
     assert "COALESCE(:2, 0) AS b" in sql
 
 
+def test_on_conflict_do_update_becomes_a_merge():
+    sql = ora.translate_statement(
+        "INSERT INTO pos_discovery_permissions (tenant_id, allowed, granted_by, note) VALUES (?, 1, ?, ?) "
+        "ON CONFLICT(tenant_id) DO UPDATE SET allowed = 1, granted_by = excluded.granted_by, revoked_at = NULL, note = excluded.note")
+    assert sql.startswith("MERGE INTO pos_discovery_permissions t USING (SELECT :1 AS tenant_id, 1 AS allowed, :2 AS granted_by, :3 AS note FROM dual) s")
+    assert "ON (t.tenant_id = s.tenant_id)" in sql
+    assert "WHEN MATCHED THEN UPDATE SET t.allowed = 1, t.granted_by = s.granted_by, t.revoked_at = NULL, t.note = s.note" in sql
+    assert "WHEN NOT MATCHED THEN INSERT (tenant_id, allowed, granted_by, note) VALUES (s.tenant_id, s.allowed, s.granted_by, s.note)" in sql
+
+
+def test_on_conflict_do_nothing_has_no_matched_branch():
+    sql = ora.translate_statement("INSERT INTO t (a, b) VALUES (?, ?) ON CONFLICT(a) DO NOTHING")
+    assert "WHEN MATCHED" not in sql
+    assert "WHEN NOT MATCHED THEN INSERT (a, b) VALUES (s.a, s.b)" in sql
+
+
+def test_on_conflict_without_a_key_list_uses_the_tables_primary_key():
+    sql = ora.translate_statement("INSERT INTO t (a, b) VALUES (?, ?) ON CONFLICT DO NOTHING", info(["a", "b"], ["a"]))
+    assert "ON (t.a = s.a)" in sql
+
+
+def test_every_on_conflict_statement_the_application_issues_can_be_translated():
+    """A real guard, not a sample: if someone adds PostgreSQL upsert syntax the translator cannot read, this fails."""
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parents[1] / "munshi_cloud"
+    found = 0
+    for path in root.rglob("*.py"):
+        if path.name in {"translate.py", "oracle_sql.py"}:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for match in re.finditer(r'"""(INSERT INTO.*?ON CONFLICT.*?)"""', text, re.DOTALL | re.IGNORECASE):
+            found += 1
+            out = ora.translate_statement(" ".join(match.group(1).split()), info([], ["tenant_id"]))
+            assert out.startswith("MERGE INTO"), f"{path.name}: {out[:80]}"
+    assert found >= 2, "the statements this guards moved or were reworded; point it at them again"
+
+
 # ---------------------------------------------------------------------------- reserved words
 def test_the_reserved_column_mode_is_quoted():
     sql = ora.translate_statement("SELECT mode FROM eval_runs WHERE mode = ?")
