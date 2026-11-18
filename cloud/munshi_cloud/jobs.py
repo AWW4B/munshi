@@ -19,8 +19,8 @@ from aiohttp import web
 
 from . import reads
 from . import logretention
-from .api import AICONFIG, ASSISTANT, HUB, LOGS, MESSAGING, SHOP, STORE, TELEMETRY
-from .gateway import AgentError, AgentUnavailable
+from .api import AICONFIG, ASSISTANT, POS, LOGS, MESSAGING, SHOP, STORE, TELEMETRY
+from .posport import AgentError, AgentUnavailable
 from .messaging import normalise_phone
 from .reminders import WAITING_EXPIRY_S, clamp_quiet, deliver, render, shop_display_name, shop_tz
 from .shopdata import customer_key
@@ -74,7 +74,7 @@ async def run_weekly_reminders(app: web.Application, now: float | None = None) -
     """Once a day after 10:00 shop time: remind customers who owe over 60 days, for tenants with weekly reminders on."""
     now = now or time.time()
     local = datetime.fromtimestamp(now, shop_tz())
-    shop, store, hub, provider = app[SHOP], app[STORE], app[HUB], app[MESSAGING]
+    shop, store, hub, provider = app[SHOP], app[STORE], app[POS], app[MESSAGING]
     today_key = f"weekly:{local.date().isoformat()}"
     if local.hour < 10 or shop.get_state(today_key) or not provider.configured:
         return 0

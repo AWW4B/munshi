@@ -80,6 +80,7 @@ RULES: tuple[Rule, ...] = (
     Rule("ai_calls", "usage", column="created_at"),
     Rule("ai_requests", "usage", column="created_at"),
     Rule("query_log", "usage", column="created_at"),
+    Rule("agent_events", "usage", column="created_at"),
     # ---- evaluations: development records about the model
     Rule("eval_results", "evals", parent=("eval_runs", "id", "created_at"), child_key="run_id"),
     Rule("eval_runs", "evals", column="created_at"),

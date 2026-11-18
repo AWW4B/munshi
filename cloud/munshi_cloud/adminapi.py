@@ -12,8 +12,7 @@ from aiohttp import web
 from munshi_protocol import CATALOG_VERSION, parse_version
 
 from .account import plan_price, plans
-from .api import AICONFIG, HUB, MESSAGING, SHOP, STORE, TELEMETRY, USER, _error, _json_body, requires
-from .gateway import UpdateOffer
+from .api import AICONFIG, MESSAGING, SHOP, STORE, TELEMETRY, USER, _error, _json_body, requires
 from .prompts import PROMPT_VERSION
 from .reads import shop_today
 from .reminders import shop_tz
@@ -100,28 +99,9 @@ async def billing(request: web.Request) -> web.Response:
                               "note": "" if factor else "Costs are in US dollars. Set MUNSHI_USD_PKR to show rupees next to plan prices."})
 
 
-@requires("staff")
-async def rollout(request: web.Request) -> web.Response:
-    """Offer a new agent version. Agents are offered it the next time they connect; it is held in memory, so set the MUNSHI_AGENT_UPDATE_* variables to survive a restart."""
-    body = await _json_body(request)
-    version, url, digest = str(body.get("version", "")), str(body.get("url", "")), str(body.get("sha256", "")).lower()
-    try:
-        parse_version(version)
-    except ValueError:
-        return _error(400, "The version must look like 1.2.3.")
-    if not url.startswith("https://") or len(url) > 500:
-        return _error(400, "The package address must start with https://.")
-    if not re.fullmatch(r"[0-9a-f]{64}", digest):
-        return _error(400, "The checksum must be 64 hexadecimal characters (SHA-256).")
-    request.app[HUB].update = UpdateOffer(version, url, digest)
-    request.app[STORE].audit("agent.rollout", {"version": version, "url": url}, actor_id=request[USER]["id"])
-    return web.json_response({"ok": True})
-
-
 def add_admin_routes(app: web.Application) -> None:
     r = app.router
     r.add_get("/api/admin/overview", overview)
     r.add_get("/api/admin/messaging", messaging)
     r.add_get("/api/admin/quality", quality)
     r.add_get("/api/admin/billing", billing)
-    r.add_post("/api/admin/agents/rollout", rollout)

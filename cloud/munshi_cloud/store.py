@@ -8,6 +8,7 @@ replacing this module only; callers use its methods, never raw SQL.
 from __future__ import annotations
 
 import json
+import secrets
 import time
 import uuid
 
@@ -289,25 +290,9 @@ class Store:
         )
         if agent is None:
             return None
-        token_hash = hash_token(token)
-        if token_hash == agent["pending_token_hash"]:
-            self.confirm_token_rotation(agent_id)
-        elif token_hash != agent["token_hash"]:
+        if not secrets.compare_digest(hash_token(token), agent["token_hash"] or ""):
             return None
         return agent
-
-    def begin_token_rotation(self, agent_id: str) -> str:
-        token = new_token()
-        with self._tx() as c:
-            c.execute("UPDATE agents SET pending_token_hash = ? WHERE id = ?", (hash_token(token), agent_id))
-        return token
-
-    def confirm_token_rotation(self, agent_id: str) -> None:
-        with self._tx() as c:
-            c.execute(
-                "UPDATE agents SET token_hash = pending_token_hash, pending_token_hash = NULL WHERE id = ? AND pending_token_hash IS NOT NULL",
-                (agent_id,),
-            )
 
     def set_agent_status(self, agent_id: str, status: str) -> None:
         with self._tx() as c:
@@ -358,37 +343,6 @@ class Store:
                GROUP BY t.id ORDER BY t.name""",
             (_month_start(),),
         )
-
-    def pos_discovery_permission(self, tenant_id: str) -> dict:
-        row = self._one("SELECT * FROM pos_discovery_permissions WHERE tenant_id = ?", (tenant_id,))
-        if row is None:
-            return {"tenant_id": tenant_id, "allowed": False, "scope": "schema_only", "granted_by": None, "granted_at": None, "revoked_by": None, "revoked_at": None, "note": ""}
-        return {**row, "allowed": bool(row["allowed"])}
-
-    def grant_pos_discovery(self, tenant_id: str, user_id: str, note: str = "") -> dict:
-        now = time.time()
-        with self._tx() as c:
-            c.execute(
-                """INSERT INTO pos_discovery_permissions (tenant_id, allowed, scope, granted_by, granted_at, revoked_by, revoked_at, note)
-                   VALUES (?, 1, 'schema_only', ?, ?, NULL, NULL, ?)
-                   ON CONFLICT(tenant_id) DO UPDATE SET allowed = 1, scope = 'schema_only',
-                     granted_by = excluded.granted_by, granted_at = excluded.granted_at,
-                     revoked_by = NULL, revoked_at = NULL, note = excluded.note""",
-                (tenant_id, user_id, now, note[:500]),
-            )
-        return self.pos_discovery_permission(tenant_id)
-
-    def revoke_pos_discovery(self, tenant_id: str, user_id: str) -> dict:
-        now = time.time()
-        with self._tx() as c:
-            c.execute(
-                """INSERT INTO pos_discovery_permissions (tenant_id, allowed, scope, revoked_by, revoked_at, note)
-                   VALUES (?, 0, 'schema_only', ?, ?, '')
-                   ON CONFLICT(tenant_id) DO UPDATE SET allowed = 0, scope = 'schema_only',
-                     revoked_by = excluded.revoked_by, revoked_at = excluded.revoked_at""",
-                (tenant_id, user_id, now),
-            )
-        return self.pos_discovery_permission(tenant_id)
 
     def audit(self, action: str, detail: dict, actor_id: str | None = None, tenant_id: str | None = None) -> None:
         with self._tx() as c:

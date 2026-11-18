@@ -127,36 +127,8 @@ async def scan_page(request: web.Request) -> web.Response:
     return web.json_response({"draft_id": batch, "page": str(page.get("page", ""))[:120] or "Scanned page", "rows": rows})
 
 
-@endpoint(*TENANT_ROLES)
-async def pos_discovery_permission(request: web.Request) -> web.Response:
-    """Owner gate for connecting a discovered POS; local steps require separate consent."""
-    return web.json_response(request.app[STORE].pos_discovery_permission(request[USER]["tenant_id"]))
-
-
-@endpoint(*OWNER)
-async def set_pos_discovery_permission(request: web.Request) -> web.Response:
-    """Owner-controlled consent for schema-only POS discovery."""
-    body = await _json_body(request)
-    if type(body.get("allow")) is not bool:
-        raise Abort(400, "Choose allow or revoke explicitly.")
-    allow = body["allow"]
-    note = body.get("note") if isinstance(body.get("note"), str) else ""
-    store, user = request.app[STORE], request[USER]
-    if allow:
-        permission = store.grant_pos_discovery(user["tenant_id"], user["id"], note)
-        _audit(request, "pos_discovery.grant", {"scope": permission["scope"]})
-    else:
-        permission = store.revoke_pos_discovery(user["tenant_id"], user["id"])
-        _audit(request, "pos_discovery.revoke", {"scope": permission["scope"]})
-        from .api import HUB
-        await request.app[HUB].revoke_discovery(user["tenant_id"])
-    return web.json_response({"ok": True, **permission})
-
-
 def add_import_routes(app: web.Application) -> None:
     r = app.router
     r.add_post("/api/import/preview", import_preview)
     r.add_post("/api/import/commit", import_commit)
     r.add_post("/api/scan", scan_page)
-    r.add_get("/api/pos-discovery/permission", pos_discovery_permission)
-    r.add_post("/api/pos-discovery/permission", set_pos_discovery_permission)

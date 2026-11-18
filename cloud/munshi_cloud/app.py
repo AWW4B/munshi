@@ -15,7 +15,9 @@ from .account import add_account_routes
 from .adminapi import add_admin_routes
 from .aiconfig import AIConfig, load_ai_config
 from . import shared_state
-from .api import AICONFIG, ASSISTANT, HUB, LIMITER, LOGS, MESSAGING, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
+from .api import AICONFIG, ASSISTANT, LIMITER, LOGS, MESSAGING, POS, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
+from .agentproxy import AGENT_LLM, add_agent_proxy_routes
+from .posport import PosPort
 from .clientip import client_ip_middleware
 from .db import open_logs_database
 from .logstore import LogStore
@@ -28,7 +30,6 @@ from .records import add_record_routes
 from .support import add_support_routes
 from .observability import ContentVault
 from .devices.service import DeviceService, RedisReplayCache
-from .gateway import AgentHub, UpdateOffer
 from .llm import LLMClient
 from .imports import add_import_routes
 from .jobs import setup_jobs
@@ -49,24 +50,15 @@ class Settings:
     db_path: str = "munshi-cloud.sqlite"
     host: str = "127.0.0.1"
     port: int = 8080
-    min_agent_version: str = "1.0.0"
-    agent_update: UpdateOffer | None = None
     engine: str | None = None          # "sqlite" forces a local file (scratch databases); otherwise MUNSHI_DATABASE_URL decides
     role: str = "hub"                  # "hub": a shop computer, which holds the shop's books. "cloud": the shared server, which must not.
 
     @classmethod
     def from_env(cls) -> "Settings":
-        update = None
-        if os.environ.get("MUNSHI_AGENT_UPDATE_VERSION"):
-            update = UpdateOffer(
-                os.environ["MUNSHI_AGENT_UPDATE_VERSION"], os.environ["MUNSHI_AGENT_UPDATE_URL"], os.environ["MUNSHI_AGENT_UPDATE_SHA256"]
-            )
         return cls(
             db_path=os.environ.get("MUNSHI_DB_PATH", cls.db_path),
             host=os.environ.get("MUNSHI_HOST", cls.host),
             port=int(os.environ.get("MUNSHI_PORT", cls.port)),
-            min_agent_version=os.environ.get("MUNSHI_MIN_AGENT_VERSION", cls.min_agent_version),
-            agent_update=update,
             role=os.environ.get("MUNSHI_ROLE", cls.role).strip().lower() or cls.role,
         )
 
@@ -128,7 +120,9 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
                 logs.close()
 
         app.on_cleanup.append(close_store)
-    app[HUB] = hub = AgentHub(store, settings.min_agent_version, settings.agent_update)
+    # The shop's POS data. On a shop computer the shop server gives this its POS agent when it starts (hub/server.py);
+    # on the shared cloud server it stays empty, because shop data never reaches the cloud.
+    app[POS] = pos = PosPort()
     primary = llm or LLMClient(config.primary, "primary")
     app[AICONFIG] = config
     app[SPEECH] = speech or SpeechService(config)
@@ -140,7 +134,7 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     app[TELEMETRY] = telemetry = Telemetry(logs or store, config.privacy, vault)
     app[SHOP] = shop = ShopData(store, role=settings.role)
     app[ASSISTANT] = assistant = Assistant(
-        store=store, hub=hub, config=config, primary=primary,
+        store=store, pos=pos, config=config, primary=primary,
         manager_llm=manager_llm or llm or LLMClient(config.memory_manager, "memory_manager"),
         compaction_llm=compaction_llm or llm or LLMClient(config.compaction, "compaction"),
         speech=app[SPEECH], telemetry=telemetry, shop=shop)
@@ -149,14 +143,15 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     if url := shared_state.redis_url():      # several API processes: shared limits instead of per-process ones
         redis_client = shared_state.connect(url)
         app[LIMITER] = shared_state.RedisLimiter(redis_client, app[LIMITER])
-        relay = hub.enable_relay(redis_client)
-        app.on_startup.append(lambda _: relay.start())
-        app.on_cleanup.append(lambda _: relay.stop())
         app.on_cleanup.append(lambda _: redis_client.aclose())
     telemetry.purge()
     app.on_cleanup.append(lambda _: assistant.drain())
     app[MESSAGING] = messaging or build_provider()
     add_routes(app)
+    if cloud:
+        # The AI proxy shop computers use, with the key that lives only on this server; and how an owner links one.
+        app[AGENT_LLM] = LLMClient(config.primary, "agent")
+        add_agent_proxy_routes(app)
     if not cloud:                          # the shop's books, its reminders and its own tables live on the shop computer
         add_shop_routes(app)
         add_reminder_routes(app)
@@ -175,7 +170,6 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     # feature that silently fails to install is worse than one that refuses to start.
     for name in filter(None, (n.strip() for n in os.environ.get("MUNSHI_PLUGINS", "").split(","))):
         importlib.import_module(name).setup(app)
-    app.router.add_get("/agent/ws", hub.handle)
     add_site_routes(app)
     add_support_routes(app)
     app.router.add_get("/app/", _page("app"))

@@ -14,7 +14,7 @@ from . import catalogue
 from .aiconfig import AIConfig
 from .assistant import Assistant
 from .entitlements import requires_feature
-from .gateway import AgentError, AgentHub, AgentUnavailable
+from .posport import AgentError, AgentUnavailable, PosPort
 from .shopdata import ShopData
 from .speech import SpeechService
 from .telemetry import Telemetry
@@ -23,7 +23,7 @@ from .store import Store
 
 STORE = web.AppKey("store", Store)
 LOGS = web.AppKey("logs", object)          # the separate Logs database behind its queue, or None in development
-HUB = web.AppKey("hub", AgentHub)
+POS = web.AppKey("pos", PosPort)         # the shop's POS data: the in-process POS agent (hub only)
 ASSISTANT = web.AppKey("assistant", Assistant)
 AICONFIG = web.AppKey("aiconfig", AIConfig)
 SPEECH = web.AppKey("speech", SpeechService)
@@ -34,6 +34,7 @@ LIMITER = web.AppKey("limiter", object)
 USER = web.RequestKey("user", dict)
 TOKEN = web.RequestKey("token", str)
 
+AGENT_SEEN_WINDOW_S = 15 * 60
 TENANT_ROLES = ("owner", "accountant", "salesman", "viewer")  # display order: the first is the default for new users
 MAX_QUESTION_CHARS = 500
 MAX_JSON_BYTES = 64 * 1024
@@ -129,10 +130,10 @@ async def logout(request: web.Request) -> web.Response:
 
 @requires("staff", *TENANT_ROLES)
 async def me(request: web.Request) -> web.Response:
-    user, store, hub = request[USER], request.app[STORE], request.app[HUB]
+    user, store, pos = request[USER], request.app[STORE], request.app[POS]
     shops = []
     if user["tenant_id"]:
-        shops = [{"id": s["id"], "name": s["name"], "online": await hub.is_online(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
+        shops = [{"id": s["id"], "name": s["name"], "online": await pos.is_online(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
     out = {"username": user["username"], "role": user["role"], "shops": shops, "examples": list(catalogue.EXAMPLES),
            # What the app may rely on. sample_data_allowed is false in production: a screen whose feature is not available says so instead of inventing data.
            "sample_data_allowed": os.environ.get("MUNSHI_ALLOW_SAMPLE_DATA", "").strip().lower() in {"1", "true", "yes", "on"},
@@ -300,9 +301,8 @@ async def set_tenant_status(request: web.Request) -> web.Response:
         return _error(400, "Status must be active or suspended for an existing tenant.")
     request.app[STORE].set_tenant_status(tenant_id, status)
     request.app[STORE].audit("tenant.status", {"status": status}, actor_id=request[USER]["id"], tenant_id=tenant_id)
-    if status == "suspended":
-        for agent_id in request.app[STORE].agent_ids_for_tenant(tenant_id):
-            await request.app[HUB].disconnect(agent_id)
+    # A suspended tenant's shop computers are refused at the AI proxy on their next call: authenticate_agent reads the
+    # tenant's status every time, so there is no connection to cut.
     return web.json_response({"ok": True})
 
 
@@ -356,10 +356,11 @@ async def enrollment_code(request: web.Request) -> web.Response:
 
 @requires("staff")
 async def list_agents(request: web.Request) -> web.Response:
-    agents = request.app[STORE].list_agents()
-    live = await request.app[HUB].all_connected_agent_ids([a["id"] for a in agents])
+    # A shop computer is "connected" when it reached the cloud recently (an AI call or an activity line updates
+    # last_seen). There is no standing connection to count any more.
+    agents, now = request.app[STORE].list_agents(), time.time()
     for agent in agents:
-        agent["connected"] = agent["id"] in live
+        agent["connected"] = bool(agent.get("last_seen")) and now - float(agent["last_seen"]) < AGENT_SEEN_WINDOW_S
     return web.json_response(agents)
 
 
@@ -368,22 +369,8 @@ async def revoke_agent(request: web.Request) -> web.Response:
     store, agent_id = request.app[STORE], request.match_info["agent_id"]
     if store.get_agent(agent_id) is None:
         return _error(404, "Agent not found.")
-    store.set_agent_status(agent_id, "revoked")
-    await request.app[HUB].disconnect(agent_id)
+    store.set_agent_status(agent_id, "revoked")          # refused from its next call to the cloud
     store.audit("agent.revoke", {"agent_id": agent_id}, actor_id=request[USER]["id"])
-    return web.json_response({"ok": True})
-
-
-@requires("staff")
-async def rotate_agent_token(request: web.Request) -> web.Response:
-    agent_id = request.match_info["agent_id"]
-    try:
-        rotated = await request.app[HUB].rotate_token(agent_id)
-    except (AgentError, AgentUnavailable):
-        return _error(504, "The agent did not confirm the new token; the old one stays valid. Try again.")
-    if not rotated:
-        return _error(409, "Agent is not connected; rotate when it is online.")
-    request.app[STORE].audit("agent.rotate_token", {"agent_id": agent_id}, actor_id=request[USER]["id"])
     return web.json_response({"ok": True})
 
 
@@ -415,7 +402,7 @@ async def enroll_agent(request: web.Request) -> web.Response:
 
 
 async def health(request: web.Request) -> web.Response:
-    return web.json_response({"status": "ok", "agents_connected": len(request.app[HUB].connected_agent_ids())})
+    return web.json_response({"status": "ok"})
 
 
 def add_routes(app: web.Application) -> None:
@@ -437,8 +424,6 @@ def add_routes(app: web.Application) -> None:
     app.router.add_post("/api/admin/shops/{shop_id}/enrollment-code", enrollment_code)
     app.router.add_get("/api/admin/agents", list_agents)
     app.router.add_post("/api/admin/agents/{agent_id}/revoke", revoke_agent)
-    app.router.add_post("/api/admin/agents/{agent_id}/rotate", rotate_agent_token)
     app.router.add_get("/api/admin/usage", usage)
     app.router.add_get("/api/admin/audit", audit_log)
-    app.router.add_post("/api/agent/enroll", enroll_agent)
     app.router.add_get("/healthz", health)
