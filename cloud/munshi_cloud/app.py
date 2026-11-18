@@ -16,6 +16,7 @@ from .adminapi import add_admin_routes
 from .aiconfig import AIConfig, load_ai_config
 from . import shared_state
 from .api import AICONFIG, ASSISTANT, HUB, LIMITER, LOGS, MESSAGING, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
+from .clientip import client_ip_middleware
 from .db import open_logs_database
 from .logstore import LogStore
 from .assistant import Assistant
@@ -104,10 +105,16 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
                compaction_llm=None, speech: SpeechService | None = None, messaging=None) -> web.Application:
     """Build the application. Every collaborator can be injected, which is how the tests run with no network:
     `llm` replaces the primary model client, and the memory supervisor and compaction engine default to the same one."""
-    # Uploads (audio, images, CSV) need room; JSON routes enforce their own 64 KB limit in api._json_body.
-    app = web.Application(middlewares=[security_headers, json_errors, sync.consistency], client_max_size=11 * 1024 * 1024)
-    config = ai_config or load_ai_config()
     cloud = settings.role == "cloud"       # the shared server: accounts, licences, devices, AI proxy, audit. No shop books.
+    # Behind Caddy every connection comes from 127.0.0.1. The client-IP middleware goes FIRST, so every later
+    # middleware and handler -- rate limits, audit, the developer portal's allow-list, the agent WebSocket gateway --
+    # sees the real caller. Cloud only: the shop computer's hub is never behind a proxy (see clientip.py).
+    middlewares = [security_headers, json_errors, sync.consistency]
+    if cloud:
+        middlewares.insert(0, client_ip_middleware())
+    # Uploads (audio, images, CSV) need room; JSON routes enforce their own 64 KB limit in api._json_body.
+    app = web.Application(middlewares=middlewares, client_max_size=11 * 1024 * 1024)
+    config = ai_config or load_ai_config()
     owns_store = store is None
     logs = None
     if owns_store and (logs_db := open_logs_database()) is not None:
