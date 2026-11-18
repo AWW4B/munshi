@@ -92,10 +92,31 @@ def _add_user_profile_columns(conn) -> None:
             conn.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
 
 
+def _rebuild_users_with_admin(conn) -> None:
+    if getattr(conn, "dialect", "sqlite") == "postgresql":
+        conn.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check")
+        conn.execute("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('staff','admin','owner','accountant','salesman','viewer'))")
+        return
+    conn.execute(
+        """CREATE TABLE users_new (
+            id TEXT PRIMARY KEY, tenant_id TEXT REFERENCES tenants(id), username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('staff','admin','owner','accountant','salesman','viewer')),
+            active INTEGER NOT NULL DEFAULT 1, failed_logins INTEGER NOT NULL DEFAULT 0, locked_until REAL NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL, phone TEXT, display_name TEXT)"""
+    )
+    conn.execute(
+        "INSERT INTO users_new (id, tenant_id, username, password_hash, role, active, failed_logins, locked_until, created_at, phone, display_name) "
+        "SELECT id, tenant_id, username, password_hash, role, active, failed_logins, locked_until, created_at, phone, display_name FROM users"
+    )
+    conn.execute("DROP TABLE users")
+    conn.execute("ALTER TABLE users_new RENAME TO users")
+
+
 # (version, steps). A step list is a list of SQL statements or one callable taking the connection. Never edit an applied migration.
 MIGRATIONS: list[tuple[int, object]] = [
     (1, _rebuild_users_with_salesman),
     (2, _add_user_profile_columns),
+    (3, _rebuild_users_with_admin),
 ]
 
 ENROLLMENT_TTL_S = 24 * 3600
@@ -253,6 +274,14 @@ class Store:
             """SELECT u.id, u.username, u.display_name, u.phone, u.role, u.active, u.created_at,
                       (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_active
                FROM users u WHERE u.tenant_id = ? ORDER BY u.created_at""", (tenant_id,))
+
+    def list_staff_users(self) -> list[dict]:
+        """Operator accounts (staff and admin). Never includes password hashes."""
+        return self._all(
+            """SELECT u.id, u.username, u.display_name, u.phone, u.role, u.active, u.created_at,
+                      (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_active
+               FROM users u WHERE u.tenant_id IS NULL ORDER BY u.created_at"""
+        )
 
     def get_user(self, user_id: str) -> dict | None:
         return self._one("SELECT id, tenant_id, username, role, active FROM users WHERE id = ?", (user_id,))

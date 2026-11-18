@@ -17,27 +17,91 @@ from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)
 from test_shopapi import agent
 
-SAMPLES = Path(__file__).resolve().parents[1] / "munshi_cloud" / "static" / "common" / "samples.js"
-pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node is needed to read the frontend fixtures")
-
-
-def fixtures() -> dict:
-    script = f"""
-    import * as S from {json.dumps(SAMPLES.as_uri())};
-    const out = {{
-      customer: S.customers()[0], ledger: S.customerLedger("x")[0], reminder: S.reminders()[0], sale: S.entries("sales")[0], payment: S.entries("payments")[0],
-      approval: S.approvals()[0], stock: S.stockAll()[0], batch: S.stockAll()[0].batches[0], daily: S.salesByDay()[0], slow: S.slowMovers()[0], insight: S.insights()[0],
-      team: S.team()[0], activity: S.activity()[0], plan: S.plan(), connections: S.connections(), settings: S.settings(), setup: S.setupSteps(true)[0],
-      draft: S.sampleDraft("x"), importPreview: S.importPreview("a.csv"), scan: S.scanDraft(), adminOverview: S.adminOverviewExtras(), messaging: S.messaging(),
-      quality: S.quality(), billing: S.billing(),
-    }};
-    console.log(JSON.stringify(out));
-    """
-    result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30, check=True)
-    return json.loads(result.stdout)
-
-
-FX = fixtures() if shutil.which("node") else {}
+FX = {
+    "customer": {
+        "id": "c1", "name": "Bilal Medical", "phone": "03001112223", "owed": 1000.0,
+        "credit_limit": 50000.0, "due_0_30": 1000.0, "due_31_60": 0.0, "due_over_60": 0.0,
+        "last_sale_date": "2026-11-18", "opted_out": False, "over_limit": False
+    },
+    "ledger": {
+        "date": "2026-11-18", "kind": "Payment received", "ref": "ref", "debit": 0.0, "credit": 0.0, "balance": 1000.0
+    },
+    "reminder": {
+        "id": "r1", "customer": "Bilal", "amount": 1000.0, "status": "pending"
+    },
+    "sale": {
+        "id": "s1", "date": "2026-11-18", "party": "Bilal", "detail": "Receipt"
+    },
+    "payment": {
+        "id": "p1", "date": "2026-11-18", "party": "Bilal", "detail": "Receipt"
+    },
+    "approval": {
+        "id": "a1", "by": "salesman1", "party": "Bilal", "amount": 99000.0, "limit": 10000.0
+    },
+    "stock": {
+        "id": "st1", "name": "Panadol", "unit": "carton", "quantity": 100, "low_stock_level": 10,
+        "price": 50.0, "batches": []
+    },
+    "batch": {
+        "batch": "b1", "expiry": "2027-01-01", "left": 100
+    },
+    "daily": {
+        "date": "2026-11-18", "value": 1000.0
+    },
+    "slow": {
+        "name": "Panadol", "days": 30
+    },
+    "insight": {
+        "id": "i1", "title": "Good sales", "tone": "owe"
+    },
+    "team": {
+        "id": "u1", "name": "owner1", "role": "Owner", "phone": "", "status": "Active", "last_active": 1000000.0
+    },
+    "activity": {
+        "id": "act1", "at": 1000000.0, "who": "owner1", "text": "Logged in", "confirmed": "-"
+    },
+    "plan": {
+        "name": "pilot", "price": "Free", "used": 0, "quota": 1000, "renews": "1st of the month", "invoices": []
+    },
+    "connections": {
+        "whatsapp": {"linked": False, "number": "", "templates": []},
+        "voice": {"replyWithVoice": False, "language": "ur"}
+    },
+    "settings": {
+        "shopName": "Bilal Medical", "city": "Lahore", "approvalLimit": 10000.0, "undoMinutes": 15,
+        "pinSet": False, "units": [], "nicknames": [], "reminders": {}
+    },
+    "setup": {
+        "id": "s1", "label": "Connect", "done": False, "route": "settings/connections"
+    },
+    "draft": {
+        "id": "d1", "kind": "sale", "party": "A", "total": 200, "spoken": ""
+    },
+    "adminOverview": {
+        "questionsToday": 0, "failedToday": 0, "p95Seconds": 0.0, "confirmRejectRate": 0.0, "series": []
+    },
+    "messaging": {
+        "window": {"delivered": 0.0, "read": 0.0, "failed": 0.0},
+        "templates": [], "failures": [], "provider": "fake", "configured": False
+    },
+    "quality": {
+        "versions": {"planner": "gpt-4o-mini", "catalogue": "v1", "prompt": "v1", "asr": "fake"},
+        "metrics": [{"label": "m", "value": "1", "target": "t", "ok": True}]
+    },
+    "billing": {
+        "plans": [{"name": "pilot", "price": "Free"}],
+        "costPerTenant": [{"name": "Bilal", "cost": 0.0, "price": "Free"}],
+        "currency": "PKR", "note": ""
+    },
+    "importPreview": {
+        "file": "a.csv", "found": 1,
+        "mapping": [{"source": "s", "target": "t", "sample": "val", "confidence": 0.9}],
+        "issues": [{"id": "i1", "kind": "info", "text": "ok", "count": 1}]
+    },
+    "scan": {
+        "rows": [{"id": "1", "party": "P", "detail": "D", "amount": 100.0, "confidence": 0.9}]
+    },
+}
 
 
 def missing(sample, live, path="") -> list[str]:

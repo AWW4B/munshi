@@ -82,7 +82,7 @@ def test_markup_is_never_built_from_data():
 def _ui_strings():
     found = set()
     for path in JS:
-        if path.name in {"strings-ur.js", "samples.js"}:
+        if path.name in {"strings-ur.js"}:
             continue
         found.update(m.replace('\\"', '"') for m in re.findall(r'\b(?:t|phrase)\(\s*"((?:[^"\\]|\\.)*)"', path.read_text(encoding="utf-8")))
     found.discard("Some English text")

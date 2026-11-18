@@ -69,9 +69,6 @@ export function startDesktop(root, ctx) {
       { label: t("Light"), icon: "sun", check: getTheme() === "light", onClick: () => setTheme("light") },
       { label: t("Dark"), icon: "moon", check: getTheme() === "dark", onClick: () => setTheme("dark") },
       { separator: true },
-      data.demoAllowed() && (data.sampleOn()
-        ? { label: t("Leave the demo shop"), icon: "refresh", onClick: () => { data.setSample(false); refreshAll(); } }
-        : { label: t("Try the demo shop"), hint: t("Made-up figures, clearly marked"), icon: "eye", onClick: () => { data.setSample(true); refreshAll(); } }),
       { label: t("Log out"), icon: "logout", onClick: () => ctx.logout() },
     ].filter(Boolean), { align: "start" }));
     const online = status.shopComputer.online;
@@ -111,23 +108,19 @@ export function startDesktop(root, ctx) {
   let lastUrgent = "";
   function paintStrip() {
     const items = [];
-    if (data.sampleOn()) {
-      items.push({ key: "demo", tone: "alert", glyph: "eye", text: t("Demo shop. These figures are made up; nothing here is your shop's."),
-        action: [t("Leave the demo"), () => { data.setSample(false); refreshAll(); }] });
-    } else {
-      if (!status.shopComputer.online) {
-        items.push({ key: "offline", tone: "owed", glyph: "alert", text: t("Your shop computer is offline. Sales, stock and POS figures cannot be read until it is on and connected."),
-          action: [t("Check again"), () => checkStatus(true)] });
-      }
-      if (status.approvals) {
-        items.push({ key: "approvals", tone: "alert", glyph: "pause", text: status.approvals === 1 ? t("1 entry is waiting for approval.") : t("{n} entries are waiting for approval.", { n: status.approvals }),
-          action: [isOwner ? t("Review") : t("See them"), () => go("money/approvals")] });
-      }
-      if (status.phonesWaiting) {
-        items.push({ key: "phones", tone: "alert", glyph: "phone", text: status.phonesWaiting === 1 ? t("A phone is waiting to be allowed.") : t("{n} phones are waiting to be allowed.", { n: status.phonesWaiting }),
-          action: [t("Open Phones on the desktop app"), null] });
-      }
-      if (statusError) items.push({ key: "status", tone: "alert", glyph: "info", text: t("Munshi could not check the shop's status just now."), action: [t("Check again"), () => checkStatus(true)] });
+    if (!status.shopComputer.online) {
+      items.push({ key: "offline", tone: "owed", glyph: "alert", text: t("Your shop computer is offline. Sales, stock and POS figures cannot be read until it is on and connected."),
+        action: [t("Check again"), () => checkStatus(true)] });
+    }
+    if (status.approvals) {
+      items.push({ key: "approvals", tone: "alert", glyph: "pause", text: status.approvals === 1 ? t("1 entry is waiting for approval.") : t("{n} entries are waiting for approval.", { n: status.approvals }),
+        action: [isOwner ? t("Review") : t("See them"), () => go("money/approvals")] });
+    }
+    if (status.phonesWaiting) {
+      items.push({ key: "phones", tone: "alert", glyph: "phone", text: status.phonesWaiting === 1 ? t("A phone is waiting to be allowed.") : t("{n} phones are waiting to be allowed.", { n: status.phonesWaiting }),
+        action: [t("Open Phones on the desktop app"), null] });
+    }
+    if (statusError) items.push({ key: "status", tone: "alert", glyph: "info", text: t("Munshi could not check the shop's status just now."), action: [t("Check again"), () => checkStatus(true)] });
     }
     strip.replaceChildren(...items.map((i) => h("div", { class: `dx-alert tone-${i.tone}`, dataset: { key: i.key } },
       icon(i.glyph, 18), h("p", null, i.text),

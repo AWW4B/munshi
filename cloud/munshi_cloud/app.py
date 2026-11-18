@@ -149,6 +149,8 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     app[MESSAGING] = messaging or build_provider()
     add_routes(app)
     if cloud:
+        from .api import signup
+        app.router.add_post("/api/auth/signup", signup)
         # The AI proxy shop computers use, with the key that lives only on this server; and how an owner links one.
         app[AGENT_LLM] = LLMClient(config.primary, "agent")
         add_agent_proxy_routes(app)

@@ -83,5 +83,4 @@ def run() -> int:
     print()
     print(f"languages: {', '.join(config.languages)}   default: {config.default_language}   compaction at {config.memory.compaction_threshold:.0%} "
           f"of the window (cap {config.memory.compaction_max_tokens or 'none'} tokens)   log content: {config.privacy.log_content}")
-    print(f"sample data allowed: {os.environ.get('MUNSHI_ALLOW_SAMPLE_DATA', 'false')}")
     return 1 if any(r["state"] == "FAILED" for r in rows) else 0

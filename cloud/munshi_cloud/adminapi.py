@@ -33,7 +33,7 @@ def _p95(values: list[float]) -> float:
     return ordered[min(len(ordered) - 1, int(0.95 * len(ordered)))]
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def overview(request: web.Request) -> web.Response:
     store = request.app[STORE]
     today = _midnight()
@@ -46,7 +46,7 @@ async def overview(request: web.Request) -> web.Response:
         "confirmRejectRate": round(week["corrected"] / week["confirmed"], 3) if week["confirmed"] else 0.0, "series": series})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def messaging(request: web.Request) -> web.Response:
     shop, provider, store = request.app[SHOP], request.app[MESSAGING], request.app[STORE]
     week = shop.reminder_stats(time.time() - 7 * DAY)
@@ -61,7 +61,7 @@ async def messaging(request: web.Request) -> web.Response:
                               "templates": templates, "failures": failures, "provider": provider.name, "configured": provider.configured})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def quality(request: web.Request) -> web.Response:
     store, config, telemetry = request.app[STORE], request.app[AICONFIG], request.app[TELEMETRY]
     since = time.time() - 30 * DAY
@@ -83,7 +83,7 @@ async def quality(request: web.Request) -> web.Response:
                                            "asr": config.stt.model if config.stt.configured else "browser speech"}, "metrics": metrics})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def billing(request: web.Request) -> web.Response:
     store, telemetry = request.app[STORE], request.app[TELEMETRY]
     month_start = datetime.now(shop_tz()).replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
@@ -99,9 +99,55 @@ async def billing(request: web.Request) -> web.Response:
                               "note": "" if factor else "Costs are in US dollars. Set MUNSHI_USD_PKR to show rupees next to plan prices."})
 
 
+@requires("admin")
+async def list_staff(request: web.Request) -> web.Response:
+    store = request.app[STORE]
+    return web.json_response({"items": store.list_staff_users()})
+
+
+@requires("admin")
+async def create_staff(request: web.Request) -> web.Response:
+    store = request.app[STORE]
+    body = await _json_body(request)
+    username = str(body.get("username") or "").strip()
+    password = str(body.get("password") or "")
+    role = str(body.get("role") or "staff").strip().lower()
+    if role not in ("staff", "admin"):
+        return _error(400, "Role must be 'staff' or 'admin'.")
+    if not 3 <= len(username) <= 32 or not re.match(r"^[A-Za-z0-9_\-\.]{3,32}$", username):
+        return _error(400, "Username must be 3-32 characters.")
+    from .security import MIN_PASSWORD_LENGTH, hash_password
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return _error(400, f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+    if store.user_by_username(username):
+        return _error(409, "That username already exists.")
+    user = store.create_user(None, username, hash_password(password), role)
+    store.audit("admin.create_operator", {"username": username, "role": role}, actor_id=request[USER]["id"])
+    return web.json_response({"id": user["id"], "username": user["username"], "role": user["role"]}, status=201)
+
+
+@requires("admin")
+async def set_staff_active(request: web.Request) -> web.Response:
+    store = request.app[STORE]
+    user_id = request.match_info["user_id"]
+    target = store.get_user(user_id)
+    if not target or target["tenant_id"] is not None:
+        return _error(404, "Operator user not found.")
+    if target["id"] == request[USER]["id"]:
+        return _error(400, "Cannot change your own active status.")
+    body = await _json_body(request)
+    active = bool(body.get("active"))
+    store.set_user_active(user_id, active)
+    store.audit("admin.set_operator_active", {"user_id": user_id, "active": active}, actor_id=request[USER]["id"])
+    return web.json_response({"ok": True, "active": active})
+
+
 def add_admin_routes(app: web.Application) -> None:
     r = app.router
     r.add_get("/api/admin/overview", overview)
     r.add_get("/api/admin/messaging", messaging)
     r.add_get("/api/admin/quality", quality)
     r.add_get("/api/admin/billing", billing)
+    r.add_get("/api/admin/staff", list_staff)
+    r.add_post("/api/admin/staff", create_staff)
+    r.add_post("/api/admin/staff/{user_id}/active", set_staff_active)

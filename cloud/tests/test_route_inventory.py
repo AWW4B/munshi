@@ -39,8 +39,9 @@ CLOUD_AGENT_ROUTES = {
     "POST /api/agent/enroll": "authenticated by a single-use enrollment code; rate limited per client IP",
     "POST /api/agent/chat": "authenticated by the shop's enrolled agent token (X-Munshi-Agent + Bearer); rate limited, entitlement and monthly allowance enforced",
     "POST /api/agent/logs": "authenticated by the shop's enrolled agent token; rate limited",
+    "POST /api/auth/signup": "self-service tenant registration on trial plan; rate limited per IP",
 }
-ALL_ROLES = ("staff", "owner", "accountant", "salesman", "viewer")
+ALL_ROLES = ("staff", "admin", "owner", "accountant", "salesman", "viewer")
 
 
 def _routes(app: web.Application):
@@ -74,7 +75,8 @@ async def test_protected_routes_reject_anonymous_and_wrong_roles(make_env):
     env = await make_env(FakeLLM())
     store = env.app[STORE]
     store.create_user(None, "ops1", env.hashed, "staff")
-    tokens = {"staff": await env.login("ops1"), "owner": env.token}
+    store.create_user(None, "admin1", env.hashed, "admin")
+    tokens = {"staff": await env.login("ops1"), "admin": await env.login("admin1"), "owner": env.token}
     for role in ("accountant", "salesman", "viewer"):
         env.add_user(f"{role}-x", role)
         tokens[role] = await env.login(f"{role}-x")
