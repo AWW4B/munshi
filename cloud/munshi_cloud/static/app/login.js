@@ -5,7 +5,20 @@ import { t, getLang, setLang } from "/common/i18n.js";
 const MIN_PASSWORD = 12;
 
 export function renderLogin(root, { api, onSuccess, title, notice }) {
-  let mode = "login";
+  let mode = (location.hash === "#/signup" || location.hash === "#signup") ? "signup" : "login";
+
+  function setMode(m) {
+    mode = m;
+    notice = null;
+    if (m === "signup") {
+      if (location.hash !== "#/signup" && location.hash !== "#signup") location.hash = "#/signup";
+    } else if (m === "login") {
+      if (location.hash === "#/signup" || location.hash === "#signup") {
+        try { history.replaceState(null, "", location.pathname); } catch {}
+      }
+    }
+    paint();
+  }
 
   function paint() {
     root.replaceChildren(h("div", { class: "login" },
@@ -39,13 +52,17 @@ export function renderLogin(root, { api, onSuccess, title, notice }) {
       h("div", { class: "field" }, h("label", { for: "u" }, t("Username")), username),
       h("div", { class: "field" }, h("label", { for: "p" }, t("Password")), password),
       error, submit);
+    const isStaff = title === "Munshi staff";
+    const extraLinks = isStaff ? [] : [
+      h("div", { class: "login-links", style: "display: flex; flex-direction: column; gap: 8px; margin-top: 16px;" },
+        h("button", { class: "link-btn", type: "button", onclick: () => setMode("signup") }, t("Create a new shop account")),
+        h("button", { class: "link-btn", type: "button", onclick: () => setMode("join") }, t("I have an invitation code"))
+      )
+    ];
     return [
       h("div", null, h("h1", null, t("Welcome back")), h("p", { class: "muted" }, t("Log in to see your shop."))),
       form,
-      h("div", { class: "login-links", style: "display: flex; flex-direction: column; gap: 8px; margin-top: 16px;" },
-        h("button", { class: "link-btn", type: "button", onclick: () => { mode = "signup"; notice = null; paint(); } }, t("Create a new shop account")),
-        h("button", { class: "link-btn", type: "button", onclick: () => { mode = "join"; notice = null; paint(); } }, t("I have an invitation code"))
-      )
+      ...extraLinks
     ];
   }
 
@@ -90,7 +107,7 @@ export function renderLogin(root, { api, onSuccess, title, notice }) {
     return [
       h("div", null, h("h1", null, t("Create your account")), h("p", { class: "muted" }, t("Start managing your shop with Munshi."))),
       form,
-      h("button", { class: "link-btn", type: "button", onclick: () => { mode = "login"; paint(); } }, t("Back to log in"))
+      h("button", { class: "link-btn", type: "button", onclick: () => setMode("login") }, t("Back to log in"))
     ];
   }
 
@@ -121,12 +138,22 @@ export function renderLogin(root, { api, onSuccess, title, notice }) {
       h("div", { class: "field" }, h("label", { for: "j-pass" }, t("Choose a password")), password, h("p", { class: "hint" }, t("At least {n} characters.", { n: MIN_PASSWORD }))),
       error, submit);
     return [h("div", null, h("h1", null, t("Join your shop")), h("p", { class: "muted" }, t("Use the code the shop owner gave you."))), form,
-      h("button", { class: "link-btn", type: "button", onclick: () => { mode = "login"; paint(); } }, t("Back to log in"))];
+      h("button", { class: "link-btn", type: "button", onclick: () => setMode("login") }, t("Back to log in"))];
   }
 
   const relabel = () => paint();
   window.addEventListener("munshi:lang", relabel);
+  const onHashChange = () => {
+    const wantSignup = location.hash === "#/signup" || location.hash === "#signup";
+    if (wantSignup && mode !== "signup") { mode = "signup"; notice = null; paint(); }
+    else if (!wantSignup && mode === "signup") { mode = "login"; paint(); }
+  };
+  window.addEventListener("hashchange", onHashChange);
   const done = onSuccess;
-  onSuccess = () => { window.removeEventListener("munshi:lang", relabel); done(); };
+  onSuccess = () => {
+    window.removeEventListener("munshi:lang", relabel);
+    window.removeEventListener("hashchange", onHashChange);
+    done();
+  };
   paint();
 }

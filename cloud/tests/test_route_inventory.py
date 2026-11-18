@@ -17,6 +17,7 @@ from munshi_cloud.api import STORE
 # route -> why it needs no user login. Anything added here is a deliberate, reviewable decision.
 PUBLIC = {
     "POST /api/auth/login": "creates a session; rate limited and locks out",
+    "POST /api/auth/signup": "self-service tenant registration on trial plan; rate limited per IP",
     "POST /v1/devices/enroll": "owner session plus a signed proof of possession of the key being registered; rate limited",
     "POST /v1/pairing/claim": "single-use pairing code plus a signed proof of possession of the key; rate limited and burns after 5 wrong codes",
     "POST /api/team/join": "redeems a single-use invitation code; rate limited per IP",
@@ -39,7 +40,6 @@ CLOUD_AGENT_ROUTES = {
     "POST /api/agent/enroll": "authenticated by a single-use enrollment code; rate limited per client IP",
     "POST /api/agent/chat": "authenticated by the shop's enrolled agent token (X-Munshi-Agent + Bearer); rate limited, entitlement and monthly allowance enforced",
     "POST /api/agent/logs": "authenticated by the shop's enrolled agent token; rate limited",
-    "POST /api/auth/signup": "self-service tenant registration on trial plan; rate limited per IP",
 }
 ALL_ROLES = ("staff", "admin", "owner", "accountant", "salesman", "viewer")
 

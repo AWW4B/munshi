@@ -439,6 +439,7 @@ async def health(request: web.Request) -> web.Response:
 
 def add_routes(app: web.Application) -> None:
     app.router.add_post("/api/auth/login", login)
+    app.router.add_post("/api/auth/signup", signup)
     app.router.add_post("/api/auth/logout", logout)
     app.router.add_get("/api/me", me)
     app.router.add_post("/api/ask", ask)

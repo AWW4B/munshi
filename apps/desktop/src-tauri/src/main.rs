@@ -45,7 +45,6 @@ impl Settings {
         match self.mode.as_str() {
             "remote" => "remote",
             "server" => "server",
-            _ if !self.cloud_url.is_empty() => "remote",
             _ => "server",
         }
     }
