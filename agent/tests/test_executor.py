@@ -10,11 +10,16 @@ from munshi_protocol import DATASETS, SpecError, resolve_relative_date
 from munshi_protocol.spec import RELATIVE_DATES
 
 
+# The hand-written NexoPOS SQL covered catalog v1. expenses and daybook_entries (v2) exist only in the generic,
+# mapping-driven path (munshi_agent/pos/derive.py), which replaces this module in the next commit.
+V1_DATASETS = sorted(set(DATASETS) - {"expenses", "daybook_entries"})
+
+
 def test_every_catalog_column_has_sql():
-    assert set(DATASET_SQL) == set(DATASETS)
+    assert set(DATASET_SQL) == set(V1_DATASETS)
 
 
-@pytest.mark.parametrize("name", sorted(DATASETS))
+@pytest.mark.parametrize("name", V1_DATASETS)
 def test_every_dataset_runs_on_nexopos(shop_db, name):
     columns = [c.name for c in DATASETS[name].columns]
     result = Executor(str(shop_db)).run({"dataset": name, "select": [{"column": c} for c in columns], "limit": 5})
