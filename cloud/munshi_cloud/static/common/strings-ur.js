@@ -1096,5 +1096,14 @@ export const UR = {
  "Working screens and datasets:": "کام کرنے والی اسکرینیں اور ڈیٹا سیٹس:",
  "Your POS records stay entirely on your shop computer. Munshi Cloud only proxies queries and never keeps a copy of your records.": "آپ کے POS ریکارڈز مکمل طور پر آپ کے دکان کے کمپیوٹر پر رہتے ہیں۔ منشی کلاؤڈ صرف سوالات آگے بھیجتا ہے اور آپ کے ریکارڈز کی کوئی کاپی نہیں رکھتا۔",
  "column name": "کالم کا نام",
- "e.g. panadol means paracetamol": "مثلاً پیناڈول کا مطلب پیراسیٹامول ہے"
+ "e.g. panadol means paracetamol": "مثلاً پیناڈول کا مطلب پیراسیٹامول ہے",
+ "3 to 32 letters, numbers, dots or dashes.": "3 سے 32 حروف، اعداد، نقطے یا لکیریں۔",
+ "Could not create account. Please check the details.": "اکاؤنٹ نہیں بن سکا۔ براہ کرم تفصیلات چیک کریں۔",
+ "Create a new shop account": "نیا دکان اکاؤنٹ بنائیں",
+ "Create account": "اکاؤنٹ بنائیں",
+ "Create your account": "اپنا اکاؤنٹ بنائیں",
+ "New accounts are created on Munshi Cloud (https://munshi-api-fast.duckdns.org).": "نئے اکاؤنٹس منشی کلاؤڈ (https://munshi-api-fast.duckdns.org) پر بنتے ہیں۔",
+ "Phone number (for WhatsApp updates)": "فون نمبر (واٹس ایپ اپ ڈیٹس کے لیے)",
+ "Start managing your shop with Munshi.": "منشی کے ساتھ اپنی دکان کا انتظام شروع کریں۔",
+ "Too many signup attempts. Please try again later.": "سائن اپ کی بہت زیادہ کوششیں۔ براہ کرم بعد میں دوبارہ کوشش کریں۔"
 };

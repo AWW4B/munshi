@@ -10,7 +10,7 @@ export function renderLogin(root, { api, onSuccess, title, notice }) {
   function paint() {
     root.replaceChildren(h("div", { class: "login" },
       h("div", { class: "brand login-brand" }, brandMark(), h("span", null, title ?? "Munshi")),
-      h("main", { class: "login-main" }, mode === "login" ? loginForm() : joinForm()),
+      h("main", { class: "login-main" }, mode === "login" ? loginForm() : (mode === "signup" ? signupForm() : joinForm())),
       h("footer", { class: "login-foot" },
         h("p", { class: "faint" }, icon("lock", 14), t("Your records stay on your shop computer.")),
         h("button", { class: "link-btn", type: "button", onclick: () => setLang(getLang() === "ur" ? "en" : "ur") }, getLang() === "ur" ? "English" : "اردو"))));
@@ -39,8 +39,59 @@ export function renderLogin(root, { api, onSuccess, title, notice }) {
       h("div", { class: "field" }, h("label", { for: "u" }, t("Username")), username),
       h("div", { class: "field" }, h("label", { for: "p" }, t("Password")), password),
       error, submit);
-    return [h("div", null, h("h1", null, t("Welcome back")), h("p", { class: "muted" }, t("Log in to see your shop."))), form,
-      h("button", { class: "link-btn", type: "button", onclick: () => { mode = "join"; notice = null; paint(); } }, t("I have an invitation code"))];
+    return [
+      h("div", null, h("h1", null, t("Welcome back")), h("p", { class: "muted" }, t("Log in to see your shop."))),
+      form,
+      h("div", { class: "login-links", style: "display: flex; flex-direction: column; gap: 8px; margin-top: 16px;" },
+        h("button", { class: "link-btn", type: "button", onclick: () => { mode = "signup"; notice = null; paint(); } }, t("Create a new shop account")),
+        h("button", { class: "link-btn", type: "button", onclick: () => { mode = "join"; notice = null; paint(); } }, t("I have an invitation code"))
+      )
+    ];
+  }
+
+  function signupForm() {
+    const error = h("p", { class: "field-error", role: "alert", hidden: true });
+    const shop = h("input", { class: "input", id: "s-shop", required: true, maxlength: 100, autocomplete: "organization", dir: "auto" });
+    const phone = h("input", { class: "input", id: "s-phone", type: "tel", maxlength: 20, autocomplete: "tel", dir: "ltr", placeholder: "0300 1234567" });
+    const username = h("input", { class: "input", id: "s-user", required: true, minlength: 3, maxlength: 32, autocomplete: "username", autocapitalize: "none", spellcheck: false });
+    const password = h("input", { class: "input", id: "s-pass", type: "password", required: true, minlength: MIN_PASSWORD, maxlength: 256, autocomplete: "new-password" });
+    const submit = h("button", { class: "btn btn-primary btn-lg", type: "submit" }, t("Create account"));
+    const form = h("form", { class: "login-form", onsubmit: async (e) => {
+      e.preventDefault();
+      error.hidden = true;
+      setBusy(submit, true);
+      try {
+        const res = await api.post("/api/auth/signup", {
+          shop_name: shop.value.trim(),
+          username: username.value.trim(),
+          password: password.value,
+          phone: phone.value.trim() || undefined,
+        });
+        if (res?.token) {
+          api.token.set(res.token);
+          onSuccess();
+        } else {
+          await api.login(username.value.trim(), password.value);
+          onSuccess();
+        }
+      } catch (err) {
+        error.textContent = err.status === 409 ? t("That username is taken. Choose another.")
+          : err.status === 429 ? t("Too many signup attempts. Please try again later.")
+          : err.status === 404 ? t("New accounts are created on Munshi Cloud (https://munshi-api-fast.duckdns.org).")
+          : err.message || t("Could not create account. Please check the details.");
+        error.hidden = false;
+      } finally { setBusy(submit, false); }
+    } },
+      h("div", { class: "field" }, h("label", { for: "s-shop" }, t("Shop name")), shop),
+      h("div", { class: "field" }, h("label", { for: "s-phone" }, t("Phone number (for WhatsApp updates)")), phone),
+      h("div", { class: "field" }, h("label", { for: "s-user" }, t("Choose a username")), username, h("p", { class: "hint" }, t("3 to 32 letters, numbers, dots or dashes."))),
+      h("div", { class: "field" }, h("label", { for: "s-pass" }, t("Choose a password")), password, h("p", { class: "hint" }, t("At least {n} characters.", { n: MIN_PASSWORD }))),
+      error, submit);
+    return [
+      h("div", null, h("h1", null, t("Create your account")), h("p", { class: "muted" }, t("Start managing your shop with Munshi."))),
+      form,
+      h("button", { class: "link-btn", type: "button", onclick: () => { mode = "login"; paint(); } }, t("Back to log in"))
+    ];
   }
 
   function joinForm() {
