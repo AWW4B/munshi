@@ -68,16 +68,3 @@ CREATE TABLE ai_memory_events (
 CREATE INDEX ai_memory_events_request ON ai_memory_events(request_id);
 CREATE INDEX ai_memory_events_item ON ai_memory_events(item_id);
 CREATE TABLE ai_stage_timings (request_id VARCHAR2(400 CHAR) NOT NULL, stage VARCHAR2(400 CHAR) NOT NULL, duration_ms NUMBER(19), PRIMARY KEY (request_id, stage));
-
--- columns added to ai_calls after it was first written
-ALTER TABLE ai_calls ADD (cached_tokens NUMBER(19) DEFAULT 0);
-ALTER TABLE ai_calls ADD (reasoning_tokens NUMBER(19) DEFAULT 0);
-
--- columns added to ai_requests after it was first written
-ALTER TABLE ai_requests ADD (cached_tokens NUMBER(19) DEFAULT 0);
-ALTER TABLE ai_requests ADD (reasoning_tokens NUMBER(19) DEFAULT 0);
-ALTER TABLE ai_requests ADD (key_month VARCHAR2(400 CHAR));
-ALTER TABLE ai_requests ADD (query_ct BLOB);
-ALTER TABLE ai_requests ADD (transcript_ct BLOB);
-ALTER TABLE ai_requests ADD (interpretation_ct BLOB);
-ALTER TABLE ai_requests ADD (output_ct BLOB);

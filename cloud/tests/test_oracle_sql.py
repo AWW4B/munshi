@@ -238,8 +238,20 @@ def test_a_script_splits_into_one_statement_per_object():
 
 
 # ---------------------------------------------------------------------------- the generated files
-def test_the_committed_ddl_matches_the_schema_the_code_declares():
-    """If this fails, a schema constant changed and `python scripts/generate_oracle_sql.py` was not re-run."""
+def _all_migrations(target: str) -> str:
+    """Every migration for one database, in version order: what a fresh database ends up having run."""
+    from munshi_cloud.db.oracle_setup import sql_files
+
+    return "\n".join(path.read_text(encoding="utf-8") for _, path in sql_files(target))
+
+
+def test_every_declared_index_and_trigger_is_created_by_some_migration():
+    """Indexes and triggers, matched as whole statements across every migration file.
+
+    Tables are deliberately not matched this way any more. Released migrations are frozen (sql/released.json), so a
+    column added to a SCHEMA constant arrives as an ALTER TABLE in a later file, and the original CREATE TABLE will
+    never again equal the constant's text. Tables are checked column by column instead, in
+    test_migration_lock.test_every_declared_column_is_created_by_some_migration."""
     import importlib.util
     from pathlib import Path
 
@@ -251,13 +263,17 @@ def test_the_committed_ddl_matches_the_schema_the_code_declares():
     declared = {target: [] for target in ("core", "logs")}
     for label, schema in generator.schemas():
         for statement in ora.translate_script(schema):
-            if statement.strip() and label != "schema_migrations":
-                declared[generator.target_of(statement)].append(_squash(statement))
+            if not statement.strip() or label == "schema_migrations":
+                continue
+            if re.match(r"\s*CREATE\s+TABLE\b", statement, re.IGNORECASE):
+                continue
+            declared[generator.target_of(statement)].append(_squash(statement))
 
     for target, statements in declared.items():
-        committed = (root / "cloud" / "munshi_cloud" / "sql" / target / "001_initial.sql").read_text(encoding="utf-8")
-        missing = [s for s in statements if s not in _squash(committed)]
-        assert not missing, f"sql/{target}/001_initial.sql is out of date; re-run scripts/generate_oracle_sql.py. First missing: {missing[0][:120]}"
+        committed = _squash(_all_migrations(target))
+        missing = [s for s in statements if s not in committed]
+        assert not missing, (f"sql/{target}/ has no migration creating: {missing[0][:120]}. Add it in the next "
+                             f"numbered file; released files cannot change.")
 
 
 def _squash(text: str) -> str:
@@ -268,9 +284,8 @@ def test_no_committed_ddl_statement_declares_a_wide_composite_index_key():
     """Oracle refuses an index key wider than roughly 6400 bytes. Three VARCHAR2(400 CHAR) columns is the ceiling."""
     from pathlib import Path
 
-    root = Path(__file__).resolve().parents[2]
     for target in ("core", "logs"):
-        text = (root / "cloud" / "munshi_cloud" / "sql" / target / "001_initial.sql").read_text(encoding="utf-8")
+        text = _all_migrations(target)
         for match in re.finditer(r"(?:PRIMARY KEY|CREATE (?:UNIQUE )?INDEX \w+ ON \w+)\s*\(([^)]*)\)", text):
             assert len(match.group(1).split(",")) <= 3, f"{target}: {match.group(0)[:90]} has too many key columns"
 
@@ -279,10 +294,11 @@ def test_no_committed_ddl_statement_indexes_a_clob():
     """A CLOB cannot be an index key, or compared with =. Catching it here beats catching it on the VM."""
     from pathlib import Path
 
-    root = Path(__file__).resolve().parents[2]
     for target in ("core", "logs"):
-        text = (root / "cloud" / "munshi_cloud" / "sql" / target / "001_initial.sql").read_text(encoding="utf-8")
+        text = _all_migrations(target)
         clobs = {table: set() for table in re.findall(r"CREATE TABLE (\w+)", text)}
+        for table, column in re.findall(r"ALTER TABLE (\w+) ADD \((\w+) CLOB\b", text):
+            clobs.setdefault(table, set()).add(column)
         for block in re.finditer(r"CREATE TABLE (\w+)\s*\((.*?)\);", text, re.DOTALL):
             for name in re.findall(r"(\w+)\s+CLOB\b", block.group(2)):
                 clobs[block.group(1)].add(name)

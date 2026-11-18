@@ -200,9 +200,15 @@ def test_every_late_added_column_is_in_the_oracle_ddl():
 
     from munshi_cloud.observability import NEW_COLUMNS
 
-    root = pathlib.Path(__file__).resolve().parents[2]
-    ddl = "\n".join((root / "cloud" / "munshi_cloud" / "sql" / target / "001_initial.sql").read_text(encoding="utf-8")
-                    for target in ("core", "logs"))
+    from munshi_cloud.db.oracle_setup import sql_files
+
+    # Per table, not a word search over the whole file: key_month is an original column of several Logs tables, so
+    # finding the word anywhere proved nothing about ai_requests -- which is how this check stayed green while the
+    # VM's ai_requests had no key_month at all.
     for table, columns in NEW_COLUMNS.items():
+        ddl = "\n".join(path.read_text(encoding="utf-8") for target in ("core", "logs") for _, path in sql_files(target))
+        create = re.search(rf"CREATE TABLE {table} \((.*?)\);", ddl, re.DOTALL)
+        added = set(re.findall(rf"ALTER TABLE {table} ADD \((\w+) ", ddl))
         for column in columns:
-            assert re.search(rf"\b{column}\b", ddl), f"{table}.{column} is in NEW_COLUMNS but not in any DDL file"
+            in_create = bool(create and re.search(rf"\b{column}\b", create.group(1)))
+            assert in_create or column in added, f"{table}.{column} is in NEW_COLUMNS but no migration creates it"

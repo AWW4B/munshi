@@ -20,8 +20,9 @@ import pytest
 from munshi_cloud.db import oracle_sql as ora
 
 ROOT = Path(__file__).resolve().parents[2]
-FILES = {"core": ROOT / "cloud" / "munshi_cloud" / "sql" / "core" / "001_initial.sql",
-         "logs": ROOT / "cloud" / "munshi_cloud" / "sql" / "logs" / "001_initial.sql"}
+# Every migration file, keyed "target/name", so a later file is held to the same grammar as the first.
+FILES = {path.relative_to(ROOT / "cloud" / "munshi_cloud" / "sql").as_posix(): path
+         for path in sorted((ROOT / "cloud" / "munshi_cloud" / "sql").glob("*/*.sql"))}
 
 CONSTRAINT = r"NOT\s+NULL|PRIMARY\s+KEY|UNIQUE|CHECK|REFERENCES"
 

@@ -149,8 +149,9 @@ def test_a_reported_statement_carries_no_values_from_the_schema():
 
 
 def test_both_databases_ddl_can_be_applied_against_the_stand_in():
-    for target in ("core", "logs"):
+    """A fresh database runs every migration in order: Core has one, Logs has two."""
+    for target, expected in (("core", [1]), ("logs", [1, 2])):
         steps: list[Step] = []
         _, applied = setup._apply(FakeCursor(), target, steps)
-        assert applied == [1], target
+        assert applied == expected, target
         assert all(step.ok for step in steps), [s.detail for s in steps if not s.ok]

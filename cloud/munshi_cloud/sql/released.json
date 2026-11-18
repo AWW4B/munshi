@@ -1,0 +1,13 @@
+{
+  "_comment": [
+    "Migration files that have been applied to a real database. NEVER edit one of these: db-migrate decides",
+    "what to run by version number alone, so a database already at that version will never see the edit.",
+    "Put the change in the next numbered file instead. cloud/tests/test_migration_lock.py enforces this.",
+    "Hashes are SHA-256 of the file with CRLF normalised to LF."
+  ],
+  "released": {
+    "core/001_initial.sql": "5f7d990536b9bd39b923a1f523b9e6cc98109b47afc176b68f8a3e611302da88",
+    "logs/001_initial.sql": "2209886c38c1018cb1518f2d466f5d5e69390b992568cb12163375f422ae41da",
+    "logs/002_observability_columns.sql": "57d93777ef38a93be7f0c9ab2e064025784c87570eead68d240e45181b22b3d0"
+  }
+}
