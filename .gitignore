@@ -33,3 +33,7 @@ tnsnames.ora
 sqlnet.ora
 keystore.jks
 truststore.jks
+
+# Deployment bundles built for the VM
+*.tar.gz
+*.tgz

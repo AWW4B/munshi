@@ -1,0 +1,36 @@
+# The server runs on Ubuntu. A file that reaches it with Windows CRLF line endings breaks in ways that are hard to
+# read: a systemd unit silently ignores the line, a shell script fails with "bad interpreter: ... ^M", and a .sql
+# file hands Oracle a stray carriage return. So everything that is read by a machine on Linux is stored and checked
+# out with LF, whatever the developer's platform does.
+
+# Let git decide what is text, and normalise it.
+* text=auto
+
+# ... and for these, never anything but LF, on every platform.
+*.py       text eol=lf
+*.sql      text eol=lf
+*.toml     text eol=lf
+*.service  text eol=lf
+*.timer    text eol=lf
+*.template text eol=lf
+*.md       text eol=lf
+*.json     text eol=lf
+*.sh       text eol=lf
+
+# Windows-only files that are expected to have CRLF.
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+*.ps1      text eol=crlf
+
+# Binary: never touched.
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.ico      binary
+*.woff     binary
+*.woff2    binary
+*.ttf      binary
+*.otf      binary
+*.zip      binary
+*.sqlite   binary
+*.pdf      binary
