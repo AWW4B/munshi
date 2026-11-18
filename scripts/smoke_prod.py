@@ -1,8 +1,8 @@
 """Prove a running Munshi server works, from outside it. Written to be run later, when the VM is up.
 
     # with the SSH tunnel open (see deploy/TESTING.md)
-    python scripts/smoke_prod.py --base http://localhost:8080
-    python scripts/smoke_prod.py --base http://localhost:8080 --username <user> --password-env SMOKE_PASSWORD
+    python scripts/smoke_prod.py --base-url http://localhost:8080
+    python scripts/smoke_prod.py --base-url http://localhost:8080 --username <user> --password-env SMOKE_PASSWORD
 
 It talks HTTP only. It never connects to a database, never reads a wallet, and never needs a credential of its own
 beyond the account you give it. Without an account it runs the checks that need no sign-in and says which it
@@ -51,7 +51,7 @@ def call(base: str, path: str, *, method: str = "GET", body=None, token: str | N
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 - the base URL is the operator's own
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             raw, status, headers = response.read(), response.status, dict(response.headers)
     except urllib.error.HTTPError as exc:
         raw, status, headers = exc.read(), exc.code, dict(exc.headers)
@@ -65,12 +65,12 @@ def call(base: str, path: str, *, method: str = "GET", body=None, token: str | N
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke-test a running Munshi server over HTTP.")
-    parser.add_argument("--base", required=True, help="http://localhost:8080 through the SSH tunnel, or https://api.example.com")
+    parser.add_argument("--base-url", required=True, help="http://localhost:8080 through the SSH tunnel, or https://munshi-api-fast.duckdns.org")
     parser.add_argument("--username", default="", help="an existing account; without it the signed-in checks are skipped")
     parser.add_argument("--password-env", default="SMOKE_PASSWORD", help="the environment variable holding that account's password")
     parser.add_argument("--ask", action="store_true", help="also ask the assistant one question (uses a real AI request and costs money)")
     args = parser.parse_args(argv)
-    base = args.base.rstrip("/")
+    base = args.base_url.rstrip("/")
     out = Result()
 
     # ---------------------------------------------------------------- reachable and healthy
@@ -119,12 +119,12 @@ def main(argv: list[str] | None = None) -> int:
     out.add("Session accepted", status == 200, f"{status}")
 
     if args.ask:
-        status, body, _ = call(base, "/api/assistant/ask", method="POST", body={"question": "What can you do?"}, token=token)
+        status, body, _ = call(base, "/api/ask", method="POST", body={"question": "What can you do?"}, token=token)
         out.add("Assistant", status in (200, 501), f"{status}" + ("" if status != 501 else " (no provider configured, which is a valid answer)"))
 
     # The usage row for this session is written to the Logs database through a queue, so it may lag a moment.
     time.sleep(2)
-    status, body, _ = call(base, "/api/dev/usage?days=1", token=token)
+    status, body, _ = call(base, "/api/dev/usage/models?days=1", token=token)
     out.add("Usage readable", status in (200, 401, 403), f"{status}" + ("" if status == 200 else " (this account is not a developer, which is fine)"))
 
     status, _, _ = call(base, "/api/auth/logout", method="POST", token=token)
