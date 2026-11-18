@@ -1,20 +1,27 @@
-"""The shop screens' live reads against the real NexoPOS database, through a real connected agent (no fakes between the
-endpoint and SQLite). This is what proves the specs the cloud builds compile and run against the physical schema."""
+"""The shop screens' live reads against the real NexoPOS database, through the real POS agent (no fakes between the
+endpoint and SQLite). This proves the SQL derived from the NexoPOS mapping template runs against NexoPOS's physical
+schema -- its role tables, unit and category lookups, held orders and all -- not only against a fixture shaped like it.
+"""
 
-from test_end_to_end import OWNER_PASSWORD, STAFF_PASSWORD, cloud, onboard, start_agent, stop  # noqa: F401  (cloud is a fixture)
+from test_end_to_end import OWNER_PASSWORD, STAFF_PASSWORD, cloud, onboard  # noqa: F401  (cloud is a fixture)
 
-from munshi_cloud.api import STORE
+from munshi_agent.pos.agent import PosAgent
+from munshi_cloud.api import POS, STORE
 
 
 async def connected_owner(cloud, shop_db, tmp_path):
+    """The shop server's POS agent, pointed at the NexoPOS database the way the owner would point it."""
     staff = await cloud.login("ops", STAFF_PASSWORD)
     shop = await onboard(cloud, staff, "Bilal")
-    client, task, _ = await start_agent(cloud, tmp_path / "agent", shop_db, shop["code"])
-    return client, task, await cloud.login(shop["owner"], OWNER_PASSWORD)
+    agent = PosAgent(tmp_path / "agent")
+    view = agent.use("file", str(shop_db))
+    assert view["template"] == "nexopos", view.get("problems")
+    cloud.app[POS].agent = agent
+    return agent, await cloud.login(shop["owner"], OWNER_PASSWORD)
 
 
 async def test_every_screen_read_runs_against_the_real_database(cloud, shop_db, tmp_path):
-    client, task, owner = await connected_owner(cloud, shop_db, tmp_path)
+    agent, owner = await connected_owner(cloud, shop_db, tmp_path)
     try:
         status, today = await cloud.call("GET", "/api/today", owner)
         assert status == 200, today
@@ -51,10 +58,11 @@ async def test_every_screen_read_runs_against_the_real_database(cloud, shop_db, 
         sales = (await cloud.call("GET", "/api/entries?kind=sales", owner))[1]["items"]
         assert sales and sales[0]["via"] == "pos" and sales[0]["date"] >= sales[-1]["date"]
 
-        # none of that was a "question": nothing in the quota ledger
+        # none of that was a "question": nothing in the quota ledger, and no model was asked anything
         assert cloud.app[STORE]._one("SELECT COUNT(*) AS n FROM query_log")["n"] == 0
+        assert agent.chat is None
     finally:
-        await stop(client, task)
+        cloud.app[POS].agent = None
 
 
 async def test_pos_reads_are_503_and_munshi_sections_stay_when_the_agent_is_not_connected(cloud, tmp_path):

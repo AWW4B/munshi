@@ -142,22 +142,11 @@ async def test_roles_and_tenant_isolation(desk):
     assert (await desk.call("POST", "/api/import/commit", {}, token=desk.tokens["viewer"]))[0] == 403
 
 
-async def test_pos_discovery_permission_is_explicit_owner_consent(desk):
-    status, out = await desk.call("GET", "/api/pos-discovery/permission", token=desk.tokens["viewer"])
-    assert status == 200 and out["allowed"] is False and out["scope"] == "schema_only"
-    assert out["granted_at"] is None and out["revoked_at"] is None
-
-    assert (await desk.call("POST", "/api/pos-discovery/permission", {"allow": True}, token=desk.tokens["viewer"]))[0] == 403
-
-    status, granted = await desk.call("POST", "/api/pos-discovery/permission", {"allow": True, "note": "customer clicked allow"})
-    assert status == 200 and granted["ok"] is True and granted["allowed"] is True and granted["granted_at"] and granted["revoked_at"] is None
-    assert (await desk.call("GET", "/api/pos-discovery/permission", token=desk.tokens["salesman"]))[1]["allowed"] is True
-
-    status, revoked = await desk.call("POST", "/api/pos-discovery/permission", {"allow": False})
-    assert status == 200 and revoked["allowed"] is False and revoked["revoked_at"]
-
-    actions = [r["action"] for r in desk.app[STORE]._all("SELECT action FROM audit_log ORDER BY id")]
-    assert "pos_discovery.grant" in actions and "pos_discovery.revoke" in actions
+async def test_the_pos_discovery_permission_endpoint_is_gone(desk):
+    """The schema-discovery consent gated the old cloud-driven mapping. The owner now reviews the mapping on the desktop,
+    and nothing about the shop's schema reaches the cloud, so there is no consent left to record."""
+    async with desk.http.get(desk.url + "/api/pos-discovery/permission", headers={"Authorization": f"Bearer {desk.tokens['viewer']}"}) as response:
+        assert response.status in (404, 405)
 
 
 # ------------------------------------------------------------------ scanning a photo

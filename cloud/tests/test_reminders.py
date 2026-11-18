@@ -8,7 +8,7 @@ import pytest
 from conftest import FakeLLM
 from harness import FakeHttp, make_env  # noqa: F401  (fixture)
 from munshi_cloud import jobs, reminders
-from munshi_cloud.api import HUB, MESSAGING, SHOP, STORE
+from munshi_cloud.api import MESSAGING, POS, SHOP, STORE
 from munshi_cloud.messaging import MetaWhatsApp
 from test_messaging import META_ENV, sign
 from test_shopapi import CUSTOMERS, agent
@@ -165,7 +165,7 @@ async def test_roles_and_tenant_isolation(desk):
 
 
 async def test_the_shop_computer_must_be_online_to_find_the_number(make_env):
-    from munshi_cloud.gateway import AgentUnavailable
+    from munshi_cloud.posport import AgentUnavailable
 
     env = await make_env(FakeLLM(), results=lambda spec: AgentUnavailable())
     assert (await env.call("POST", "/api/reminders", {"customer_id": BILAL}))[0] == 503
@@ -307,7 +307,7 @@ async def test_the_job_does_nothing_without_a_provider(desk):
 async def test_weekly_reminders_pick_only_customers_over_sixty_days_once_a_day(make_env):
     env = await configured(make_env)
     await env.call("POST", "/api/settings", {"reminders": {"autoWeekly": True}})
-    env.app[HUB].is_connected = lambda shop_id: True
+    env.app[POS].is_online = _online
     now = at(2026, 11, 13, 10, 30)
     created = await jobs.run_weekly_reminders(env.app, now)
     assert created == 1                                                                              # only Bilal has money owed for over 60 days
@@ -319,7 +319,7 @@ async def test_weekly_reminders_pick_only_customers_over_sixty_days_once_a_day(m
 
 async def test_weekly_reminders_respect_opt_out_the_cap_and_the_switch(make_env):
     env = await configured(make_env)
-    env.app[HUB].is_connected = lambda shop_id: True
+    env.app[POS].is_online = _online
     assert await jobs.run_weekly_reminders(env.app, at(2026, 11, 13, 10, 30)) == 0                    # autoWeekly is off by default
     await env.call("POST", "/api/settings", {"reminders": {"autoWeekly": True, "maxPerWeek": 1}})
     env.app[SHOP].opt_out(env.tenant["id"], "923001112223")
@@ -347,3 +347,8 @@ async def test_retention_removes_what_is_past_its_time(make_env):
     removed = await jobs.run_retention(env.app, now)
     assert removed["sessions"] == 1 and removed["invites"] == 1
     assert store._one("SELECT status FROM invites")["status"] == "expired"
+
+
+async def _online(shop_id):
+    """The shop computer's POS agent, as if it were connected to a database."""
+    return True

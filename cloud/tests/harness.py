@@ -1,4 +1,4 @@
-"""Shared harness for the API-level tests: a real app with a scripted model and a scripted shop agent, no network."""
+"""Shared harness for the API-level tests: a real app with a scripted model and a scripted POS agent, no network."""
 
 import json
 
@@ -6,7 +6,7 @@ import aiohttp
 import pytest
 from aiohttp.test_utils import TestServer
 from conftest import FakeLLM
-from munshi_cloud.api import HUB, STORE
+from munshi_cloud.api import POS, STORE
 from munshi_cloud.app import Settings, create_app
 from munshi_cloud.security import hash_password
 
@@ -76,7 +76,7 @@ async def make_env(tmp_path):
                 raise item
             return json.loads(json.dumps(item))
 
-        app[HUB].query = fake_query
+        app[POS].query = fake_query
         server = TestServer(app)
         await server.start_server()
         http = aiohttp.ClientSession()

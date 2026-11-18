@@ -147,16 +147,18 @@ async def test_behind_an_untrusted_peer_the_header_cannot_buy_a_fresh_bucket(tmp
     assert statuses[10] == 429, "a forged header from an untrusted peer bought a fresh bucket"
 
 
-async def test_the_agent_websocket_gateway_sees_the_real_client(cloud_client, caplog):
-    """The gateway reads request.remote after the WebSocket upgrade. The upgrade must work on the cloned request, and
-    the address it logs must be the client's, not the proxy's."""
-    with caplog.at_level(logging.WARNING):
-        async with cloud_client.ws_connect("/agent/ws", headers={"X-Forwarded-For": "198.51.100.42"}) as ws:
-            await ws.send_json({"type": "not-a-hello"})
-            reply = await ws.receive_json(timeout=5)
-    assert reply.get("type") == "hello_rejected" or "reject" in str(reply).lower(), reply
-    assert "198.51.100.42" in caplog.text, "the gateway should log the forwarded client address"
-    assert "from 127.0.0.1" not in caplog.text
+async def test_enrollment_attempts_are_limited_per_real_client(cloud_client):
+    """The agent enrollment endpoint limits attempts by client address. Behind Caddy that must be the caller's, not the
+    proxy's, or one person's typos would lock out every shop in the country."""
+    async def attempt(ip):
+        response = await cloud_client.post("/api/agent/enroll", json={"code": "WRONG-CODE", "agent_version": "2.0.0"},
+                                           headers={"X-Forwarded-For": ip})
+        return response.status
+
+    for _ in range(5):
+        assert await attempt("198.51.100.10") == 401
+    assert await attempt("198.51.100.10") == 429, "the sixth try from one address should be refused"
+    assert await attempt("198.51.100.11") == 401, "a different client must have its own bucket"
 
 
 async def test_every_handler_reads_the_real_client(tmp_path):
