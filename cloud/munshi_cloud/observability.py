@@ -215,6 +215,18 @@ def _by_layer(entries: list[dict]) -> dict:
 
 
 def ensure_columns(store) -> None:
-    """Add columns introduced after a database was first created (CREATE TABLE IF NOT EXISTS cannot)."""
+    """Make sure the columns added after a database was first created are there.
+
+    On SQLite and PostgreSQL the store adds them, because CREATE TABLE IF NOT EXISTS cannot. On Oracle the
+    application user has no DDL rights, so the store checks instead and warns (see LogStore). Either way this must
+    never be the reason a server refuses to start: a store that cannot do either says so and the server goes on."""
+    checker = getattr(store, "add_columns_if_missing", None)
+    if checker is None:
+        log.warning("%s cannot check for late-added columns; the observability tables are assumed to be current",
+                    type(store).__name__)
+        return
     for table, columns in NEW_COLUMNS.items():
-        store.add_columns_if_missing(table, columns)
+        try:
+            checker(table, columns)
+        except Exception:  # noqa: BLE001 - reported, never raised: this runs during start-up
+            log.warning("could not check the columns of %s", table, exc_info=True)

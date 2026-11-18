@@ -198,6 +198,38 @@ def run_setup(options: SetupOptions) -> SetupResult:
 
 
 # ------------------------------------------------------------------ doctor
+def _startup_step() -> Step:
+    """Build the whole application, exactly as `serve` does, and throw it away without binding a port.
+
+    This is the check that was missing. Every other check said the databases were fine, and the server still would
+    not start, because an object the application asks for at construction time was not there -- LogStore had no
+    add_columns_if_missing, and nothing exercised that path until systemd did. create_app() touches the stores, the
+    telemetry tables, the key service, the assistant and every route, so a crash in any of them shows up here, on
+    the operator's terminal, with the traceback, instead of in a restart loop."""
+    from .app import Settings, create_app
+
+    application = None
+    try:
+        application = create_app(Settings.from_env())
+        routes = len(list(application.router.routes()))
+        return Step("Application start-up", True, f"built without binding a port; {routes} routes")
+    except Exception as exc:  # noqa: BLE001 - the whole point is to report it rather than die
+        return Step("Application start-up", False, f"{type(exc).__name__}: {str(exc).splitlines()[0][:200]}")
+    finally:
+        # The stores opened by create_app are closed by its cleanup context, which never runs for an app that is
+        # never served. Close what can be closed so doctor does not leave a pool or a writer thread behind.
+        if application is not None:
+            from .api import LOGS, STORE
+
+            for key in (LOGS, STORE):          # the logs writer first: it flushes into the database the store owns
+                closer = getattr(application.get(key), "close", None)
+                if closer is not None:
+                    try:
+                        closer()
+                    except Exception:  # noqa: BLE001
+                        pass
+
+
 def run_doctor(env=None) -> list[Step]:
     env = os.environ if env is None else env
     steps: list[Step] = []
@@ -247,6 +279,7 @@ def run_doctor(env=None) -> list[Step]:
         steps.append(Step("Redis", True, "not configured: rate limits and the shop relay stay in one process"))
     kms = env.get("MUNSHI_KMS", "").strip().lower() or ("local" if env.get("MUNSHI_ENV", "development") == "development" else "aws")
     steps.append(Step("Key service", True, kms))
+    steps.append(_startup_step())
     from .aiconfig import PROVIDER_KEY_ENV
 
     keys = sorted(name for name in PROVIDER_KEY_ENV.values() if env.get(name))

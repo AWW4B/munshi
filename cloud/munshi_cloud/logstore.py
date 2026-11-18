@@ -77,6 +77,39 @@ class LogStore:
             log.warning("%s (dropped=%d failed=%d)", message, self.dropped, self.failed, exc_info=True)
 
     # ---------------------------------------------------------------- Store's surface
+    @property
+    def dialect(self) -> str:
+        return getattr(self.db, "dialect", "unknown")
+
+    def add_columns_if_missing(self, table: str, columns: dict[str, str]) -> None:
+        """CHECK that the columns are there. Never add them.
+
+        On the Core and Logs databases the application user holds no DDL rights at all -- the tables belong to a
+        schema owner that nothing can log in as. So the ALTER TABLE that Store runs here would be refused even if it
+        were attempted, and attempting it is how this crashed on the VM in the first place: LogStore simply had no
+        such method.
+
+        A missing column is a real problem, but it is a deployment problem: the fix is to run db-migrate, not to let
+        the server rewrite its own schema at start-up. So it is reported once, by name, with the command to run, and
+        the server carries on. A logs column that is absent costs some observability; a server that will not start
+        costs the shop its till."""
+        reader = getattr(self.db, "columns", None)
+        if reader is None:
+            log.debug("the logs database cannot list its columns; not checking %s", table)
+            return
+        try:
+            present = {name.lower() for name in reader(table)}
+        except Exception:  # noqa: BLE001 - an unreachable logs database is not a reason to refuse to start
+            self._complain(f"could not read the columns of {table} to check the schema")
+            return
+        missing = [name for name in columns if name.lower() not in present]
+        if missing:
+            log.warning(
+                "the logs database is behind this version of Munshi: %s is missing %s. "
+                "Usage logging will drop those values until you run: python -m munshi_cloud db-migrate --target logs",
+                table, ", ".join(sorted(missing)),
+            )
+
     def extend(self, schema: str) -> None:
         try:
             self.db.extend(schema)

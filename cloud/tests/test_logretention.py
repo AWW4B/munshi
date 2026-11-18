@@ -110,7 +110,7 @@ def test_the_cutoff_is_the_period_before_now():
 
 def test_a_dry_run_issues_nothing():
     class Exploding:
-        def _tx(self):
+        def sync_tx(self):
             raise AssertionError("a dry run must not open a transaction")
 
     assert purge(Exploding(), {}, dry_run=True)
@@ -181,7 +181,7 @@ def test_a_failing_table_is_reported_and_the_others_still_run():
         def __init__(self):
             self.ran = []
 
-        def _tx(self):
+        def sync_tx(self):
             from contextlib import contextmanager
 
             @contextmanager
@@ -190,6 +190,7 @@ def test_a_failing_table_is_reported_and_the_others_still_run():
                     if "query_log" in sql:
                         raise RuntimeError("ORA-01031: insufficient privileges")
                     self.ran.append(sql)
+                    return type("C", (), {"rowcount": 0})()
 
                 yield type("C", (), {"rowcount": 0, "execute": staticmethod(execute)})()
 
@@ -207,7 +208,7 @@ def test_a_failing_table_is_reported_and_the_others_still_run():
 
 def test_purge_never_raises_even_when_the_database_is_entirely_gone():
     class Down:
-        def _tx(self):
+        def sync_tx(self):
             raise RuntimeError("the logs database is unreachable")
 
     removed = purge(Down(), {})

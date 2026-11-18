@@ -136,7 +136,7 @@ def purge(store, env=None, privacy_retention_days: int | None = None, now: float
     removed: dict[str, int] = {}
     if dry_run:
         return {rule.table: 0 for rule, _, _ in plan(env, privacy_retention_days, now)}
-    write = getattr(store, "sync_tx", None) or store._tx
+    write = store.sync_tx
     for rule, statement, params in plan(env, privacy_retention_days, now):
         try:
             with write() as cursor:

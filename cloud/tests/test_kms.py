@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 pytest.importorskip("cryptography")
@@ -51,11 +53,51 @@ def test_signature_verifies_with_the_published_public_key(local):
 
 
 def test_local_kms_refuses_outside_development(tmp_path, monkeypatch):
+    """Unchanged behaviour: without MUNSHI_KMS_ALLOW_LOCAL the local key service will not run in production."""
     for name in ("staging", "production"):
         monkeypatch.setenv("MUNSHI_ENV", name)
-        with pytest.raises(SecretsError, match="development only"):
+        monkeypatch.delenv("MUNSHI_KMS_ALLOW_LOCAL", raising=False)
+        with pytest.raises(SecretsError, match="not the default outside development"):
             LocalKms(tmp_path / "kms")
         monkeypatch.delenv("MUNSHI_KMS", raising=False)
+
+
+def test_the_refusal_names_all_three_ways_out(tmp_path, monkeypatch):
+    monkeypatch.setenv("MUNSHI_ENV", "production")
+    monkeypatch.delenv("MUNSHI_KMS_ALLOW_LOCAL", raising=False)
+    with pytest.raises(SecretsError) as raised:
+        LocalKms(tmp_path / "kms")
+    message = str(raised.value)
+    for way_out in ("MUNSHI_KMS=aws", "MUNSHI_KMS_ALLOW_LOCAL=1", "MUNSHI_PRIVACY_LOG_CONTENT=none"):
+        assert way_out in message
+
+
+def test_local_kms_runs_in_production_when_the_operator_says_so(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("MUNSHI_ENV", "production")
+    with caplog.at_level("WARNING", logger="munshi.kms"):
+        kms = LocalKms(tmp_path / "kms", env={"MUNSHI_KMS_ALLOW_LOCAL": "1"})
+    assert kms.name == "local"
+    # The warning has to say what the operator has taken on, or the flag is a silent downgrade.
+    warning = " ".join(record.getMessage() for record in caplog.records)
+    assert "unreadable" in warning and "Back that folder up" in warning
+
+
+def test_the_key_folder_is_not_readable_by_anyone_else(tmp_path, monkeypatch):
+    monkeypatch.setenv("MUNSHI_ENV", "production")
+    directory = tmp_path / "kms"
+    LocalKms(directory, env={"MUNSHI_KMS_ALLOW_LOCAL": "1"})
+    assert (directory / "master.key").exists()
+    if os.name == "posix":
+        assert directory.stat().st_mode & 0o077 == 0, "the key folder must be owner-only"
+        assert (directory / "master.key").stat().st_mode & 0o077 == 0, "the key file must be owner-only"
+
+
+def test_a_key_written_under_the_flag_still_decrypts_what_it_encrypted(tmp_path, monkeypatch):
+    monkeypatch.setenv("MUNSHI_ENV", "production")
+    first = LocalKms(tmp_path / "kms", env={"MUNSHI_KMS_ALLOW_LOCAL": "1"})
+    key = first.generate_data_key("munshi/content/2026-11")
+    again = LocalKms(tmp_path / "kms", env={"MUNSHI_KMS_ALLOW_LOCAL": "1"})
+    assert again.decrypt_data_key(key.wrapped, "munshi/content/2026-11") == key.plaintext
 
 
 def test_build_kms_defaults(monkeypatch, tmp_path):

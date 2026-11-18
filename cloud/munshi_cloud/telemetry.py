@@ -158,7 +158,7 @@ class Telemetry:
 
     def _write_tx(self):
         """A transaction whose row count is real. On the Logs store that means a direct write, not the queue."""
-        return getattr(self.store, "sync_tx", self.store._tx)()
+        return self.store.sync_tx()
 
     def mark_feedback(self, request_id: str, user_id: str, feedback: str, corrected: bool = False) -> bool:
         with self._write_tx() as c:

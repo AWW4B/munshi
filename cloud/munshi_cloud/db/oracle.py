@@ -193,6 +193,10 @@ class OracleDatabase:
             self._table_cache[table] = info
         return info
 
+    def columns(self, table: str) -> list[str]:
+        """The column names of a table, from Oracle's own catalogue. Used to check a schema, never to change one."""
+        return list(self._table_info(table)[0])
+
     @staticmethod
     def _as_dict(cursor, row) -> dict:
         return {description[0].lower(): value for description, value in zip(cursor.description, row)}

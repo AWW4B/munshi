@@ -3,24 +3,29 @@
 Two backends behind one interface:
   aws    AWS KMS. The master key never leaves KMS. Data keys come from GenerateDataKey and are stored only in wrapped form;
          signing (JWTs, device certificates) calls KMS Sign, so the signing private key is never in this process.
-  local  Development only. A master key and a signing key kept in files under a directory you choose (default .dev/kms). It exists so
-         the whole system runs on a laptop; it refuses to start unless MUNSHI_ENV is `development`.
+  local  A master key and a signing key kept in files under a directory you choose (default .dev/kms). It exists so the whole
+         system runs on a laptop. Outside development it refuses to start unless MUNSHI_KMS_ALLOW_LOCAL=1 accepts the trade:
+         the key is only as safe as the disk, and losing the file makes stored prompt text permanently unreadable.
 
 `encrypt_field` / `decrypt_field` use AES-256-GCM with the caller's associated data, so a ciphertext copied to another row or
 column fails to decrypt (the observability design binds `request_id|column`).
 
 MUNSHI_KMS = aws | local   (default: local in development, aws otherwise)
 MUNSHI_KMS_LOCAL_DIR       local backend key directory
+MUNSHI_KMS_ALLOW_LOCAL=1   permit the local backend outside development, with a warning (see LocalKms)
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
 from .secrets import SecretsError, environment
+
+log = logging.getLogger("munshi.kms")
 
 NONCE_BYTES = 12
 
@@ -65,15 +70,39 @@ def decrypt_field(data_key: bytes, blob: bytes, aad: bytes) -> bytes:
 
 
 class LocalKms:
-    """Development only."""
+    """Keys in a file on this machine. Development by default; production only if the operator insists.
+
+    AWS KMS costs money and needs an account, which is a poor reason for a one-VM pilot to store no encrypted
+    content at all. So production may use the local service -- but only when MUNSHI_KMS_ALLOW_LOCAL=1 says so
+    deliberately, and with a warning in the log every time the server starts, because the trade is real:
+
+      * the key sits on the same disk as the server, so anything that can read the file can read the content it
+        protects. It is mode 600 and owned by the service user, and that is the whole of the protection.
+      * nothing backs it up. Lose the file and every encrypted prompt and answer in the Logs database becomes
+        permanently unreadable -- not deleted, unreadable. See deploy/README.md.
+
+    Without the flag the behaviour is unchanged: start-up refuses, and the operator can either set MUNSHI_KMS=aws or
+    turn content logging off and store no raw text at all."""
 
     name = "local"
 
-    def __init__(self, directory: str | os.PathLike | None = None):
-        if environment() != "development":
-            raise SecretsError("The local key service is for development only. Set MUNSHI_KMS=aws.")
-        self.dir = Path(directory or os.environ.get("MUNSHI_KMS_LOCAL_DIR") or ".dev/kms")
+    def __init__(self, directory: str | os.PathLike | None = None, env=None):
+        env = os.environ if env is None else env
+        if environment() != "development" and (env.get("MUNSHI_KMS_ALLOW_LOCAL") or "").strip() != "1":
+            raise SecretsError(
+                "The local key service keeps its key in a file on this machine, which is not the default outside "
+                "development. Either set MUNSHI_KMS=aws, or set MUNSHI_KMS_ALLOW_LOCAL=1 to accept that the key is "
+                "only as safe as the disk and that losing it makes stored prompt text unreadable, or set "
+                "MUNSHI_PRIVACY_LOG_CONTENT=none so no prompt text is stored at all."
+            )
+        self.dir = Path(directory or env.get("MUNSHI_KMS_LOCAL_DIR") or ".dev/kms")
         self.dir.mkdir(parents=True, exist_ok=True)
+        with_private_mode(self.dir)
+        if environment() != "development":
+            log.warning(
+                "MUNSHI_KMS_ALLOW_LOCAL=1: content-encryption keys are in %s on this machine, not in a key service. "
+                "Back that folder up somewhere else -- losing it makes every stored prompt and answer permanently "
+                "unreadable -- and keep it out of any backup you do not control.", self.dir)
         hashes, serialization, ec, _ = _crypto()
         master = self.dir / "master.key"
         if not master.exists():
@@ -105,9 +134,10 @@ class LocalKms:
 
 
 def with_private_mode(path: Path) -> None:
+    """Owner only. A directory needs the execute bit to be enterable, a file does not."""
     try:
-        path.chmod(0o600)      # on Windows this only clears the read-only flag semantics; the directory ACL is the real control
-    except OSError:
+        path.chmod(0o700 if path.is_dir() else 0o600)
+    except OSError:            # on Windows the ACL is the real control and chmod means almost nothing
         pass
 
 

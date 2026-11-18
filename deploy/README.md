@@ -195,6 +195,44 @@ systemctl show munshi -p MemoryCurrent
 free -h
 ```
 
+## 9a. The content-encryption key, and backing it up
+
+Only relevant if `MUNSHI_PRIVACY_LOG_CONTENT` is `full` or `redacted`, which means prompt and answer text is stored.
+That text is encrypted, and the key comes from one of two places:
+
+| `MUNSHI_KMS` | Where the key lives | Cost |
+|---|---|---|
+| `aws` | AWS KMS; the key never leaves the service | an AWS account, billed per request |
+| `local` | a file in `/var/lib/munshi/keys` on this VM | nothing |
+
+`local` is refused outside development unless you set `MUNSHI_KMS_ALLOW_LOCAL=1`, and the server logs a warning
+every time it starts under that flag. The reason is worth stating plainly:
+
+- The key is on the same disk as the server. Anything that can read the file can read the content it protects.
+  Mode 600 on the files, 700 on the folder, owned by `munshi`, is the whole of the protection.
+- **Nothing backs it up.** Lose the folder and every encrypted prompt and answer in the Logs database becomes
+  permanently unreadable. The rows are still there; the content inside them is gone. No support, no recovery, no
+  re-derivation.
+
+So back it up, off this VM, before you turn the flag on:
+
+```bash
+sudo tar -czf - -C /var/lib/munshi keys | gpg --symmetric --cipher-algo AES256 -o munshi-keys-$(date +%F).tar.gz.gpg
+# then copy that file somewhere you control, and keep the passphrase somewhere else again
+```
+
+To restore it onto a rebuilt VM:
+
+```bash
+gpg --decrypt munshi-keys-YYYY-MM-DD.tar.gz.gpg | sudo tar -xzf - -C /var/lib/munshi
+sudo chown -R munshi:munshi /var/lib/munshi/keys
+sudo chmod 700 /var/lib/munshi/keys && sudo chmod 600 /var/lib/munshi/keys/*
+```
+
+If none of this appeals, the third option is to store no prompt text at all: set
+`MUNSHI_PRIVACY_LOG_CONTENT=none`, leave `MUNSHI_KMS_ALLOW_LOCAL` unset, and the question does not arise. Usage
+counts, timings and costs are still recorded; only the words are not.
+
 ## 10. Retention for the Logs database
 
 Every table in the Logs database is kept, but the rows are not kept forever, and not for the same length of time.
@@ -315,4 +353,7 @@ sudo systemctl restart munshi
 | `ORA-12506` / `ORA-12543` | The database's access control list does not allow the VM's IP. |
 | `ORA-01017` | The application password in the settings file does not match the one `db-setup` was given. Re-run `db-setup`. |
 | The service restarts repeatedly | `journalctl -u munshi -n 100`. If it is `MemoryMax`, check step 1 really gave you swap. |
+| `The local key service keeps its key in a file on this machine` | Step 9a. Pick one of the three ways out it names. |
+| `the logs database is behind this version of Munshi` | A Logs table is missing a column. Run `db-migrate --target logs`. The server keeps running meanwhile and drops those values. |
+| `ORA-00904: invalid identifier` | The same thing, but on a column the code needs. `db-migrate --target logs`, then `doctor`. |
 | Logins work but no usage appears | The Logs database is unreachable. That is by design: rows are dropped and counted, and the request path is untouched. `doctor` will say why. |

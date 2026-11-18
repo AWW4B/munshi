@@ -139,6 +139,15 @@ class Store:
     def close(self) -> None:
         self.db.close()
 
+    def sync_tx(self):
+        """A transaction whose row count is real.
+
+        On this store every write is already direct, so it is just `_tx`. It exists because LogStore's `_tx` queues
+        the statements for a background thread and cannot report how many rows changed -- so the two callers that
+        need a count (marking feedback, purging) ask for `sync_tx`, and get a straight answer from either object.
+        """
+        return self._tx()
+
     def add_columns_if_missing(self, table: str, columns: dict[str, str]) -> None:
         """Add columns to an existing table (names come from our own code, never from users). Idempotent on both engines."""
         if self.dialect == "postgresql":
