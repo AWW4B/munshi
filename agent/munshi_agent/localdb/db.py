@@ -36,6 +36,7 @@ class ShopDatabase:
         if key is None and not allow_plaintext:
             raise EncryptionUnavailable("Refusing to open the shop database without a key. Plain files are only for development.")
         self.encryption = "sqlcipher" if key is not None else "none"
+        self._key = key                                     # kept only to open read-only connections for the POS agent
         driver = sqlcipher3 if key is not None else sqlite3
         self._conn = driver.connect(str(self.path), check_same_thread=False, isolation_level=None)
         if key is not None:
@@ -103,6 +104,23 @@ class ShopDatabase:
     def audit(self, action: str, detail: str = "", actor: str | None = None) -> None:
         with self.tx() as c:
             c.execute("INSERT INTO local_audit (at, actor, action, detail) VALUES (?,?,?,?)", (time.time(), actor, action, detail[:2000]))
+
+    @contextmanager
+    def reader(self):
+        """A separate, read-only connection to this database, for the POS agent's queries.
+
+        The agent's authorizer and query_only protect the data; a connection of its own also keeps its long reads from
+        holding the lock that the app's writes need. It is opened and closed per use."""
+        driver = sqlcipher3 if self._key is not None else sqlite3
+        conn = driver.connect(str(self.path), check_same_thread=False)
+        try:
+            if self._key is not None:
+                conn.execute(f"PRAGMA key = \"x'{self._key.hex()}'\"")
+            conn.execute("PRAGMA query_only = ON")
+            conn.execute("PRAGMA trusted_schema = OFF")
+            yield conn
+        finally:
+            conn.close()
 
     def checkpoint_and_close(self) -> None:
         with self._lock:

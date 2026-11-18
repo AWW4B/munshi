@@ -1,19 +1,17 @@
 [project]
 name = "munshi-agent"
-version = "1.0.0"
-description = "Munshi shop-PC connector agent (read-only query execution over an outbound WebSocket)"
+version = "2.0.0"
+description = "Munshi shop-PC services: the shop's own encrypted database (localdb) and the POS agent (pos) that answers from the shop's POS data"
 requires-python = ">=3.11"
-dependencies = ["munshi-protocol==1.0.0", "aiohttp>=3.9", "pywin32>=306; sys_platform == 'win32'", "cryptography>=42", "sqlcipher3-wheels>=0.5"]
+dependencies = ["munshi-protocol==1.0.0", "aiohttp>=3.9", "cryptography>=42", "sqlcipher3-wheels>=0.5"]
 
-[project.scripts]
-munshi-agent = "munshi_agent.__main__:main"
+[project.optional-dependencies]
+# Local embeddings for the POS agent's schema index (ONNX on the CPU, no network). Without it a hashing embedder stands in.
+embeddings = ["fastembed>=0.3"]
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["munshi_agent", "munshi_agent.localdb"]
-
-[tool.setuptools.package-data]
-munshi_agent = ["setup_static/*"]
+packages = ["munshi_agent", "munshi_agent.localdb", "munshi_agent.pos"]
