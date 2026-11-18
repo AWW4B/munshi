@@ -44,6 +44,11 @@ LOGS_UPDATABLE = {"ai_requests"}                    # one column (feedback) is s
 #  2264 name already used by an existing constraint
 ALREADY_THERE = (955, 1408, 1430, 1442, 1451, 1920, 2260, 2261, 2264)
 
+# ORA-28007 "the password cannot be reused" is the password policy refusing to set the password the user already
+# has. For setup that is not a failure: it means the settings file and the database already agree, which is the
+# state setup is trying to reach.
+PASSWORD_ALREADY_SET = 28007
+
 
 class SetupError(RuntimeError):
     """Something the operator must fix. The message never contains a secret."""
@@ -95,9 +100,15 @@ def statements(text: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------- running them
-def _is_already_there(exc) -> bool:
+def error_code(exc) -> int | None:
+    """The ORA- number, or None when this is not an Oracle error."""
     error = getattr(exc, "args", [None])[0]
-    return getattr(error, "code", None) in ALREADY_THERE
+    code = getattr(error, "code", None)
+    return code if isinstance(code, int) else None
+
+
+def _is_already_there(exc) -> bool:
+    return error_code(exc) in ALREADY_THERE
 
 
 def _run(cursor, sql: str, *, tolerate_existing: bool = True) -> str:
@@ -147,8 +158,12 @@ def _create_app_user(cursor, app_user: str, password: str) -> str:
             raise SetupError(f"Could not create {app_user}: {_safe(exc)}") from None
     try:
         cursor.execute(f'ALTER USER {app_user} IDENTIFIED BY "{password}"')
-        return "already there, password set to match the environment"
+        return "already there, password set to match the settings file"
     except Exception as exc:  # noqa: BLE001
+        if error_code(exc) == PASSWORD_ALREADY_SET:
+            # The policy will not let this password be set again, because it is already the one in use.
+            # Nothing to do, and nothing wrong.
+            return "already there, password already matches the settings file"
         raise SetupError(f"Could not set the password for {app_user}: {_safe(exc)}") from None
 
 
@@ -210,11 +225,24 @@ def run_setup(target: str, env=None, *, owner: str | None = None, ask=getpass.ge
 
         cursor.execute(f"ALTER SESSION SET CURRENT_SCHEMA = {owner}")
         applied, pending = _apply(cursor, target, steps)
-        steps.append(Step("Schema", True, f"version {applied}" + (f", applied {pending}" if pending else ", already current")))
+        schema_ok = all(step.ok for step in steps)
+        steps.append(Step("Schema", schema_ok, f"version {applied}" + (f", applied {pending}" if pending else ", already current")))
 
+        # A grant on a table the DDL could not create will be refused too. Report them together rather than
+        # stopping, so one run tells the operator everything that is wrong.
+        refused = []
         for sql in grant_statements(target, owner, app_user):
-            _run(cursor, sql)
-        steps.append(Step("Privileges", True, f"{app_user} has CREATE SESSION and data rights only; no DDL, no quota"))
+            try:
+                _run(cursor, sql)
+            except Exception as exc:  # noqa: BLE001
+                code = error_code(exc)
+                what = sql.split(" ON ")[-1].split(" TO ")[0] if " ON " in sql else sql
+                refused.append(f"{what} (ORA-{code:05d})" if code else what)
+        if refused:
+            steps.append(Step("Privileges", False, f"{len(refused)} grant(s) refused: " + ", ".join(refused[:6])
+                                                   + (" ..." if len(refused) > 6 else "")))
+        else:
+            steps.append(Step("Privileges", True, f"{app_user} has CREATE SESSION and data rights only; no DDL, no quota"))
 
         cursor.execute(f"ALTER USER {app_user} DEFAULT TABLESPACE DATA")
         connection.commit()
@@ -305,8 +333,22 @@ def oracle_checks(env=None) -> list[Step]:
     return steps
 
 
+def _first_words(statement: str) -> str:
+    """Enough of a statement to recognise it in a report, with no values in it."""
+    words = re.sub(r"\s+", " ", statement).split("(")[0].strip()
+    return words[:70] + ("..." if len(re.sub(r"\s+", " ", statement)) > len(words) else "")
+
+
 def _apply(cursor, target: str, steps: list[Step]) -> tuple[int, list[int]]:
-    """Run every DDL file this database has not recorded. Returns (highest version, versions applied now)."""
+    """Run every DDL file this database has not recorded.
+
+    It does NOT stop at the first rejected statement. Oracle reports one problem at a time and a schema has many
+    statements, so stopping would mean one trip to the VM per mistake. Every statement is attempted; every failure
+    becomes its own step naming the file, the ORA- number and the statement it was on; and the version is written to
+    schema_migrations only when the whole file went in. A re-run then retries that file from the top, which is safe
+    because "already exists" is tolerated.
+
+    Returns (highest recorded version, versions applied now)."""
     _run(cursor, "CREATE TABLE schema_migrations (version NUMBER(19) PRIMARY KEY, applied_at BINARY_DOUBLE NOT NULL)")
     cursor.execute("SELECT version FROM schema_migrations")
     done = {int(row[0]) for row in cursor.fetchall()}
@@ -314,12 +356,19 @@ def _apply(cursor, target: str, steps: list[Step]) -> tuple[int, list[int]]:
     for version, path in sql_files(target):
         if version in done:
             continue
+        failures = 0
         for statement in statements(path.read_text(encoding="utf-8")):
             try:
                 _run(cursor, statement)
-            except Exception as exc:  # noqa: BLE001
-                head = re.sub(r"\s+", " ", statement)[:80]
-                raise SetupError(f"{path.name}: {_safe(exc)}  (statement: {head}...)") from exc
+            except Exception as exc:  # noqa: BLE001 - collected and reported together, not raised
+                failures += 1
+                code = error_code(exc)
+                steps.append(Step(f"{path.name}: {_first_words(statement)}", False,
+                                  f"ORA-{code:05d} {_safe(exc)}" if code else _safe(exc)))
+        if failures:
+            steps.append(Step(f"DDL {path.name}", False,
+                              f"{failures} statement(s) rejected; version {version} NOT recorded, so a re-run retries the file"))
+            continue
         cursor.execute("INSERT INTO schema_migrations (version, applied_at) VALUES (:1, :2)", [version, time.time()])
         applied.append(version)
         steps.append(Step(f"DDL {path.name}", True, "applied"))

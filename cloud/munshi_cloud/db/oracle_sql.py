@@ -233,25 +233,65 @@ def _column_types(code: str) -> str:
     return code
 
 
+_DEFAULT = re.compile(r"\s+DEFAULT\s+('(?:[^']|'')*'|[-+]?[\w.]+)", re.IGNORECASE)
+_NOT_NULL = re.compile(r"\s+NOT\s+NULL\b", re.IGNORECASE)
+
+
 def _column_definition(part: str) -> str:
-    """One column of a CREATE TABLE, rewritten knowing its name -- which is what decides VARCHAR2 against CLOB."""
+    """One column of a CREATE TABLE, rewritten knowing its name -- which is what decides VARCHAR2 against CLOB.
+
+    It also puts the pieces in the order Oracle insists on. SQLite accepts a column definition in almost any order;
+    Oracle's grammar is fixed:
+
+        name  type  [COLLATE c]  [DEFAULT v]  [NOT NULL]  [inline constraints]
+
+    so `status TEXT NOT NULL DEFAULT 'open' CHECK (...)` -- perfectly good SQLite -- is ORA-03076 in Oracle. This
+    moves DEFAULT in front of NOT NULL and in front of every inline constraint rather than trusting the order the
+    schema happens to be written in.
+    """
     if re.match(r"\s*(PRIMARY\s+KEY|UNIQUE|CHECK|FOREIGN\s+KEY|CONSTRAINT)\b", part, re.IGNORECASE):
-        return _column_types(part)
+        return _map_code(part, _column_types)
     if re.search(r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b", part, re.IGNORECASE):
-        return _column_types(part)
+        return _map_code(part, _column_types)         # an identity column: it takes no DEFAULT of its own
     match = _COLUMN.match(part)
     if not match:
-        return _column_types(part)
+        return _map_code(part, _column_types)
     lead, name, declared, rest = match.group(1), match.group(2), match.group(3).upper(), match.group(4)
+    collate = ""
     if declared == "TEXT":
         oracle = text_type(name)
         if _COLLATE_NOCASE.search(rest):
             rest = _COLLATE_NOCASE.sub("", rest)
             if oracle != "CLOB":                      # Oracle has no collation on a CLOB; case folding moves to the query
-                oracle += " COLLATE BINARY_CI"
+                collate = " COLLATE BINARY_CI"
     else:
         oracle = _SCALARS[declared]
-    return f"{lead}{name} {oracle}{_column_types(rest)}"
+
+    # Take DEFAULT and NOT NULL out of wherever they were written, so they can go back in Oracle's order.
+    default = None
+    found = _DEFAULT.search(rest)
+    if found:
+        default = found.group(1)
+        rest = rest[:found.start()] + rest[found.end():]
+    not_null = bool(_NOT_NULL.search(rest))
+    if not_null:
+        rest = _NOT_NULL.sub("", rest, count=1)
+
+    if default is not None and default.strip() == "''":
+        # In Oracle the empty string IS NULL, so `DEFAULT '' NOT NULL` is a column no INSERT can ever satisfy
+        # (ORA-01400). The faithful translation of "empty unless given" is a nullable column with no default: on
+        # this dialect the application already reads NULL and '' as the same absent value.
+        default, not_null = None, False
+
+    pieces = [f"{name} {oracle}{collate}"]
+    if default is not None:
+        pieces.append(f"DEFAULT {default}")
+    if not_null:
+        pieces.append("NOT NULL")
+    tail = _map_code(rest, _column_types).strip()      # the tail may hold a CHECK list, so keep literals safe
+    if tail:
+        pieces.append(tail)
+    return f"{lead}{' '.join(pieces)}"
 
 
 _PARTIAL_INDEX = re.compile(r"^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+(\w+)\s+ON\s+(\w+)\s*\(([^)]*)\)\s*WHERE\s+(.+)$", re.IGNORECASE | re.DOTALL)
@@ -278,7 +318,9 @@ def _table_body(statement: str) -> str:
     if not match:
         return _map_code(statement, _column_types)
     head, body, tail = match.groups()
-    parts = [_map_code(part, _column_definition) for part in _split_values(body)]
+    # Each column is handled whole, not through _map_code: a DEFAULT's string literal is part of the column
+    # definition and has to be visible to it. _column_definition protects literals itself, for its tail.
+    parts = [_column_definition(part) for part in _split_values(body)]
     return head + ",".join(parts) + tail
 
 

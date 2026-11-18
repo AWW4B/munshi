@@ -120,7 +120,9 @@ def main() -> int:
             else:
                 body.append(line.rstrip().rstrip(";") + ";")
         path = directory / f"{version:03d}_initial.sql"
-        path.write_text("\n".join(body) + "\n", encoding="utf-8")
+        # newline is pinned to a line feed rather than the platform default: these files are read by Oracle
+        # on Linux, and a carriage return at the end of every statement is what a Windows run would ship.
+        path.write_text("\n".join(body) + "\n", encoding="utf-8", newline="\n")
         print(f"wrote {path.relative_to(ROOT).as_posix()} ({len([s for s in statements if not s.startswith('--')]) + 1} statements)")
     return 0
 

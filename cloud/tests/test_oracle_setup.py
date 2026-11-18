@@ -1,0 +1,156 @@
+"""db-setup's behaviour when things are already done, or several things are wrong at once.
+
+Both are real-database lessons. Re-running setup hit ORA-28007 because the password policy will not let a password
+be set to the one already in use, and the DDL stopped at the first rejected statement, which meant one trip to the
+VM per syntax mistake. Neither needs a database to test: the cursor is a stand-in that raises the ORA- numbers.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from munshi_cloud.db import oracle_setup as setup
+from munshi_cloud.db.oracle_setup import PASSWORD_ALREADY_SET, SetupError, Step, error_code
+
+
+class OracleError(Exception):
+    """What oracledb raises: an exception whose first argument carries .code and .message."""
+
+    def __init__(self, code: int, message: str = "oracle said no"):
+        super().__init__(type("Error", (), {"code": code, "message": message})())
+
+
+class FakeCursor:
+    """Accepts statements, and raises the ORA- number the test asked for on the ones it names."""
+
+    def __init__(self, fail: dict[str, int] | None = None, rows=()):
+        self.statements: list[str] = []
+        self.fail = fail or {}
+        self.rows = list(rows)
+
+    def execute(self, sql, params=None):
+        self.statements.append(" ".join(sql.split()))
+        for fragment, code in self.fail.items():
+            if fragment.lower() in sql.lower():
+                raise OracleError(code)
+        return self
+
+    def fetchall(self):
+        return self.rows
+
+
+# ---------------------------------------------------------------------------- error codes
+def test_the_ora_number_is_read_off_an_oracledb_exception():
+    assert error_code(OracleError(28007)) == PASSWORD_ALREADY_SET
+
+
+def test_a_plain_python_exception_has_no_ora_number():
+    assert error_code(ValueError("not oracle")) is None
+
+
+@pytest.mark.parametrize("code", setup.ALREADY_THERE)
+def test_every_tolerated_code_is_treated_as_already_done(code):
+    assert setup._is_already_there(OracleError(code))
+
+
+def test_a_real_syntax_error_is_not_tolerated():
+    assert not setup._is_already_there(OracleError(3076, "unexpected item DEFAULT"))
+
+
+# ---------------------------------------------------------------------------- the application user
+def test_a_new_application_user_is_created():
+    cursor = FakeCursor()
+    assert setup._create_app_user(cursor, "MUNSHI_APP", "a-password") == "created"
+    assert any(statement.startswith("CREATE USER MUNSHI_APP IDENTIFIED BY") for statement in cursor.statements)
+
+
+def test_an_existing_user_has_its_password_set_to_match_the_settings_file():
+    cursor = FakeCursor(fail={"CREATE USER": 1920})
+    assert "password set" in setup._create_app_user(cursor, "MUNSHI_APP", "a-password")
+    assert any(statement.startswith("ALTER USER MUNSHI_APP IDENTIFIED BY") for statement in cursor.statements)
+
+
+def test_a_password_the_policy_refuses_to_reuse_is_a_success_not_a_failure():
+    """ORA-28007 means the password is already the one in the settings file. That is the goal, not an error."""
+    cursor = FakeCursor(fail={"CREATE USER": 1920, "ALTER USER": PASSWORD_ALREADY_SET})
+    assert setup._create_app_user(cursor, "MUNSHI_APP", "a-password") == \
+        "already there, password already matches the settings file"
+
+
+def test_a_genuinely_wrong_password_still_fails_loudly():
+    cursor = FakeCursor(fail={"CREATE USER": 1920, "ALTER USER": 28003})      # password verification failed
+    with pytest.raises(SetupError, match="Could not set the password"):
+        setup._create_app_user(cursor, "MUNSHI_APP", "a-password")
+
+
+def test_no_failure_message_repeats_the_password():
+    cursor = FakeCursor(fail={"CREATE USER": 1017})
+    with pytest.raises(SetupError) as raised:
+        setup._create_app_user(cursor, "MUNSHI_APP", "the-secret-value")
+    assert "the-secret-value" not in str(raised.value)
+
+
+def test_a_password_with_a_double_quote_is_refused_rather_than_breaking_the_statement():
+    with pytest.raises(SetupError, match="double quote"):
+        setup._create_app_user(FakeCursor(), "MUNSHI_APP", 'has"quote')
+
+
+# ---------------------------------------------------------------------------- applying the DDL
+def test_every_rejected_statement_is_reported_in_one_run():
+    """Not one trip to the VM per mistake: name them all, with their ORA- numbers."""
+    cursor = FakeCursor(fail={"CREATE TABLE tenants": 3076, "CREATE TABLE shops": 3076})
+    steps: list[Step] = []
+    setup._apply(cursor, "core", steps)
+    failures = [step for step in steps if not step.ok]
+    assert len([s for s in failures if "ORA-03076" in s.detail]) == 2
+    assert any("tenants" in step.name for step in failures)
+    assert any("shops" in step.name for step in failures)
+
+
+def test_a_file_with_a_rejected_statement_is_not_recorded_as_applied():
+    cursor = FakeCursor(fail={"CREATE TABLE tenants": 3076})
+    steps: list[Step] = []
+    version, applied = setup._apply(cursor, "core", steps)
+    assert applied == []
+    assert not any(statement.startswith("INSERT INTO schema_migrations") for statement in cursor.statements)
+    assert any("NOT recorded" in step.detail for step in steps)
+
+
+def test_a_file_that_went_in_completely_is_recorded():
+    cursor = FakeCursor()
+    steps: list[Step] = []
+    version, applied = setup._apply(cursor, "core", steps)
+    assert applied == [1] and version == 1
+    assert any(statement.startswith("INSERT INTO schema_migrations") for statement in cursor.statements)
+    assert all(step.ok for step in steps)
+
+
+def test_statements_that_already_exist_do_not_count_as_failures():
+    """Every statement comes back ORA-00955: that is what a second run looks like, and it must be clean."""
+    cursor = FakeCursor(fail={"CREATE ": 955})
+    steps: list[Step] = []
+    version, applied = setup._apply(cursor, "core", steps)
+    assert applied == [1]
+    assert all(step.ok for step in steps)
+
+
+def test_a_version_already_recorded_is_skipped_entirely():
+    cursor = FakeCursor(rows=[(1,)])
+    steps: list[Step] = []
+    version, applied = setup._apply(cursor, "core", steps)
+    assert (version, applied) == (1, [])
+    assert not any("CREATE TABLE tenants" in statement for statement in cursor.statements)
+
+
+def test_a_reported_statement_carries_no_values_from_the_schema():
+    name = setup._first_words("CREATE TABLE tenants (  id VARCHAR2(400 CHAR) DEFAULT 'pilot' NOT NULL)")
+    assert name == "CREATE TABLE tenants..."
+    assert "pilot" not in name
+
+
+def test_both_databases_ddl_can_be_applied_against_the_stand_in():
+    for target in ("core", "logs"):
+        steps: list[Step] = []
+        _, applied = setup._apply(FakeCursor(), target, steps)
+        assert applied == [1], target
+        assert all(step.ok for step in steps), [s.detail for s in steps if not s.ok]
