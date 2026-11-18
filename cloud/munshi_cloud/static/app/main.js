@@ -42,7 +42,8 @@ async function start() {
     api, data, me, logout, restart: start,
     refreshMe: async () => { me = await api.get("/api/me"); ctx.me = me; return me; },
   };
-  const useMobile = phone.matches && !onRecords();
+  const isCloud = me.server_role === "cloud";
+  const useMobile = !isCloud && phone.matches && !onRecords();
   const module = await import(useMobile ? "/app/mobile/talk.js" : "/app/desktop/shell.js");
   stop = (useMobile ? module.startMobile : module.startDesktop)(root, ctx);
   // When another device of this shop saves something, the open screen refreshes (see app/desktop/shell.js).

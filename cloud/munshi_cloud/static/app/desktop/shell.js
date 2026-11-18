@@ -23,7 +23,8 @@ const STATUS_EVERY_MS = 30_000;
 
 export function startDesktop(root, ctx) {
   const { me, data } = ctx;
-  const canWrite = me.role === "owner" || me.role === "accountant" || me.role === "salesman";   // who the server lets record entries
+  const isCloud = me.server_role === "cloud";
+  const canWrite = !isCloud && (me.role === "owner" || me.role === "accountant" || me.role === "salesman");   // who the server lets record entries
   const isOwner = me.role === "owner";
   const shop = me.shops?.[0];
   const page = h("div", { class: "dx-page", id: "main", tabindex: "-1" });
@@ -71,6 +72,21 @@ export function startDesktop(root, ctx) {
       { separator: true },
       { label: t("Log out"), icon: "logout", onClick: () => ctx.logout() },
     ].filter(Boolean), { align: "start" }));
+
+    if (isCloud) {
+      const side = h("aside", { class: "dx-side" },
+        h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi")),
+        h("div", { class: "dx-shop" },
+          h("span", { class: "dx-shop-mark is-on", "aria-hidden": "true" }, icon("cloud", 16)),
+          h("span", { class: "dx-label" }, h("b", { dir: "auto" }, me.tenant_name || shop?.name || "Munshi Cloud"), h("small", null, t("Cloud account")))),
+        h("nav", { class: "dx-nav", "aria-label": t("Main") },
+          navLink({ id: "settings", label: "Account & Settings", icon: "settings" })),
+        h("div", { class: "dx-foot" }, userBtn));
+      sideHost.replaceChildren(side);
+      markCurrent();
+      return;
+    }
+
     const online = status.shopComputer.online;
     const side = h("aside", { class: "dx-side" },
       h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi")),
@@ -108,7 +124,7 @@ export function startDesktop(root, ctx) {
   let lastUrgent = "";
   function paintStrip() {
     const items = [];
-    if (!status.shopComputer.online) {
+    if (!isCloud && !status.shopComputer.online) {
       items.push({ key: "offline", tone: "owed", glyph: "alert", text: t("Your shop computer is offline. Sales, stock and POS figures cannot be read until it is on and connected."),
         action: [t("Check again"), () => checkStatus(true)] });
     }
@@ -121,7 +137,7 @@ export function startDesktop(root, ctx) {
         action: [t("Open Phones on the desktop app"), null] });
     }
     if (statusError) items.push({ key: "status", tone: "alert", glyph: "info", text: t("Munshi could not check the shop's status just now."), action: [t("Check again"), () => checkStatus(true)] });
-    }
+
     strip.replaceChildren(...items.map((i) => h("div", { class: `dx-alert tone-${i.tone}`, dataset: { key: i.key } },
       icon(i.glyph, 18), h("p", null, i.text),
       i.action && (i.action[1] ? h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: i.action[1] }, i.action[0]) : h("small", null, i.action[0])))));
@@ -131,6 +147,13 @@ export function startDesktop(root, ctx) {
   }
 
   function paintStatusBar() {
+    if (isCloud) {
+      statusBar.replaceChildren(
+        h("span", { class: "dx-status-item" }, icon("cloud", 14), t("Munshi Cloud")),
+        h("span", { class: "grow" }),
+        h("button", { class: "dx-status-btn", type: "button", onclick: () => setLang(getLang() === "ur" ? "en" : "ur") }, icon("globe", 14), getLang() === "ur" ? "English" : "اردو"));
+      return;
+    }
     const online = status.shopComputer.online;
     statusBar.replaceChildren(
       h("span", { class: "dx-status-item" }, icon(online ? "monitor" : "alert", 14), online ? t("Shop computer connected") : t("Shop computer offline")),
@@ -141,6 +164,7 @@ export function startDesktop(root, ctx) {
   }
 
   async function checkStatus(announce = false) {
+    if (isCloud) return;
     try {
       const r = await data.status();
       const wasOnline = status.shopComputer.online;
@@ -166,6 +190,12 @@ export function startDesktop(root, ctx) {
     strip.querySelector("[data-key=stale]")?.remove();
     const id = ++routeId;
     closeMenus();
+    if (isCloud) {
+      if (route.segments[0] !== "settings") {
+        go("settings", { replace: true });
+        return;
+      }
+    }
     const first = route.segments[0];
     if (!first || first === "today") { go("daybook", { replace: true }); return; }
     const name = VIEWS[first] ?? "daybook";
@@ -230,16 +260,16 @@ export function startDesktop(root, ctx) {
   paintStrip();
   paintStatusBar();
   checkStatus();
-  const timer = setInterval(() => { if (document.visibilityState === "visible") checkStatus(); }, STATUS_EVERY_MS);
-  const onVisible = () => { if (document.visibilityState === "visible") checkStatus(); };
+  const timer = isCloud ? null : setInterval(() => { if (document.visibilityState === "visible") checkStatus(); }, STATUS_EVERY_MS);
+  const onVisible = () => { if (!isCloud && document.visibilityState === "visible") checkStatus(); };
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("munshi:changed", changedElsewhere);
   window.addEventListener("munshi:lang", relabel);
-  const unbindPalette = bindPalette(ctx, SCREENS);
+  const unbindPalette = isCloud ? () => {} : bindPalette(ctx, SCREENS);
   const stopRoute = onRoute(render);
 
   return () => {
-    stopRoute(); cleanup?.(); closeMenus(); clearInterval(timer); unbindPalette();
+    stopRoute(); cleanup?.(); closeMenus(); if (timer) clearInterval(timer); unbindPalette();
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("munshi:changed", changedElsewhere);
     window.removeEventListener("munshi:lang", relabel);
