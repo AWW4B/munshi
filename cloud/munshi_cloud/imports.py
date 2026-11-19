@@ -9,9 +9,9 @@ import uuid
 from aiohttp import web
 
 from . import prompts
-from .api import ASSISTANT, SHOP, STORE, TELEMETRY, TENANT_ROLES, USER, _json_body
+from .api import ASSISTANT, SHOP, TELEMETRY, USER, _json_body
 from .llm import LLMError, LLMNotConfigured, LLMRejected, LLMUnavailable, Trace
-from .shopapi import OWNER, WRITERS, Abort, _audit, _shop, endpoint
+from .shopapi import WRITERS, Abort, _audit, _shop, endpoint
 from .shopdata import UnreadableImport
 from .telemetry import new_request_id, session_ref
 

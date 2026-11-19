@@ -6,17 +6,13 @@ CloudLink.enroll, unlink and report are tested against a fake aiohttp session.
 
 from __future__ import annotations
 
-import json
 import os
-import stat
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from conftest import FakeLLM
 from harness import make_env  # noqa: F401
-from munshi_cloud.api import STORE
-from munshi_cloud.hub.pos import CloudLink, DEFAULT_CLOUD_URL, install
+from munshi_cloud.hub.pos import CloudLink
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +182,7 @@ async def hub(tmp_path):
     from aiohttp.test_utils import TestServer
     from munshi_cloud.api import POS, STORE
     from munshi_cloud.app import Settings, create_app
-    from munshi_cloud.hub.pos import LINK, CloudLink, install
+    from munshi_cloud.hub.pos import LINK, CloudLink
     from munshi_cloud.security import hash_password
 
     llm = FakeLLM()
@@ -324,7 +320,7 @@ async def test_lan_listener_blocks_pos_routes(make_env):
 # ---------------------------------------------------------------------------
 
 def test_for_shop_computer_switches_all_model_configs_to_munshi_cloud():
-    from munshi_cloud.aiconfig import AIConfig, ModelConfig, for_shop_computer
+    from munshi_cloud.aiconfig import AIConfig, for_shop_computer
     cfg = AIConfig()
     shop_cfg = for_shop_computer(cfg)
     for attr in ("primary", "memory_manager", "compaction"):
@@ -340,3 +336,95 @@ def test_for_shop_computer_no_provider_key_needed(monkeypatch):
     cfg = for_shop_computer(AIConfig())
     # The token check uses MUNSHI_CLOUD_AGENT_TOKEN; without it configured=False is correct
     assert not cfg.primary.configured  # expected: not linked yet
+
+
+# ---------------------------------------------------------------------------
+# The "connected to the real server" light
+# ---------------------------------------------------------------------------
+
+class _Resp:
+    def __init__(self, status=200, body=None):
+        self.status, self._body = status, {"status": "ok"} if body is None else body
+
+    async def json(self, content_type=None):
+        return self._body
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def _session(resp=None, error=None):
+    class Session:
+        def __init__(self, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *exc): return False
+        def get(self, url):
+            if error:
+                raise error
+            return resp or _Resp()
+    return Session
+
+
+@pytest.mark.asyncio
+async def test_server_check_green_only_for_the_official_server_answering():
+    from munshi_cloud.hub.pos import DEFAULT_CLOUD_URL, check_server
+    out = await check_server(DEFAULT_CLOUD_URL, DEFAULT_CLOUD_URL, session_factory=_session())
+    assert out["connected"] is True and out["reason"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("base,linked", [("http://127.0.0.1:8080", None), ("https://example.com", None), ("http://munshi-api-fast.duckdns.org", None),
+                                         ("https://munshi-api-fast.duckdns.org", "https://example.com")])
+async def test_server_check_red_for_any_other_server(base, linked):
+    from munshi_cloud.hub.pos import check_server
+    out = await check_server(base, linked, session_factory=_session())
+    assert out["connected"] is False and out["reason"] == "not_official"
+
+
+@pytest.mark.asyncio
+async def test_server_check_red_when_unreachable_or_not_healthy():
+    import aiohttp
+    from munshi_cloud.hub.pos import DEFAULT_CLOUD_URL, check_server
+    down = await check_server(DEFAULT_CLOUD_URL, session_factory=_session(error=aiohttp.ClientConnectionError()))
+    assert down == {"connected": False, "host": "munshi-api-fast.duckdns.org", "reason": "unreachable"}
+    odd = await check_server(DEFAULT_CLOUD_URL, session_factory=_session(_Resp(200, {"hello": "x"})))
+    assert odd["connected"] is False and odd["reason"] == "bad_answer"
+
+
+# ---------------------------------------------------------------------------
+# The local incident log
+# ---------------------------------------------------------------------------
+
+def test_incident_log_records_and_takes_in_what_the_desktop_app_wrote(tmp_path):
+    import json
+    from munshi_cloud.incidents import IncidentLog
+    hub = tmp_path / "hub"
+    hub.mkdir()
+    log = IncidentLog(hub / "incidents.sqlite")
+    log.record("shop-server", "http_500", "Something went wrong", detail="GET /api/stock")
+    (tmp_path / "incidents.jsonl").write_text(json.dumps({"at": 5.0, "source": "desktop", "code": "hub_start_failed", "message": "did not start", "detail": "No module"}) + "\nnot json\n")
+    assert log.take_in(tmp_path / "incidents.jsonl") == 1 and not (tmp_path / "incidents.jsonl").exists()
+    codes = [i["code"] for i in log.recent()]
+    assert codes == ["http_500", "hub_start_failed"] or set(codes) == {"http_500", "hub_start_failed"}
+
+
+async def test_a_server_error_response_is_recorded_and_a_good_one_is_not(tmp_path):
+    from aiohttp import web
+    from aiohttp.test_utils import make_mocked_request
+    from munshi_cloud.incidents import INCIDENTS, IncidentLog, record_server_errors
+    app = web.Application()
+    app[INCIDENTS] = IncidentLog(tmp_path / "i.sqlite")
+
+    async def failing(request):
+        return web.json_response({"error": "The assistant is busy."}, status=503)
+
+    async def fine(request):
+        return web.json_response({"ok": True})
+
+    await record_server_errors(make_mocked_request("GET", "/api/stock", app=app), failing)
+    await record_server_errors(make_mocked_request("GET", "/api/stock", app=app), fine)
+    rows = app[INCIDENTS].recent()
+    assert [(r["code"], r["message"], r["detail"]) for r in rows] == [("http_503", "The assistant is busy.", "GET /api/stock")]

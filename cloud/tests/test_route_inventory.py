@@ -8,7 +8,6 @@ each role that is NOT allowed (expects 403), before any handler code runs.
 
 import re
 
-import pytest
 from aiohttp import web
 from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)

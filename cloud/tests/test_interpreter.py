@@ -3,7 +3,7 @@ import json
 import pytest
 from conftest import FakeLLM
 from munshi_cloud import interpreter as I
-from munshi_cloud.llm import LLMResult, Trace
+from munshi_cloud.llm import Trace
 
 
 def raw(**over):

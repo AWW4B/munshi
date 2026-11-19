@@ -486,7 +486,6 @@ def shell(t: dict, page: str, title: str, body: str, script: bool = False) -> st
 def build(lang: str) -> dict[str, str]:
     t = TEXT[lang]
     pages: dict[str, str] = {}
-    by_id = {a["id"]: a for a in APPS}
 
     # Home: the shelf of cartons (Desktop open on the Day Book), the leaflet with the pilot form, then the promises, the map, updates.
     shelf = "".join(carton(t, a, flap(t) if a["id"] == "desktop" else "") for a in APPS)

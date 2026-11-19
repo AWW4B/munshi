@@ -24,7 +24,6 @@ from .service import PROOF_WINDOW_S, DeviceService
 
 DEVICES = web.AppKey("devices", DeviceService)
 DEVICE = web.RequestKey("device", dict)
-PROOF_CLAIMS = web.RequestKey("proof_claims", dict)
 
 
 def deny(status: int, code: str, message: str) -> web.Response:

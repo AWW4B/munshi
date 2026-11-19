@@ -9,8 +9,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from .aiconfig import AIConfig
-from .api import AICONFIG, ASSISTANT, LIMITER, MESSAGING, SHOP, STORE, TELEMETRY, TENANT_ROLES, USER, _error, _json_body
+from .api import ASSISTANT, LIMITER, MESSAGING, SHOP, STORE, TELEMETRY, TENANT_ROLES, USER, _error, _json_body
 from .messaging import normalise_phone
 from .reminders import shop_display_name
 from .security import MAX_USERNAME_LENGTH, MIN_PASSWORD_LENGTH, hash_password, hash_token, new_enrollment_code

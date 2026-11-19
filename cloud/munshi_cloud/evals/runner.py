@@ -205,7 +205,6 @@ def percentile(values: list[float], p: float) -> float | None:
 async def run(mode: str, category: str | None, out: str | None, persist=None) -> dict:
     cases = load_cases(category)
     env = await build_env(mode)
-    from ..api import STORE
 
     store, run_id = env["assistant"].store, "evl_" + uuid.uuid4().hex[:12]
     store._conn.execute("INSERT INTO eval_runs (id, created_at, mode, model, cases) VALUES (?,?,?,?,?)",

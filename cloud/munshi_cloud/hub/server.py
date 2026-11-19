@@ -27,11 +27,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from aiohttp import web
-from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from .. import entitlements
-from ..api import CLOUD_AUTH, LIMITER, STORE, _json_body
+from .. import entitlements, incidents
+from ..api import CLOUD_AUTH, STORE, _json_body
 from ..devices import jose
 from ..devices.auth import DEVICE, DEVICES, deny, device_route
 from ..devices.service import DeviceError
@@ -182,7 +181,6 @@ async def _lan(request: web.Request, handler):
         return _refuse(request, 403, "not_local_network", "Munshi only answers phones on the shop's own Wi-Fi.")
     path = request.path
     der = _peer_cert(request)
-    state: HubState = request.app[HUB]
     store = request.app[STORE]
     if path in _PAIRING_PATHS or path.startswith("/v1/pairing/"):
         if path.startswith("/v1/pairing/") and path != "/v1/pairing/claim" and request.method != "GET":
@@ -493,6 +491,7 @@ def install(app: web.Application, state: HubState, *, allow_plaintext_records: b
     app[STORE].extend(CERT_SCHEMA)
     if CLOUD_AUTH in app:
         app[CLOUD_AUTH].enroll = lambda owner, shop, tenant: enroll_this_computer(app, owner, shop, tenant)
+    incidents.install(app, state.directory)
     app.middlewares.insert(0, guard)
     app.middlewares.insert(1, local_cors)
     r = app.router

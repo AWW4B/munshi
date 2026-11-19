@@ -7,10 +7,6 @@ drops or renames a field the screens read fails here, before a screen quietly sh
 The server may return extra fields (listed below, so adding one is a conscious act); it may never return fewer.
 """
 
-import json
-import shutil
-import subprocess
-from pathlib import Path
 
 import pytest
 from conftest import FakeLLM

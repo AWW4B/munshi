@@ -394,7 +394,6 @@ async def test_conversation_history_is_kept_and_reaches_the_next_interpretation(
 
 
 async def test_compaction_runs_in_the_background_only_past_the_threshold(make_env):
-    from munshi_cloud.aiconfig import MemoryConfig, load_ai_config
 
     llm = FakeLLM(interpretation=interp(language="ur", intent="chat", action="none", reply="جی"),
                   thread_summary={"summary": "Owner chatted", "user_instructions": [], "decisions": [], "active_tasks": [], "open_questions": [], "constraints": [],
@@ -417,3 +416,12 @@ async def test_an_english_question_in_uncommon_words_is_answered_in_english_with
     env = await make_env(FakeLLM(enabled=False))
     status, out = await env.ask("Which medicines expire soon")
     assert status == 200 and out["kind"] == "result" and out["language"] == "en"
+
+
+async def test_a_shop_computer_has_no_local_question_allowance(make_env):
+    """Its tenant row is made with quota 0 because the Munshi server counts the questions at its AI proxy."""
+    env = await make_env(FakeLLM(), quota=0)
+    assert (await env.ask("sales today"))[0] == 402           # an ordinary account with no allowance left
+    with env.app[STORE]._tx() as c:
+        c.execute("UPDATE tenants SET plan = 'shop-server' WHERE id = ?", (env.tenant["id"],))
+    assert (await env.ask("sales today"))[0] == 200

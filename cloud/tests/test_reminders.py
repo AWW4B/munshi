@@ -1,17 +1,15 @@
-import hashlib
-import hmac
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 from conftest import FakeLLM
 from harness import FakeHttp, make_env  # noqa: F401  (fixture)
 from munshi_cloud import jobs, reminders
-from munshi_cloud.api import MESSAGING, POS, SHOP, STORE
+from munshi_cloud.api import POS, SHOP, STORE
 from munshi_cloud.messaging import MetaWhatsApp
 from test_messaging import META_ENV, sign
-from test_shopapi import CUSTOMERS, agent
+from test_shopapi import agent
 
 TZ = reminders.shop_tz()
 BILAL = "Bilal Medical|3001112223"

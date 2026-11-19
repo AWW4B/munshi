@@ -26,8 +26,6 @@ export function spokenText(msg) {
   return parts.join(". ");
 }
 
-export const isEntryDraft = (msg) => msg.kind === "draft";
-
 /**
  * What to tell the owner when an action (not a question) fails. The server's own sentence is used whenever it gave a specific
  * reason (wrong PIN, reminder limit, file too large...). Connection and server problems get the app's translated wording.

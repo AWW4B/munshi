@@ -151,6 +151,3 @@ CONCEPTS: dict[str, Concept] = {c.name: c for c in (
 )}
 
 
-def concepts_for_dataset(dataset: str) -> tuple[str, ...]:
-    """Which concepts a catalog dataset is derived from."""
-    return tuple(c.name for c in CONCEPTS.values() if dataset in c.datasets)

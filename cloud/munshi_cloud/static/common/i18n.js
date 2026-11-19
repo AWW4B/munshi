@@ -13,7 +13,6 @@ const loadUrdu = () => (loading ??= import("/common/strings-ur.js").then((module
 export const langReady = lang === "ur" ? loadUrdu() : Promise.resolve();
 
 export const getLang = () => lang;
-export const isRtl = () => lang === "ur";
 
 /** Switches in place: screens listen for "munshi:lang" and redraw, keeping the route (no restart). */
 export function setLang(next) {
@@ -24,7 +23,7 @@ export function setLang(next) {
   if (lang === "ur") loadUrdu().then(announce); else announce();
 }
 
-export function applyLang() {
+function applyLang() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ur" ? "rtl" : "ltr";
 }

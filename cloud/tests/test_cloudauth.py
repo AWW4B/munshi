@@ -3,7 +3,6 @@
 The real thing: a cloud app on one port, a real shop server (hub) on another with --auth-url pointing at it.
 """
 
-import time
 
 import aiohttp
 import pytest

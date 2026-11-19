@@ -21,7 +21,6 @@ from pathlib import Path
 import pytest
 
 from munshi_cloud.db import oracle_setup as setup
-from munshi_cloud.db.oracle_setup import Step
 
 ROOT = Path(__file__).resolve().parents[2]
 SQL_DIR = ROOT / "cloud" / "munshi_cloud" / "sql"

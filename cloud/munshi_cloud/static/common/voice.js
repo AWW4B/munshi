@@ -21,7 +21,7 @@ export function configureServerSpeech(speech, api) {
 const recorderTypes = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
 export const canRecord = () => server.stt && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined";
 /** True when the server can speak this language aloud (otherwise the browser voice is used). */
-export const canSpeakServer = (lang) => server.tts.includes(lang.split("-")[0]);
+const canSpeakServer = (lang) => server.tts.includes(lang.split("-")[0]);
 /** Listening is possible if either path works. */
 export const canListenAny = () => canRecord() || canListen;
 
@@ -122,4 +122,3 @@ export function stopSpeaking() {
   if (audio) { audio.pause(); audio = null; }
   if (canSpeak) speechSynthesis.cancel();
 }
-export const isSpeaking = () => Boolean(audio && !audio.paused) || (canSpeak && speechSynthesis.speaking);

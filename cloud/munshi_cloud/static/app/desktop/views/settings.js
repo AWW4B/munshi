@@ -244,19 +244,17 @@ export default async function settings(page, route, ctx) {
     async function loadPos() {
       body.replaceChildren(h("p", { class: "muted" }, t("Loading POS settings…")));
       try {
-        const [linkRes, mapRes, candRes] = await Promise.all([
+        const [linkRes, mapRes] = await Promise.all([
           data.posLinkStatus().catch(() => ({ linked: false })),
           data.posMapping().catch(() => ({ connected: false })),
-          data.posCandidates().catch(() => ({ candidates: [] })),
         ]);
-        paintPos(linkRes, mapRes, candRes);
+        paintPos(linkRes, mapRes);
       } catch (err) {
         body.replaceChildren(h("div", { class: "note tone-alert" }, icon("alert", 18), h("p", null, t("Could not load POS settings: {err}", { err: err.message || err }))));
       }
     }
 
-    function paintPos(linkStatus, mapping, candData) {
-      const candidates = candData?.candidates || candData || [];
+    function paintPos(linkStatus, mapping) {
       const isLinked = Boolean(linkStatus?.linked);
       const isConnected = Boolean(mapping?.connected);
       const source = mapping?.source || {};
@@ -309,17 +307,19 @@ export default async function settings(page, route, ctx) {
             ? t("Using Munshi's built-in shop database")
             : t("Using POS database: {path}", { path: source.path || "" });
 
-        const candList = Array.isArray(candidates) && candidates.length > 0 ? h("div", { class: "stack", style: "margin: 12px 0;" },
-          h("h4", null, t("Detected POS databases on this computer:")),
-          h("ul", { class: "list" }, candidates.map((c) => h("li", null,
-            h("span", { class: "grow", dir: "ltr" }, h("b", null, c.template || "POS"), " · ", h("small", { class: "muted" }, c.path)),
-            owner && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => {
-              await data.posSource("file", c.path);
-              toast(t("Connected to {path}", { path: c.path }));
-              loadPos();
-            } }, t("Use this POS"))
-          )))
-        ) : null;
+        // A shop has one POS. Searching the computer is only done when the owner asks, and choosing a file replaces the current one.
+        const found = h("div", { class: "stack", style: "margin: 12px 0;" });
+        const search = async (btn) => {
+          const { candidates = [] } = await data.posCandidates();
+          const files = candidates.filter((c) => c.path);
+          found.replaceChildren(files.length
+            ? h("ul", { class: "list" }, files.map((c) => h("li", null,
+              h("span", { class: "grow", dir: "ltr" }, c.path),
+              h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => {
+                try { await data.posSource("file", c.path); toast(t("Connected to {path}", { path: c.path })); loadPos(); } catch (e) { toast(e.message, { tone: "error" }); }
+              } }, t("Use this file"))))) 
+            : h("p", { class: "muted" }, t("No other POS database was found on this computer.")));
+        };
 
         return block(t("Shop database source"), [
           row(
@@ -328,19 +328,21 @@ export default async function settings(page, route, ctx) {
             h("span", { class: "tag" }, isConnected ? t("Active") : t("Not configured"))
           ),
           owner && h("div", { class: "row", style: "margin: 8px 0;" },
-            h("button", { class: "btn btn-secondary", type: "button", onclick: async () => {
+            source.kind === "file" && actionButton(t("Disconnect this POS"), "logout", async () => {
+              if (!confirm(t("Stop reading this POS database and go back to Munshi's own records?"))) return;
               await data.posSource("shop", null);
-              toast(t("Switched to Munshi built-in database"));
+              toast(t("Back to Munshi's own records"));
               loadPos();
-            } }, t("Use Munshi Built-in Database"))
+            }, { variant: "secondary" }),
+            actionButton(t("Look for a POS on this computer"), "search", search, { variant: "secondary" })
           ),
-          candList,
+          found,
           owner && h("div", { class: "stack" },
             h("div", { class: "field-row" }, field({ label: t("Or connect SQLite / POS database by file path"), control: customPathInput })),
             h("div", null, actionButton(t("Connect file"), "database", async () => {
               const p = customPathInput.value.trim();
               if (!p) { toast(t("Enter a database file path."), { tone: "error" }); return; }
-              await data.posSource("file", p);
+              try { await data.posSource("file", p); } catch (e) { toast(e.message, { tone: "error" }); return; }
               toast(t("Connected to {path}", { path: p }));
               loadPos();
             }, { variant: "secondary" }))

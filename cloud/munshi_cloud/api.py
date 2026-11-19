@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import time
 from collections import defaultdict, deque
@@ -15,7 +14,7 @@ from . import catalogue
 from .aiconfig import AIConfig
 from .assistant import Assistant
 from .entitlements import requires_feature
-from .posport import AgentError, AgentUnavailable, PosPort
+from .posport import PosPort
 from .shopdata import ShopData
 from .speech import SpeechService
 from .telemetry import Telemetry

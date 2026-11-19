@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import time
 from datetime import datetime, timedelta
 
 from aiohttp import web
-from munshi_protocol import CATALOG_VERSION, parse_version
+from munshi_protocol import CATALOG_VERSION
 
 from .account import plan_price, plans
 from .api import AICONFIG, MESSAGING, SHOP, STORE, TELEMETRY, USER, _error, _json_body, requires
 from .prompts import PROMPT_VERSION
-from .reads import shop_today
 from .reminders import shop_tz
 
 DAY = 86400
@@ -48,7 +46,7 @@ async def overview(request: web.Request) -> web.Response:
 
 @requires("staff", "admin")
 async def messaging(request: web.Request) -> web.Response:
-    shop, provider, store = request.app[SHOP], request.app[MESSAGING], request.app[STORE]
+    shop, provider = request.app[SHOP], request.app[MESSAGING]
     week = shop.reminder_stats(time.time() - 7 * DAY)
     sent = sum(week.get(k, 0) for k in ("sent", "delivered", "read", "failed"))
     rate = (lambda n: round(n / sent, 3)) if sent else (lambda n: 0.0)

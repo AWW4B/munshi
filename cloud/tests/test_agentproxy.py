@@ -8,7 +8,6 @@ Also covers POST /api/shop/agent-code (owner-only, rate-limited) and POST /api/a
 from __future__ import annotations
 
 import json
-import time
 
 import pytest
 from conftest import FakeLLM
@@ -16,7 +15,6 @@ from harness import make_env  # noqa: F401
 from munshi_cloud.agentproxy import AGENT_LLM, MAX_CHARS, MAX_MESSAGES, MAX_TOKENS
 from munshi_cloud.api import LIMITER, STORE
 from munshi_cloud.app import Settings, create_app
-from munshi_cloud.llm import LLMNotConfigured, LLMResult, LLMUnavailable, LLMRejected
 
 
 # ---------------------------------------------------------------------------
@@ -44,7 +42,7 @@ async def cloud_env(tmp_path):
     code = store.create_enrollment_code(shop["id"])
     agent, token = store.enroll_agent(code, "2.0.0")
 
-    from aiohttp.test_utils import TestServer, TestClient
+    from aiohttp.test_utils import TestServer
     import aiohttp
     server = TestServer(app)
     await server.start_server()
@@ -236,7 +234,6 @@ async def test_chat_no_prompt_in_ai_calls(cloud_env):
 
 async def test_chat_model_called_without_trace(cloud_env, caplog):
     """The LLM must be called with trace=None so the observability recorder never stores the prompt."""
-    import logging
     calls_before = len(cloud_env.llm.calls)
     cloud_env.llm.script["reply"] = "Answer."
     await cloud_env.chat(GOOD_BODY)

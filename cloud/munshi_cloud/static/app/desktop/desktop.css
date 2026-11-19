@@ -12,6 +12,9 @@
 .dx-shop b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dx-shop small, .dx-user small { color: var(--ink-3); font-size: var(--text-xs); }
 .dx-shop-mark { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: var(--radius); background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule-strong); color: var(--ink-2); }
+.dx-conn { width: 10px; height: 10px; margin-inline-start: auto; flex: none; border-radius: 50%; }
+.dx-conn.is-on { background: #2f9e5b; box-shadow: 0 0 0 3px rgba(47, 158, 91, .25); }
+.dx-conn.is-off { background: var(--owed); box-shadow: 0 0 0 3px rgba(176, 67, 42, .25); }
 .dx-shop-mark.is-off { background: var(--owed-soft); box-shadow: inset 0 0 0 1px var(--owed); color: var(--owed); }
 .dx-add { width: 100%; }
 .dx-find { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 38px; padding: 0 var(--s-3); border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink-3); font-size: var(--text-sm); text-align: start; cursor: text; transition: border-color var(--dur-fast) ease; }

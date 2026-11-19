@@ -6,7 +6,7 @@ export function getTheme() {
   try { const saved = localStorage.getItem(KEY); return CHOICES.includes(saved) ? saved : "system"; } catch { return "system"; }
 }
 
-export function applyTheme(choice = getTheme()) {
+function applyTheme(choice = getTheme()) {
   if (choice === "system") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", choice);
 }

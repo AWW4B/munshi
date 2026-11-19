@@ -155,7 +155,8 @@ class Assistant:
                         prompt_version=PROMPT_VERSION, temperature=self.config.primary.temperature)
         thread = turn.thread
 
-        if self.store.queries_this_month(tenant["id"]) >= tenant["monthly_query_quota"]:
+        # A shop computer's own tenant row carries no allowance: the Munshi server counts the questions at its AI proxy (agentproxy.py).
+        if tenant["plan"] != "shop-server" and self.store.queries_this_month(tenant["id"]) >= tenant["monthly_query_quota"]:
             return self._finish(turn, {"kind": "message", "answer": "Monthly question limit reached for your plan.", "status_code": 402}, "quota")
 
         # 1. Speech to text

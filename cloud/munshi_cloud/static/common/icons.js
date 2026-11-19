@@ -81,5 +81,3 @@ export function iconSvg(name, size = 20, extra = "") {
 }
 
 export const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1e5a47"/><path d="M19 46V19.5l13 14.5 13-14.5V46" fill="none" stroke="#fbfaf6" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
-export const iconNames = Object.keys(P);

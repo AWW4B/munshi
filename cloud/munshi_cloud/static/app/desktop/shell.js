@@ -33,6 +33,17 @@ export function startDesktop(root, ctx) {
   const announcer = h("div", { class: "sr-only", role: "alert" });
   const statusBar = h("footer", { class: "dx-status", "aria-label": t("Status") });
   const sideHost = h("div", { class: "dx-side-host" });
+  // Green only when the shop server has proved it is talking to the real Munshi server (see /api/server/check); red in every other case.
+  const serverLight = h("span", { class: "dx-conn is-off", role: "img", "aria-label": t("Checking the connection to Munshi") });
+  async function checkServer() {
+    let ok = false, host = "";
+    try { ({ connected: ok, host } = await data.serverCheck()); } catch { /* red */ }
+    serverLight.classList.toggle("is-on", ok);
+    serverLight.classList.toggle("is-off", !ok);
+    const text = ok ? t("Connected to the real Munshi server ({host})", { host }) : t("Not connected to the real Munshi server");
+    serverLight.title = text;
+    serverLight.setAttribute("aria-label", text);
+  }
   let status = { shopComputer: { online: Boolean(shop?.online) }, approvals: 0, phonesWaiting: null, checkedAt: null };
   let statusError = false;
   let current = null;
@@ -90,7 +101,7 @@ export function startDesktop(root, ctx) {
 
     const online = status.shopComputer.online;
     const side = h("aside", { class: "dx-side" },
-      h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi")),
+      h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi"), serverLight),
       h("div", { class: "dx-shop" },
         h("span", { class: `dx-shop-mark ${online ? "is-on" : "is-off"}`, "aria-hidden": "true" }, icon(online ? "monitor" : "alert", 16)),
         h("span", { class: "dx-label" }, h("b", { dir: "auto", title: shop?.name ?? null }, shop?.name ?? "-"), h("small", null, shopLink.short(online)))),
@@ -166,6 +177,7 @@ export function startDesktop(root, ctx) {
 
   async function checkStatus(announce = false) {
     if (isCloud) return;
+    checkServer();
     try {
       const r = await data.status();
       const wasOnline = status.shopComputer.online;

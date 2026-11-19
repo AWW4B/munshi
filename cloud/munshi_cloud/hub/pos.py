@@ -31,17 +31,20 @@ import logging
 import os
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import aiohttp
 from aiohttp import web
 
 from munshi_agent.pos.agent import AgentError, AgentUnavailable, PosAgent
 
-from ..api import POS, STORE, USER, _error, _json_body, requires
+from ..incidents import INCIDENTS
+from ..api import CLOUD_AUTH, POS, STORE, USER, _error, _json_body, requires
 
 log = logging.getLogger("munshi.hub.pos")
 
 DEFAULT_CLOUD_URL = "https://munshi-api-fast.duckdns.org"
+OFFICIAL_HOST = urlparse(DEFAULT_CLOUD_URL).hostname
 ENV_KEYS = ("MUNSHI_CLOUD_URL", "MUNSHI_CLOUD_AGENT_ID", "MUNSHI_CLOUD_AGENT_TOKEN")
 OWNER_ROLES = ("owner",)
 READER_ROLES = ("owner", "accountant", "salesman", "viewer")
@@ -265,6 +268,37 @@ async def link(request: web.Request) -> web.Response:
     return web.json_response(out)
 
 
+async def check_server(base_url: str, linked_url: str | None = None, session_factory=aiohttp.ClientSession) -> dict:
+    """Is this computer talking to the real Munshi server? Green only when all of these hold: the address it uses (for sign-in, and for the
+    AI link when there is one) is the official https address; the server answers over a verified TLS connection (aiohttp checks the certificate
+    for that name); and its /healthz says it is up. Anything else (a test server, a typo, a proxy, no internet) is not connected."""
+    host = urlparse(base_url).hostname or ""
+    for url in (base_url, linked_url):
+        if url and not (url.startswith("https://") and urlparse(url).hostname == OFFICIAL_HOST):
+            return {"connected": False, "host": urlparse(url).hostname or "", "reason": "not_official"}
+    try:
+        async with session_factory(timeout=aiohttp.ClientTimeout(total=6)) as session:
+            async with session.get(base_url.rstrip("/") + "/healthz") as resp:
+                body = await resp.json(content_type=None)
+                ok = resp.status == 200 and isinstance(body, dict) and body.get("status") == "ok"
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
+        return {"connected": False, "host": host, "reason": "unreachable"}
+    return {"connected": ok, "host": host, "reason": None if ok else "bad_answer"}
+
+
+@requires(*READER_ROLES)
+async def server_check(request: web.Request) -> web.Response:
+    auth = request.app.get(CLOUD_AUTH)
+    base = auth.base_url if auth else DEFAULT_CLOUD_URL
+    return web.json_response(await check_server(base, request.app[LINK].data.get("cloud_url")))
+
+
+@requires(*OWNER_ROLES)
+async def incident_list(request: web.Request) -> web.Response:
+    """What went wrong on this computer recently (server errors, and start-up failures the desktop app noted). Newest first."""
+    return web.json_response({"incidents": request.app[INCIDENTS].recent(100)})
+
+
 def _audit(request: web.Request, action: str, detail: dict) -> None:
     user = request.get(USER) or {}
     request.app[STORE].audit(action, detail, actor_id=user.get("id"), tenant_id=user.get("tenant_id"))
@@ -280,6 +314,8 @@ def add_routes(app: web.Application) -> None:
     r.add_post("/api/pos/tables", tables)
     r.add_post("/api/pos/glossary", glossary)
     r.add_post("/api/pos/feedback", feedback)
+    r.add_get("/api/server/check", server_check)
+    r.add_get("/api/incidents", incident_list)
     r.add_get("/api/pos/link", link)
     r.add_post("/api/pos/link", link)
     r.add_delete("/api/pos/link", link)

@@ -1,4 +1,3 @@
-import json
 
 import pytest
 from munshi_cloud import answers, catalogue

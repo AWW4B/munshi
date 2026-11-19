@@ -13,7 +13,7 @@
 use std::{
     fs,
     io::{BufRead, BufReader},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{mpsc, Mutex},
     thread,
@@ -209,19 +209,56 @@ fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
     fs::write(data_dir(&app)?.join("settings.json"), text).map_err(|e| e.to_string())
 }
 
+/// The shop server keeps an incident log, but it cannot write to it when it did not start. The app leaves one line for it to take in
+/// at its next start: what failed, and the last lines of the server's own log.
+fn note_incident(app: &AppHandle, code: &str, message: &str, log_name: &str) {
+    use std::io::Write;
+    let Ok(dir) = data_dir(app) else { return };
+    let log_text = fs::read_to_string(dir.join(log_name)).unwrap_or_default();
+    let tail: String = log_text.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("
+");
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    let line = serde_json::json!({ "at": at, "source": "desktop", "severity": "error", "code": code, "message": message, "detail": tail });
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(dir.join("incidents.jsonl")) {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+/// The Munshi source folder to run the shop server from. The saved one when it exists; otherwise, for a development build, the repository the
+/// app itself was built in (a saved folder can be gone: a deleted worktree). Empty when Munshi is installed and there is no source folder.
+fn munshi_folder(saved: &str) -> String {
+    let has_code = |p: &Path| p.join("cloud").join("munshi_cloud").is_dir();
+    if !saved.is_empty() && has_code(Path::new(saved)) {
+        return saved.to_string();
+    }
+    let found = std::env::current_exe().ok().and_then(|exe| exe.ancestors().find(|p| has_code(p)).map(|p| p.display().to_string()));
+    found.unwrap_or_else(|| saved.to_string())
+}
+
 /// A Python child that speaks the "one JSON line, stop when stdin closes" protocol.
 fn spawn_python(app: &AppHandle, module: &str, args: &[String], log_name: &str) -> Result<(Service, serde_json::Value), String> {
     let settings = load_settings(app);
     let python = if settings.python.trim().is_empty() { "python".to_string() } else { settings.python.clone() };
     let mut command = Command::new(&python);
-    command.arg("-m").arg(module).args(args);
-    if !settings.agent_path.trim().is_empty() {
-        let root = PathBuf::from(settings.agent_path.trim());
+    let source_tree = munshi_folder(settings.agent_path.trim());
+    if source_tree.is_empty() {
+        command.arg("-m").arg(module).args(args);
+    } else {
+        // Run from a Munshi folder: the program puts that folder's three source directories on its own search path, so it does not depend
+        // on the environment the app was started from (a terminal can carry a PYTHONPATH or a Python setting of its own).
+        let boot = "import sys, runpy; root = sys.argv.pop(1); sys.path[:0] = [root + '/cloud', root + '/protocol', root + '/agent'];                     name = sys.argv.pop(1); sys.argv[0] = name; runpy.run_module(name, run_name='__main__', alter_sys=True)";
+        command.arg("-c").arg(boot).arg(&source_tree).arg(module).args(args);
+        let root = PathBuf::from(&source_tree);
         let joined = std::env::join_paths([root.join("cloud"), root.join("protocol"), root.join("agent")]).map_err(|e| e.to_string())?;
         command.env("PYTHONPATH", joined);
     }
     // Diagnostics go to a log file the owner can send to support; the JSON line comes on standard output.
-    let log = fs::File::create(data_dir(app)?.join(log_name)).map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+    let mut log_file = fs::File::create(data_dir(app)?.join(log_name)).ok();
+    if let Some(file) = log_file.as_mut() {
+        use std::io::Write;
+        let _ = writeln!(file, "starting {module} with {python} (Munshi folder: {})", if source_tree.is_empty() { "none" } else { &source_tree });
+    }
+    let log = log_file.map(Stdio::from).unwrap_or_else(Stdio::null);
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);
     #[cfg(windows)]
     {
@@ -241,6 +278,7 @@ fn spawn_python(app: &AppHandle, module: &str, args: &[String], log_name: &str) 
         Ok(line) if !line.trim().is_empty() => line,
         _ => {
             let _ = child.kill();
+            note_incident(app, "hub_start_failed", "The shop server did not start.", log_name);
             return Err(format!("The service did not start. Check the Python program and the Munshi folder in Settings, Advanced (details in {log_name})."));
         }
     };
