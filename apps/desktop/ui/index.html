@@ -22,7 +22,7 @@
     </div>
 
     <form id="setup" class="box" hidden>
-      <h2 class="flush">Set up your shop</h2>
+      <h2 class="flush">Set up your shop (Register owner account)</h2>
       <p>Do this once. These details stay on this computer.</p>
       <label for="business">Business name</label>
       <input id="business" maxlength="80" required autocomplete="organization">
@@ -32,7 +32,7 @@
       </div>
       <label for="password2">Type the password again</label>
       <input id="password2" type="password" minlength="12" required autocomplete="new-password">
-      <div class="row"><button class="primary" type="submit" id="setup-go">Set up</button></div>
+      <div class="row"><button class="primary" type="submit" id="setup-go">Set up and Register</button></div>
       <p id="setup-message" role="status"></p>
     </form>
 
@@ -49,6 +49,7 @@
       <p id="phones-line" class="hint"></p>
       <div class="row">
         <button id="open" class="primary" type="button">Open Munshi</button>
+        <button id="signup-hub" type="button">Sign up / New account</button>
         <button id="phones" type="button">Phones</button>
         <button id="data" type="button">Records</button>
       </div>
@@ -59,9 +60,30 @@
   <section id="remote" class="box" hidden>
     <p>This computer uses the Munshi service at <strong id="remote-url"></strong>.</p>
     <div class="row">
-      <button id="open-remote" class="primary" type="button">Open Munshi</button>
+      <button id="open-remote" class="primary" type="button">Open Munshi (Log in)</button>
+      <button id="signup-remote-toggle" type="button">Register new account (Sign up)</button>
       <button id="data-remote" type="button">Shop data</button>
     </div>
+
+    <form id="remote-signup-form" class="box" hidden style="margin-top: 16px;">
+      <h2 class="flush">Register your shop account</h2>
+      <p>Create a new account on the cloud service.</p>
+      <label for="r-shop">Shop name</label>
+      <input id="r-shop" maxlength="100" required autocomplete="organization">
+      <label for="r-phone">Phone number (optional)</label>
+      <input id="r-phone" type="tel" maxlength="20" placeholder="0300 1234567" autocomplete="tel">
+      <div class="grid2">
+        <div><label for="r-user">Owner username</label><input id="r-user" maxlength="32" minlength="3" required autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <div><label for="r-pass">Password (12+ characters)</label><input id="r-pass" type="password" minlength="12" required autocomplete="new-password"></div>
+      </div>
+      <label for="r-pass2">Confirm password</label>
+      <input id="r-pass2" type="password" minlength="12" required autocomplete="new-password">
+      <div class="row">
+        <button class="primary" type="submit" id="r-signup-go">Register Account</button>
+        <button type="button" id="r-signup-cancel">Cancel</button>
+      </div>
+      <p id="r-signup-message" role="status"></p>
+    </form>
   </section>
 
   <details id="settings">

@@ -8,8 +8,8 @@ import pytest
 from conftest import FakeLLM, interp
 from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud import reads
-from munshi_cloud.api import HUB, SHOP, STORE
-from munshi_cloud.gateway import AgentUnavailable
+from munshi_cloud.api import POS, SHOP, STORE
+from munshi_cloud.posport import AgentUnavailable
 from munshi_protocol import validate_spec
 
 TODAY = reads.shop_today()
@@ -451,7 +451,7 @@ async def test_today_keeps_munshi_sections_when_the_pos_is_offline(make_env):
 
 
 async def test_a_pos_error_is_reported_apart_from_offline(make_env):
-    from munshi_cloud.gateway import AgentError
+    from munshi_cloud.posport import AgentError
     env = await make_env(FakeLLM(), results=lambda spec: AgentError("db_locked", "The POS database is locked."))
     status, out = await env.call("GET", "/api/today")
     assert status == 200 and out["pos"]["state"] == "error" and out["sales"] is None

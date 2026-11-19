@@ -3,13 +3,17 @@
 This is the allowlist shared by the cloud (to validate and to prompt the model) and
 the agent (to validate again before compiling). Physical SQL lives only in the agent.
 Changing a dataset or column is a protocol change: bump CATALOG_VERSION.
+
+Version 2 added `expenses` and `daybook_entries`, and moved the physical SQL from a hand-written NexoPOS query per
+dataset to SQL derived from the shop's confirmed schema mapping (agent/munshi_agent/pos/derive.py), so these names
+mean the same thing whatever POS the shop runs.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-CATALOG_VERSION = 1
+CATALOG_VERSION = 2
 
 TEXT, NUMBER, DATE, BOOL = "text", "number", "date", "bool"
 # Display units for numbers, so clients never guess from column names.
@@ -125,6 +129,26 @@ DATASETS: dict[str, Dataset] = {
                 Column("supplier_name", TEXT, "Supplier"),
                 Column("amount_due", NUMBER, "Amount the shop owes the supplier in PKR", PKR),
                 Column("amount_paid", NUMBER, "Amount paid to the supplier in PKR", PKR),
+            ),
+        ),
+        Dataset(
+            "expenses",
+            "One row per expense the shop recorded (rent, electricity, wages ...).",
+            (
+                Column("expense_date", DATE, "Date of the expense"),
+                Column("category", TEXT, "What it was for"),
+                Column("note", TEXT, "Note"),
+                Column("amount", NUMBER, "Amount in PKR", PKR),
+            ),
+        ),
+        Dataset(
+            "daybook_entries",
+            "One row per cash-book entry, when the shop's system keeps a cash book.",
+            (
+                Column("entry_date", DATE, "Date of the entry"),
+                Column("direction", TEXT, "Kind of entry: money in or out, or the system's own type"),
+                Column("description", TEXT, "What it was"),
+                Column("amount", NUMBER, "Amount in PKR", PKR),
             ),
         ),
     )

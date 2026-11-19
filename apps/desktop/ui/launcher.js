@@ -81,7 +81,47 @@ $("setup").addEventListener("submit", async (event) => {
 
 async function guarded(action) { try { await action(); } catch (e) { toast(String(e.message || e), true); } }
 $("open").addEventListener("click", () => guarded(() => invoke("open_shop", { page: null })));
+$("signup-hub")?.addEventListener("click", () => guarded(() => invoke("open_shop", { page: "signup" })));
 $("open-remote").addEventListener("click", () => guarded(() => invoke("open_shop", { page: null })));
+$("signup-remote-toggle")?.addEventListener("click", () => {
+  const form = $("remote-signup-form");
+  form.hidden = !form.hidden;
+  if (!form.hidden) $("r-shop").focus();
+});
+$("r-signup-cancel")?.addEventListener("click", () => {
+  $("remote-signup-form").hidden = true;
+});
+$("remote-signup-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("r-signup-message");
+  if ($("r-pass").value !== $("r-pass2").value) return say(msg, "The two passwords are different.", "error");
+  const url = settings?.cloud_url || $("cloud").value || "";
+  if (!url) return say(msg, "Cloud service address is not configured.", "error");
+  $("r-signup-go").disabled = true;
+  say(msg, "Registering account...", "");
+  try {
+    const res = await fetch(`${url.replace(/\/+$/, "")}/api/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shop_name: $("r-shop").value.trim(),
+        phone: $("r-phone").value.trim() || undefined,
+        username: $("r-user").value.trim(),
+        password: $("r-pass").value,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Registration failed (${res.status})`);
+    }
+    say(msg, "Account registered! Opening Munshi...", "ok");
+    setTimeout(() => invoke("open_shop", { page: null }), 1000);
+  } catch (e) {
+    say(msg, e.message, "error");
+  } finally {
+    $("r-signup-go").disabled = false;
+  }
+});
 $("phones").addEventListener("click", () => guarded(() => invoke("open_devices")));
 $("data").addEventListener("click", () => guarded(() => invoke("open_shop", { page: "records" })));
 $("recovery-done").addEventListener("click", () => guarded(async () => {
@@ -108,8 +148,6 @@ $("save").addEventListener("click", async () => {
   try {
     await loadSettings();
     await refreshServer();
-    // Remote mode keeps the earlier behaviour: open the shop app straight away, once per run.
-    if (settings.effective_mode === "remote" && !sessionStorage.getItem("opened")) { sessionStorage.setItem("opened", "1"); await invoke("open_shop", { page: null }); }
   } catch (e) { say($("message"), String(e), "error"); }
   setInterval(() => refreshServer().catch(() => {}), 3000);
 })();

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from ..aiconfig import for_shop_computer, load_ai_config
 from ..app import Settings, create_app
 from .server import DISCOVERY_PORT, Discovery, HubState, install
 from .tls import check_code
@@ -40,7 +41,7 @@ async def start(directory: str | Path, *, lan: bool = True, lan_host: str = "0.0
     directory = Path(directory).resolve()
     state = HubState.load(directory)
     settings = Settings(db_path=str(directory / "munshi.sqlite"), engine="sqlite")
-    app = app_factory(settings) if app_factory else create_app(settings)
+    app = app_factory(settings) if app_factory else create_app(settings, ai_config=for_shop_computer(load_ai_config()))
     install(app, state)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()

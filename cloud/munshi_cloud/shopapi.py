@@ -22,8 +22,8 @@ from aiohttp import web
 from munshi_protocol import validate_spec
 
 from . import catalogue, reads
-from .api import AICONFIG, ASSISTANT, HUB, MESSAGING, SHOP, STORE, TENANT_ROLES, USER, TOKEN, _error, _json_body, requires
-from .gateway import AgentError, AgentUnavailable
+from .api import AICONFIG, ASSISTANT, POS, MESSAGING, SHOP, STORE, TENANT_ROLES, USER, TOKEN, _error, _json_body, requires
+from .posport import AgentError, AgentUnavailable
 from .llm import LLMError, LLMNotConfigured
 from .devices.auth import DEVICES
 from .messaging import normalise_phone
@@ -74,7 +74,7 @@ def _audit(request: web.Request, action: str, detail: dict) -> None:
 
 async def agent_reads(request: web.Request, specs: list[dict]) -> list[dict]:
     """Run validated specs against the shop's agent concurrently. Offline and agent errors become clean HTTP errors."""
-    shop, hub = _shop(request), request.app[HUB]
+    shop, hub = _shop(request), request.app[POS]
     clean = []
     for spec in specs:
         validated = validate_spec(spec)
@@ -368,7 +368,7 @@ async def _setup_steps(request: web.Request, shop_row: dict) -> list[dict]:
     flags = request.app[SHOP].setup_flags(request[USER]["tenant_id"])
     messaging = request.app.get(MESSAGING)
     return [
-        {"id": "pc", "label": "Connect your shop computer", "done": await request.app[HUB].is_online(shop_row["id"]), "route": "settings/connections"},
+        {"id": "pc", "label": "Connect your shop computer", "done": await request.app[POS].is_online(shop_row["id"]), "route": "settings/connections"},
         {"id": "wa", "label": "Connect WhatsApp", "done": bool(messaging and messaging.configured), "route": "settings/connections"},
         {"id": "team", "label": "Add your team", "done": flags["team"], "route": "settings/team"},
         {"id": "import", "label": "Bring in your old records", "done": flags["import"], "route": "import"},
@@ -406,7 +406,7 @@ async def get_status(request: web.Request) -> web.Response:
     shop_row, shop, user = _shop(request), request.app[SHOP], request[USER]
     devices = request.app.get(DEVICES)
     phones = len(devices.pending_for_shop(shop_row["id"])) if devices is not None and user["role"] == "owner" else None
-    return web.json_response({"shopComputer": {"online": await request.app[HUB].is_online(shop_row["id"])},
+    return web.json_response({"shopComputer": {"online": await request.app[POS].is_online(shop_row["id"])},
                               "approvals": len(shop.approvals(user["tenant_id"])), "phonesWaiting": phones, "checkedAt": time.time()})
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from collections import defaultdict, deque
 from functools import wraps
@@ -14,7 +15,7 @@ from . import catalogue
 from .aiconfig import AIConfig
 from .assistant import Assistant
 from .entitlements import requires_feature
-from .gateway import AgentError, AgentHub, AgentUnavailable
+from .posport import AgentError, AgentUnavailable, PosPort
 from .shopdata import ShopData
 from .speech import SpeechService
 from .telemetry import Telemetry
@@ -23,7 +24,7 @@ from .store import Store
 
 STORE = web.AppKey("store", Store)
 LOGS = web.AppKey("logs", object)          # the separate Logs database behind its queue, or None in development
-HUB = web.AppKey("hub", AgentHub)
+POS = web.AppKey("pos", PosPort)         # the shop's POS data: the in-process POS agent (hub only)
 ASSISTANT = web.AppKey("assistant", Assistant)
 AICONFIG = web.AppKey("aiconfig", AIConfig)
 SPEECH = web.AppKey("speech", SpeechService)
@@ -34,6 +35,7 @@ LIMITER = web.AppKey("limiter", object)
 USER = web.RequestKey("user", dict)
 TOKEN = web.RequestKey("token", str)
 
+AGENT_SEEN_WINDOW_S = 15 * 60
 TENANT_ROLES = ("owner", "accountant", "salesman", "viewer")  # display order: the first is the default for new users
 MAX_QUESTION_CHARS = 500
 MAX_JSON_BYTES = 64 * 1024
@@ -121,21 +123,52 @@ async def login(request: web.Request) -> web.Response:
     return web.json_response({"token": token, "user": {"username": user["username"], "role": user["role"]}})
 
 
-@requires("staff", *TENANT_ROLES)
+async def signup(request: web.Request) -> web.Response:
+    """Self-service tenant signup: creates tenant + owner on a trial plan. Cloud role only."""
+    if not await request.app[LIMITER].allow(f"signup:{request.remote}", 5, 3600):
+        return _error(429, "Too many signup attempts. Please try again later.")
+    body = await _json_body(request)
+    username = str(body.get("username") or "").strip()
+    password = str(body.get("password") or "")
+    shop_name = str(body.get("shop_name") or "").strip()
+    phone = str(body.get("phone") or "").strip() or None
+    if len(username) < 3 or not re.match(r"^[A-Za-z0-9_\-\.]{3,32}$", username):
+        return _error(400, "Username must be 3-32 letters, digits, dots, dashes or underscores.")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return _error(400, f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+    if not shop_name:
+        return _error(400, "Please enter your shop name.")
+    store = request.app[STORE]
+    if store.user_by_username(username):
+        return _error(409, "That username is already taken.")
+    tenant = store.create_tenant(shop_name, "pilot", quota=50)
+    shop = store.create_shop(tenant["id"], shop_name)
+    user = store.create_user(tenant["id"], username, await asyncio.to_thread(hash_password, password), "owner")
+    if phone:
+        store.set_user_profile(user["id"], phone, shop_name)
+    store.audit("auth.signup", {"username": username, "shop_name": shop_name, "remote": request.remote},
+                actor_id=user["id"], tenant_id=tenant["id"])
+    token = store.create_session(user["id"])
+    return web.json_response({
+        "token": token, "username": username, "role": "owner",
+        "tenant_id": tenant["id"], "shop_id": shop["id"], "shop_name": shop_name
+    }, status=201)
+
+
+@requires("staff", "admin", *TENANT_ROLES)
 async def logout(request: web.Request) -> web.Response:
     request.app[STORE].revoke_session(request[TOKEN])
     return web.json_response({"ok": True})
 
 
-@requires("staff", *TENANT_ROLES)
+@requires("staff", "admin", *TENANT_ROLES)
 async def me(request: web.Request) -> web.Response:
-    user, store, hub = request[USER], request.app[STORE], request.app[HUB]
+    user, store, pos = request[USER], request.app[STORE], request.app[POS]
     shops = []
     if user["tenant_id"]:
-        shops = [{"id": s["id"], "name": s["name"], "online": await hub.is_online(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
+        shops = [{"id": s["id"], "name": s["name"], "online": await pos.is_online(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
     out = {"username": user["username"], "role": user["role"], "shops": shops, "examples": list(catalogue.EXAMPLES),
-           # What the app may rely on. sample_data_allowed is false in production: a screen whose feature is not available says so instead of inventing data.
-           "sample_data_allowed": os.environ.get("MUNSHI_ALLOW_SAMPLE_DATA", "").strip().lower() in {"1", "true", "yes", "on"},
+           "server_role": request.app[SHOP].role,
            "speech": request.app[SPEECH].capabilities(), "languages": list(request.app[AICONFIG].languages)}
     if user["tenant_id"]:
         owner = user["id"] if user["role"] == "owner" else request.app[SHOP].owner_id(user["tenant_id"])
@@ -275,12 +308,12 @@ async def speech_synthesize(request: web.Request) -> web.Response:
 # Systoso administration
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def list_tenants(request: web.Request) -> web.Response:
     return web.json_response({"tenants": request.app[STORE].list_tenants(), "roles": list(TENANT_ROLES), "min_password_length": MIN_PASSWORD_LENGTH})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def create_tenant(request: web.Request) -> web.Response:
     body = await _json_body(request)
     name = str(body.get("name", "")).strip()
@@ -292,7 +325,7 @@ async def create_tenant(request: web.Request) -> web.Response:
     return web.json_response(tenant, status=201)
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def set_tenant_status(request: web.Request) -> web.Response:
     body = await _json_body(request)
     status, tenant_id = body.get("status"), request.match_info["tenant_id"]
@@ -300,13 +333,12 @@ async def set_tenant_status(request: web.Request) -> web.Response:
         return _error(400, "Status must be active or suspended for an existing tenant.")
     request.app[STORE].set_tenant_status(tenant_id, status)
     request.app[STORE].audit("tenant.status", {"status": status}, actor_id=request[USER]["id"], tenant_id=tenant_id)
-    if status == "suspended":
-        for agent_id in request.app[STORE].agent_ids_for_tenant(tenant_id):
-            await request.app[HUB].disconnect(agent_id)
+    # A suspended tenant's shop computers are refused at the AI proxy on their next call: authenticate_agent reads the
+    # tenant's status every time, so there is no connection to cut.
     return web.json_response({"ok": True})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def create_shop(request: web.Request) -> web.Response:
     body, tenant_id = await _json_body(request), request.match_info["tenant_id"]
     name = str(body.get("name", "")).strip()
@@ -317,7 +349,7 @@ async def create_shop(request: web.Request) -> web.Response:
     return web.json_response(shop, status=201)
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def create_user(request: web.Request) -> web.Response:
     body, tenant_id, store = await _json_body(request), request.match_info["tenant_id"], request.app[STORE]
     username, password, role = str(body.get("username", "")).strip(), str(body.get("password", "")), body.get("role", "owner")
@@ -332,18 +364,18 @@ async def create_user(request: web.Request) -> web.Response:
     return web.json_response({k: user[k] for k in ("id", "username", "role")}, status=201)
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def set_user_active(request: web.Request) -> web.Response:
     body, user_id, store = await _json_body(request), request.match_info["user_id"], request.app[STORE]
     target = store.get_user(user_id)
-    if target is None or target["role"] == "staff" or not isinstance(body.get("active"), bool):
+    if target is None or target["role"] in {"staff", "admin"} or not isinstance(body.get("active"), bool):
         return _error(400, "Unknown user or invalid value.")
     store.set_user_active(user_id, body["active"])
     store.audit("user.active", {"user_id": user_id, "active": body["active"]}, actor_id=request[USER]["id"], tenant_id=target["tenant_id"])
     return web.json_response({"ok": True})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def enrollment_code(request: web.Request) -> web.Response:
     store, shop_id = request.app[STORE], request.match_info["shop_id"]
     shop = store.get_shop(shop_id)
@@ -354,45 +386,32 @@ async def enrollment_code(request: web.Request) -> web.Response:
     return web.json_response({"code": code, "expires_in_hours": 24})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def list_agents(request: web.Request) -> web.Response:
-    agents = request.app[STORE].list_agents()
-    live = await request.app[HUB].all_connected_agent_ids([a["id"] for a in agents])
+    # A shop computer is "connected" when it reached the cloud recently (an AI call or an activity line updates
+    # last_seen). There is no standing connection to count any more.
+    agents, now = request.app[STORE].list_agents(), time.time()
     for agent in agents:
-        agent["connected"] = agent["id"] in live
+        agent["connected"] = bool(agent.get("last_seen")) and now - float(agent["last_seen"]) < AGENT_SEEN_WINDOW_S
     return web.json_response(agents)
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def revoke_agent(request: web.Request) -> web.Response:
     store, agent_id = request.app[STORE], request.match_info["agent_id"]
     if store.get_agent(agent_id) is None:
         return _error(404, "Agent not found.")
-    store.set_agent_status(agent_id, "revoked")
-    await request.app[HUB].disconnect(agent_id)
+    store.set_agent_status(agent_id, "revoked")          # refused from its next call to the cloud
     store.audit("agent.revoke", {"agent_id": agent_id}, actor_id=request[USER]["id"])
     return web.json_response({"ok": True})
 
 
-@requires("staff")
-async def rotate_agent_token(request: web.Request) -> web.Response:
-    agent_id = request.match_info["agent_id"]
-    try:
-        rotated = await request.app[HUB].rotate_token(agent_id)
-    except (AgentError, AgentUnavailable):
-        return _error(504, "The agent did not confirm the new token; the old one stays valid. Try again.")
-    if not rotated:
-        return _error(409, "Agent is not connected; rotate when it is online.")
-    request.app[STORE].audit("agent.rotate_token", {"agent_id": agent_id}, actor_id=request[USER]["id"])
-    return web.json_response({"ok": True})
-
-
-@requires("staff")
+@requires("staff", "admin")
 async def usage(request: web.Request) -> web.Response:
     return web.json_response(request.app[STORE].usage_report())
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def audit_log(request: web.Request) -> web.Response:
     return web.json_response(request.app[STORE].audit_entries(200))
 
@@ -415,11 +434,12 @@ async def enroll_agent(request: web.Request) -> web.Response:
 
 
 async def health(request: web.Request) -> web.Response:
-    return web.json_response({"status": "ok", "agents_connected": len(request.app[HUB].connected_agent_ids())})
+    return web.json_response({"status": "ok"})
 
 
 def add_routes(app: web.Application) -> None:
     app.router.add_post("/api/auth/login", login)
+    app.router.add_post("/api/auth/signup", signup)
     app.router.add_post("/api/auth/logout", logout)
     app.router.add_get("/api/me", me)
     app.router.add_post("/api/ask", ask)
@@ -437,8 +457,6 @@ def add_routes(app: web.Application) -> None:
     app.router.add_post("/api/admin/shops/{shop_id}/enrollment-code", enrollment_code)
     app.router.add_get("/api/admin/agents", list_agents)
     app.router.add_post("/api/admin/agents/{agent_id}/revoke", revoke_agent)
-    app.router.add_post("/api/admin/agents/{agent_id}/rotate", rotate_agent_token)
     app.router.add_get("/api/admin/usage", usage)
     app.router.add_get("/api/admin/audit", audit_log)
-    app.router.add_post("/api/agent/enroll", enroll_agent)
     app.router.add_get("/healthz", health)

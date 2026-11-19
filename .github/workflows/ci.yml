@@ -70,7 +70,7 @@ jobs:
           node-version: "lts/*"
       - name: Syntax check every frontend module
         run: |
-          find cloud/munshi_cloud/static agent/munshi_agent/setup_static -name '*.js' -not -name 'sw.js' -print0 2>/dev/null | xargs -0 -n1 node --check
+          find cloud/munshi_cloud/static -name '*.js' -not -name 'sw.js' -print0 2>/dev/null | xargs -0 -n1 node --check
 
   secrets:
     runs-on: ubuntu-latest

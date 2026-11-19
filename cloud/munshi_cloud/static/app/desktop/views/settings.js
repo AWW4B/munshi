@@ -9,11 +9,21 @@ import { money, fig, measure, stateBlock, phrase } from "/common/visual.js";
 import { pageHead, loadInto, mono, actionButton } from "../ui.js";
 import { dataTable } from "../table.js";
 
-const SECTIONS = [
+const HUB_SECTIONS = [
   { id: "shop", label: "Your shop", icon: "shop" },
+  { id: "pos", label: "Shop data & POS", icon: "database" },
   { id: "team", label: "Team and permissions", icon: "customers" },
   { id: "reminders", label: "Reminders", icon: "bell" },
   { id: "connections", label: "Connections", icon: "link" },
+  { id: "privacy", label: "Your data", icon: "shield" },
+  { id: "plan", label: "Plan and usage", icon: "card" },
+  { id: "activity", label: "Activity log", icon: "list" },
+];
+
+const CLOUD_SECTIONS = [
+  { id: "team", label: "Team and permissions", icon: "customers" },
+  { id: "connections", label: "Shop computer link", icon: "link" },
+  { id: "reminders", label: "Reminders", icon: "bell" },
   { id: "privacy", label: "Your data", icon: "shield" },
   { id: "plan", label: "Plan and usage", icon: "card" },
   { id: "activity", label: "Activity log", icon: "list" },
@@ -23,10 +33,13 @@ export default async function settings(page, route, ctx) {
   const { data } = ctx;
   const lang = getLang();
   const owner = ctx.isOwner;
-  const active = SECTIONS.some((s) => s.id === route.segments[0]) ? route.segments[0] : "shop";
+  const isCloud = ctx.me.server_role === "cloud";
+  const sectionsList = isCloud ? CLOUD_SECTIONS : HUB_SECTIONS;
+  const defaultSection = sectionsList[0].id;
+  const active = sectionsList.some((s) => s.id === route.segments[0]) ? route.segments[0] : defaultSection;
   const host = h("div", { class: "settings-body" });
-  const nav = h("nav", { class: "subnav", "aria-label": t("Settings") }, SECTIONS.map((s) => h("a", { href: `#/settings/${s.id}`, "aria-current": s.id === active ? "page" : null }, icon(s.icon, 18), t(s.label))));
-  page.replaceChildren(pageHead({ title: t("Settings") }), h("div", { class: "settings" }, nav, host));
+  const nav = h("nav", { class: "subnav", "aria-label": t("Settings") }, sectionsList.map((s) => h("a", { href: `#/settings/${s.id}`, "aria-current": s.id === active ? "page" : null }, icon(s.icon, 18), t(s.label))));
+  page.replaceChildren(pageHead({ title: isCloud ? t("Account & Settings") : t("Settings") }), h("div", { class: "settings" }, nav, host));
 
   const saveBtn = (patch, label = t("Save")) => owner
     ? actionButton(label, null, async () => { const r = await data.saveSettings(typeof patch === "function" ? patch() : patch); resultToast(r, t("Saved")); }, { variant: "primary" })
@@ -164,6 +177,35 @@ export default async function settings(page, route, ctx) {
   /* ---------- Connections ---------- */
   function connections() {
     const body = h("div");
+    if (isCloud) {
+      const codeBlock = block(t("Shop computer link"), [
+        row(
+          t("Link a shop computer"),
+          t("Munshi Desktop runs locally on your shop computer. Generate a one-time code here to link it to this account."),
+          owner && actionButton(t("Generate link code"), "key", async () => {
+            try {
+              const res = await data.createAgentCode();
+              const code = res?.code || res?.data?.code;
+              const dlg = openDialog({
+                title: t("Shop Computer Link Code"),
+                subtitle: t("Valid for 24 hours. Enter this on your shop computer."),
+                body: h("div", { class: "stack" },
+                  h("p", { class: "invite-code", dir: "ltr", style: "font-size: 28px; font-weight: bold; text-align: center; letter-spacing: 2px;" }, code),
+                  h("p", { class: "hint" }, t("On your shop computer, open Munshi Desktop -> Settings -> Shop data & POS, and enter this code to connect."))
+                ),
+                actions: [h("button", { class: "btn btn-primary", type: "button", onclick: () => dlg.close() }, t("Done"))]
+              });
+            } catch (e) {
+              toast(e.message || t("Could not generate code."), { tone: "error" });
+            }
+          }, { variant: "primary" })
+        ),
+        h("p", { class: "hint" }, t("Your POS records stay entirely on your shop computer. Munshi Cloud only proxies queries and never keeps a copy of your records."))
+      ]);
+      body.replaceChildren(codeBlock);
+      return body;
+    }
+
     const online = ctx.status().shopComputer.online;
     loadInto(body, ctx, () => data.connections(), ({ data: c }) => h("div", { class: "stack-lg" },
       block(t("Shop computer"), [
@@ -178,6 +220,281 @@ export default async function settings(page, route, ctx) {
       block(t("Voice"), [
         row(t("Reply with a voice note"), t("Answers come back as speech as well as text."), switchEl({ checked: c.voice.replyWithVoice, disabled: !owner, label: t("Reply with a voice note"), onChange: async (v) => resultToast(await data.saveSettings({ replyWithVoice: v }), t("Saved")) })),
         row(t("Language you speak"), null, select({ options: [{ value: "ur-PK", label: "اردو / Roman Urdu" }, { value: "en-IN", label: "English" }], value: c.voice.language, onChange: async (v) => resultToast(await data.saveSettings({ voiceLanguage: v }), t("Saved")) }))])), { lines: 4 });
+    return body;
+  }
+
+  /* ---------- Shop data & POS (Hub only) ---------- */
+  function pos() {
+    const body = h("div", { class: "stack-lg" });
+
+    async function loadPos() {
+      body.replaceChildren(h("p", { class: "muted" }, t("Loading POS settings…")));
+      try {
+        const [linkRes, mapRes, candRes] = await Promise.all([
+          data.posLinkStatus().catch(() => ({ linked: false })),
+          data.posMapping().catch(() => ({ connected: false })),
+          data.posCandidates().catch(() => ({ candidates: [] })),
+        ]);
+        paintPos(linkRes, mapRes, candRes);
+      } catch (err) {
+        body.replaceChildren(h("div", { class: "note tone-alert" }, icon("alert", 18), h("p", null, t("Could not load POS settings: {err}", { err: err.message || err }))));
+      }
+    }
+
+    function paintPos(linkStatus, mapping, candData) {
+      const candidates = candData?.candidates || candData || [];
+      const isLinked = Boolean(linkStatus?.linked);
+      const isConnected = Boolean(mapping?.connected);
+      const source = mapping?.source || {};
+      const concepts = mapping?.concepts || {};
+      const tables = mapping?.tables || [];
+      const allowedTables = new Set(mapping?.allowed_tables || []);
+      const edits = {};
+
+      // 1. Link this computer to Munshi Cloud
+      const linkCard = (() => {
+        if (isLinked) {
+          return block(t("Munshi Cloud link"), [
+            row(
+              h("b", null, t("Linked to Munshi Cloud")),
+              linkStatus.shop_name ? t("Shop: {name} · {url}", { name: linkStatus.shop_name, url: linkStatus.cloud_url || "" }) : (linkStatus.cloud_url || ""),
+              owner && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => {
+                if (!confirm(t("Are you sure you want to unlink this shop computer from Munshi Cloud?"))) return;
+                await data.posUnlink();
+                toast(t("Unlinked from Munshi Cloud"));
+                loadPos();
+              } }, icon("logout", 14), t("Unlink computer"))
+            ),
+            h("p", { class: "hint" }, t("Natural language queries and model calls go through the Munshi Cloud AI proxy. No secrets are stored on this PC."))
+          ]);
+        }
+        const codeInput = h("input", { class: "input num", placeholder: "e.g. 123-456-789", autocomplete: "off", dir: "ltr" });
+        return block(t("Link this computer to your Munshi account"), [
+          h("p", { class: "muted" }, t("To use Munshi's AI features, link this shop computer to your Munshi Cloud account using a one-time code from the Cloud Portal (Settings -> Shop computer link).")),
+          h("div", { class: "field-row" }, field({ label: t("Link code"), control: codeInput })),
+          owner && h("div", null, actionButton(t("Link computer"), "link", async () => {
+            const code = codeInput.value.trim();
+            if (!code) { toast(t("Enter the link code from your cloud account."), { tone: "error" }); return; }
+            try {
+              await data.posLink(code);
+              toast(t("Shop computer linked successfully!"));
+              loadPos();
+            } catch (e) {
+              toast(e.message || t("Could not link computer. Please check the code."), { tone: "error" });
+            }
+          }, { variant: "primary" }))
+        ]);
+      })();
+
+      // 2. Database source selection
+      const sourceCard = (() => {
+        const customPathInput = h("input", { class: "input", placeholder: "e.g. C:\\NexoPOS\\pos.sqlite", dir: "ltr" });
+        const sourceLabel = !isConnected
+          ? t("No database selected")
+          : source.kind === "shop"
+            ? t("Using Munshi's built-in shop database")
+            : t("Using POS database: {path}", { path: source.path || "" });
+
+        const candList = Array.isArray(candidates) && candidates.length > 0 ? h("div", { class: "stack", style: "margin: 12px 0;" },
+          h("h4", null, t("Detected POS databases on this computer:")),
+          h("ul", { class: "list" }, candidates.map((c) => h("li", null,
+            h("span", { class: "grow", dir: "ltr" }, h("b", null, c.template || "POS"), " · ", h("small", { class: "muted" }, c.path)),
+            owner && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => {
+              await data.posSource("file", c.path);
+              toast(t("Connected to {path}", { path: c.path }));
+              loadPos();
+            } }, t("Use this POS"))
+          )))
+        ) : null;
+
+        return block(t("Shop database source"), [
+          row(
+            h("b", null, sourceLabel),
+            t("Choose whether Munshi answers from its own built-in shop records or reads your existing POS database file directly."),
+            h("span", { class: "tag" }, isConnected ? t("Active") : t("Not configured"))
+          ),
+          owner && h("div", { class: "row", style: "margin: 8px 0;" },
+            h("button", { class: "btn btn-secondary", type: "button", onclick: async () => {
+              await data.posSource("shop", null);
+              toast(t("Switched to Munshi built-in database"));
+              loadPos();
+            } }, t("Use Munshi Built-in Database"))
+          ),
+          candList,
+          owner && h("div", { class: "stack" },
+            h("div", { class: "field-row" }, field({ label: t("Or connect SQLite / POS database by file path"), control: customPathInput })),
+            h("div", null, actionButton(t("Connect file"), "database", async () => {
+              const p = customPathInput.value.trim();
+              if (!p) { toast(t("Enter a database file path."), { tone: "error" }); return; }
+              await data.posSource("file", p);
+              toast(t("Connected to {path}", { path: p }));
+              loadPos();
+            }, { variant: "secondary" }))
+          )
+        ]);
+      })();
+
+      // 3. Mapping Review Screen
+      const mappingCard = (() => {
+        if (!isConnected) {
+          return block(t("POS Mapping Review"), h("p", { class: "muted" }, t("Choose a database source above first to review and configure table mappings.")));
+        }
+
+        const conceptEntries = Object.entries(concepts);
+        const conceptCards = conceptEntries.map(([cName, cInfo]) => {
+          const statusTone = cInfo.status === "ready" ? "is-on" : (cInfo.status === "needs_review" ? "owed" : "alert");
+          const statusText = cInfo.status === "ready" ? t("Ready") : (cInfo.status === "needs_review" ? t("Needs review") : t("Unmapped"));
+
+          const fieldEntries = Object.entries(cInfo.fields || {});
+          const fieldRows = fieldEntries.map(([fName, fInfo]) => {
+            const conf = fInfo.confidence != null ? Math.round(fInfo.confidence * 100) : null;
+            const confBadge = conf != null
+              ? h("span", { class: `tag ${conf >= 80 ? "tone-ok" : (conf >= 50 ? "tone-alert" : "tone-owed")}` }, `${conf}%`)
+              : h("span", { class: "tag faint" }, "-");
+
+            const colInput = h("input", {
+              class: "input input-sm",
+              value: fInfo.source || "",
+              placeholder: t("column name"),
+              dir: "ltr",
+              disabled: !owner,
+              oninput: (e) => {
+                edits[cName] = edits[cName] || { fields: {} };
+                edits[cName].fields = edits[cName].fields || {};
+                edits[cName].fields[fName] = e.target.value.trim() || null;
+              }
+            });
+
+            return h("tr", null,
+              h("td", null, h("b", null, fInfo.label || fName), fInfo.required ? h("span", { class: "faint", style: "color: var(--color-danger, #d32f2f); margin-left: 4px;" }, "*") : null),
+              h("td", null, colInput),
+              h("td", null, confBadge),
+              h("td", { class: "muted" }, fInfo.reason || (fInfo.source ? "" : t("Missing")))
+            );
+          });
+
+          return h("div", { class: "mapping-concept-card stack", style: "border: 1px solid var(--border-subtle, #e0e0e0); border-radius: 8px; padding: 16px; margin-bottom: 12px;" },
+            h("div", { class: "row", style: "justify-content: space-between; align-items: baseline;" },
+              h("div", null,
+                h("h3", { style: "margin: 0;" }, cInfo.label || cName),
+                h("p", { class: "section-sub", style: "margin: 4px 0;" }, cInfo.description || "")
+              ),
+              h("span", { class: `tag tone-${statusTone}` }, statusText)
+            ),
+            h("div", { class: "muted", style: "margin-bottom: 8px;" }, t("Table: {table}", { table: cInfo.table || t("Not mapped") })),
+            h("table", { class: "table table-sm" },
+              h("thead", null, h("tr", null, h("th", null, t("Field")), h("th", null, t("Source column")), h("th", null, t("Confidence")), h("th", null, t("Notes")))),
+              h("tbody", null, fieldRows)
+            )
+          );
+        });
+
+        const datasets = mapping.datasets || [];
+        const unavailable = mapping.unavailable || {};
+        const datasetOverview = h("div", { class: "stack", style: "margin-top: 16px;" },
+          h("h4", null, t("Working screens and datasets:")),
+          h("ul", { class: "list" },
+            datasets.map((d) => h("li", null, h("span", { class: "tag tone-ok" }, t("Ready")), h("span", null, d))),
+            Object.entries(unavailable).map(([d, reason]) => h("li", null, h("span", { class: "tag tone-alert" }, t("Disabled")), h("span", null, h("b", null, d), ": ", reason)))
+          )
+        );
+
+        return block(t("Concept & Field Mapping Review"), [
+          mapping.stale && h("div", { class: "note tone-alert", style: "margin-bottom: 12px;" }, icon("alert", 18), h("p", null, t("The database schema has changed since the last review. Please verify the mappings below."))),
+          h("p", { class: "muted" }, t("Template: {tpl} · Revision: {rev} · {conf}", {
+            tpl: mapping.template || t("Custom / Generic"),
+            rev: mapping.revision || 1,
+            conf: mapping.confirmed_at ? t("Confirmed at {time}", { time: dateText(mapping.confirmed_at, lang) }) : t("Unconfirmed")
+          })),
+          h("div", { class: "stack" }, conceptCards),
+          datasetOverview,
+          owner && h("div", { style: "margin-top: 16px;" },
+            actionButton(t("Confirm Mapping"), "check", async () => {
+              await data.confirmPosMapping(edits);
+              toast(t("Mapping confirmed successfully!"));
+              loadPos();
+            }, { variant: "primary" })
+          )
+        ], t("Check that each concept and column matches your POS structure. Low-confidence fields will disable the affected screen until confirmed."));
+      })();
+
+      // 4. Allowed Tables for Free-Text Questions (NL2SQL)
+      const tablesCard = (() => {
+        if (!isConnected || !tables.length) return null;
+        const selected = new Set(allowedTables);
+        const tableCheckboxes = tables.map((tbl) => {
+          const cb = h("input", {
+            type: "checkbox",
+            checked: selected.has(tbl.name),
+            disabled: !owner,
+            onchange: (e) => {
+              if (e.target.checked) selected.add(tbl.name);
+              else selected.delete(tbl.name);
+            }
+          });
+          return h("label", { class: "row-tight", style: "display: inline-flex; align-items: center; margin-right: 16px; margin-bottom: 8px;" },
+            cb,
+            h("span", { dir: "ltr" }, tbl.name, h("small", { class: "muted" }, ` (${tbl.rows ?? 0} rows)`))
+          );
+        });
+
+        return block(t("Tables allowed for natural-language questions"), [
+          h("p", { class: "muted" }, t("Select which tables the AI assistant is allowed to query with SELECT statements when answering free-text questions.")),
+          h("div", { style: "display: flex; flex-wrap: wrap; margin: 12px 0;" }, tableCheckboxes),
+          owner && h("div", null, actionButton(t("Save Allowed Tables"), "check", async () => {
+            await data.posTables(Array.from(selected));
+            toast(t("Allowed tables updated"));
+            loadPos();
+          }, { variant: "secondary" }))
+        ]);
+      })();
+
+      // 5. Business Glossary
+      const glossaryCard = (() => {
+        if (!isConnected) return null;
+        const glossaryInput = h("textarea", { class: "textarea", rows: 4, placeholder: t("e.g. panadol means paracetamol"), disabled: !owner });
+        return block(t("Shop glossary and synonyms"), [
+          h("p", { class: "muted" }, t("Teach Munshi terms, nicknames, or abbreviations specific to your store. The AI uses these to understand spoken or typed questions.")),
+          field({ label: t("Glossary terms (one per line)"), control: glossaryInput }),
+          owner && h("div", null, actionButton(t("Save Glossary"), "edit", async () => {
+            await data.posGlossary(glossaryInput.value);
+            toast(t("Glossary saved"));
+          }, { variant: "secondary" }))
+        ]);
+      })();
+
+      // 6. Verified Query Feedback (Thumbs-up)
+      const feedbackCard = (() => {
+        if (!isConnected) return null;
+        const qInput = h("input", { class: "input", placeholder: t("Question (e.g. Who owes more than 50k?)"), dir: "auto" });
+        const sqlInput = h("textarea", { class: "textarea", rows: 3, placeholder: "SELECT ...", dir: "ltr" });
+        return block(t("Submit verified question example"), [
+          h("p", { class: "muted" }, t("Teach Munshi correct SQL queries for complex questions so it remembers them for future queries.")),
+          field({ label: t("Question"), control: qInput }),
+          field({ label: t("Verified SQL"), control: sqlInput }),
+          h("div", null, actionButton(t("Submit Example"), "plus", async () => {
+            const q = qInput.value.trim();
+            const sql = sqlInput.value.trim();
+            if (!q || !sql) { toast(t("Enter both the question and the SQL statement."), { tone: "error" }); return; }
+            await data.posFeedback(q, sql);
+            toast(t("Example submitted and remembered!"));
+            qInput.value = "";
+            sqlInput.value = "";
+          }, { variant: "secondary" }))
+        ]);
+      })();
+
+      body.replaceChildren(
+        linkCard,
+        sourceCard,
+        mappingCard,
+        tablesCard,
+        glossaryCard,
+        feedbackCard
+      );
+    }
+
+    loadPos();
     return body;
   }
 
@@ -248,7 +565,17 @@ export default async function settings(page, route, ctx) {
     return body;
   }
 
-  const sections = { shop, team, reminders, connections, privacy, plan, activity };
-  const paint = () => loadInto(host, ctx, () => data.settings(), ({ data: s }) => sections[active](s), { lines: 6 });
+  const sections = { shop, pos, team, reminders, connections, privacy, plan, activity };
+  const paint = () => {
+    if (isCloud) {
+      host.replaceChildren(sections[active]({}));
+    } else if (active === "pos") {
+      host.replaceChildren(sections.pos({}));
+    } else if (active === "connections" || active === "team" || active === "plan" || active === "activity" || active === "privacy") {
+      host.replaceChildren(sections[active]({}));
+    } else {
+      loadInto(host, ctx, () => data.settings(), ({ data: s }) => sections[active](s), { lines: 6 });
+    }
+  };
   await paint();
 }

@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS hub_device_certs (
 
 # What a paired phone may reach on the Wi-Fi listener. Anything else answers 404 there, whoever asks.
 _LAN_PREFIXES = ("/app/", "/common/", "/api/")
-_LAN_BLOCKED = ("/api/admin/", "/api/agent/", "/api/support", "/api/data/delete")
+_LAN_BLOCKED = ("/api/admin/", "/api/agent/", "/api/pos/", "/api/support", "/api/data/delete")   # /api/pos/: set-up is desktop only
 # What a phone may reach before it holds a certificate (each is protected by its own proof; see devices/auth.py).
 _PAIRING_PATHS = ("/v1/pairing/claim", "/v1/hub/hello", "/v1/hub/certificate")
 
@@ -474,6 +474,11 @@ def install(app: web.Application, state: HubState, *, allow_plaintext_records: b
             records.close()
 
         app.on_cleanup.append(close_records)
+    # The POS agent: the shop's POS data, read on this computer. It reads the shop's own Munshi database through a
+    # read-only connection of its own, or an existing POS file the owner points it at (hub/pos.py).
+    from . import pos as hub_pos
+
+    hub_pos.install(app, state.directory, shop_reader=records.db.reader if records is not None else None)
     app[STORE].extend(CERT_SCHEMA)
     app.middlewares.insert(0, guard)
     app.middlewares.insert(1, local_cors)

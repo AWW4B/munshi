@@ -61,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     dev.add_argument("--role", choices=["dev_viewer", "dev_analyst", "dev_admin"], default="dev_admin")
     staff = sub.add_parser("create-staff")
     staff.add_argument("--username", required=True)
+    adm = sub.add_parser("create-admin", help="create the first admin account")
+    adm.add_argument("--username", required=True)
     args = parser.parse_args(argv)
     try:   # secrets first: everything below reads configuration from the environment
         refuse_dotenv_outside_development()
@@ -149,6 +151,33 @@ def main(argv: list[str] | None = None) -> int:
         from .evals.bench import main as run_bench
 
         return run_bench()
+
+    if args.command in {"create-admin", "create-staff", "create-developer"}:
+        from .db import oracle_configured, database_url
+        if settings.role == "cloud" and os.environ.get("MUNSHI_ENV", "development").lower() != "development":
+            if not oracle_configured() and not database_url():
+                sys.exit(
+                    "The shared cloud server will not run on a local SQLite file. Set MUNSHI_DB_ENGINE=oracle "
+                    "or MUNSHI_DATABASE_URL."
+                )
+
+    if args.command == "create-admin":
+        from .db import oracle_configured
+        if oracle_configured():
+            from .db.oracle import check_not_admin, oracle_settings
+            try:
+                check_not_admin(oracle_settings("core")["user"])
+            except Exception as exc:
+                sys.exit(str(exc))
+        password = getpass.getpass(f"Admin password (min {MIN_PASSWORD_LENGTH} chars): ")
+        if len(password) < MIN_PASSWORD_LENGTH:
+            sys.exit(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+        store = Store(settings.db_path)
+        if store.user_by_username(args.username):
+            sys.exit("That username already exists.")
+        store.create_user(None, args.username, hash_password(password), "admin")
+        print(f"Created admin user {args.username}.")
+        return 0
 
     if args.command == "create-developer":
         from .devportal.auth import DevAuth

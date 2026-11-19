@@ -191,7 +191,7 @@ async def build_env(mode: str):
     user = store.create_user(tenant["id"], "evaluator", hash_password("evaluation-password-123"), "owner")
     fake = FakeShop()
     assistant = app[ASSISTANT]
-    assistant.hub.query = fake.query
+    assistant.pos.query = fake.query
     return {"app": app, "assistant": assistant, "fake": fake, "user": user, "tenant": tenant, "shop": shop_row, "llm": primary, "config": config}
 
 

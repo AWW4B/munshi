@@ -17,11 +17,10 @@ from munshi_cloud.api import STORE
 # route -> why it needs no user login. Anything added here is a deliberate, reviewable decision.
 PUBLIC = {
     "POST /api/auth/login": "creates a session; rate limited and locks out",
+    "POST /api/auth/signup": "self-service tenant registration on trial plan; rate limited per IP",
     "POST /v1/devices/enroll": "owner session plus a signed proof of possession of the key being registered; rate limited",
     "POST /v1/pairing/claim": "single-use pairing code plus a signed proof of possession of the key; rate limited and burns after 5 wrong codes",
     "POST /api/team/join": "redeems a single-use invitation code; rate limited per IP",
-    "POST /api/agent/enroll": "authenticated by a single-use enrollment code",
-    "GET /agent/ws": "WebSocket with its own agent credentials, checked in the hello message",
     "GET /healthz": "returns status only",
     "GET /": "public website home page",
     "GET /ur": "public website, Urdu", "GET /ur/": "public website, Urdu",
@@ -36,7 +35,13 @@ PUBLIC = {
     "GET /webhooks/whatsapp": "Meta verification handshake, checked against the verify token",
     "POST /webhooks/whatsapp": "authenticated by the X-Hub-Signature-256 signature",
 }
-ALL_ROLES = ("staff", "owner", "accountant", "salesman", "viewer")
+# Routes that exist only on the shared cloud server (MUNSHI_ROLE=cloud), called by a shop computer rather than a person.
+CLOUD_AGENT_ROUTES = {
+    "POST /api/agent/enroll": "authenticated by a single-use enrollment code; rate limited per client IP",
+    "POST /api/agent/chat": "authenticated by the shop's enrolled agent token (X-Munshi-Agent + Bearer); rate limited, entitlement and monthly allowance enforced",
+    "POST /api/agent/logs": "authenticated by the shop's enrolled agent token; rate limited",
+}
+ALL_ROLES = ("staff", "admin", "owner", "accountant", "salesman", "viewer")
 
 
 def _routes(app: web.Application):
@@ -70,7 +75,8 @@ async def test_protected_routes_reject_anonymous_and_wrong_roles(make_env):
     env = await make_env(FakeLLM())
     store = env.app[STORE]
     store.create_user(None, "ops1", env.hashed, "staff")
-    tokens = {"staff": await env.login("ops1"), "owner": env.token}
+    store.create_user(None, "admin1", env.hashed, "admin")
+    tokens = {"staff": await env.login("ops1"), "admin": await env.login("admin1"), "owner": env.token}
     for role in ("accountant", "salesman", "viewer"):
         env.add_user(f"{role}-x", role)
         tokens[role] = await env.login(f"{role}-x")
@@ -111,3 +117,28 @@ async def test_tenant_users_cannot_use_staff_routes_and_staff_cannot_use_shop_ro
         assert (await env.call("GET", path))[0] == 403, path
     for path in ("/api/customers", "/api/stock", "/api/today", "/api/entries"):
         assert (await env.call("GET", path, token=ops))[0] == 403, path
+
+
+async def test_cloud_role_routes_each_declare_their_access_rule(tmp_path):
+    """The shared cloud server has routes the shop computer's server does not (the AI proxy), and lacks the shop's own.
+    Same rule: every route declares who may call it, or is listed with the reason it needs no login."""
+    from munshi_cloud.app import Settings, create_app
+
+    routes = _routes(create_app(Settings(db_path=str(tmp_path / "cloud.sqlite"), role="cloud")))
+    declared = {**PUBLIC, **CLOUD_AGENT_ROUTES}
+    undeclared = [k for k, h in routes.items() if k not in declared and getattr(h, "required_roles", None) is None]
+    assert not undeclared, f"cloud routes with no access rule: {undeclared}"
+    for key in CLOUD_AGENT_ROUTES:
+        assert key in routes, f"{key} should be served by the cloud role"
+    assert not [k for k in routes if k.endswith("/agent/ws")], "the old agent WebSocket is gone"
+    # Shop data never reaches the cloud: none of the shop's own routes is served there.
+    for forbidden in ("GET /api/customers", "GET /api/stock", "GET /api/daybook", "GET /api/today", "POST /api/import/commit"):
+        assert forbidden not in routes, f"{forbidden} must not exist on the cloud role"
+    assert not [k for k in routes if "/api/pos/" in k], "the POS agent's set-up routes belong to the shop computer only"
+
+
+async def test_enrollment_and_the_ai_proxy_are_not_served_by_a_shop_computer(make_env):
+    env = await make_env(FakeLLM())
+    keys = set(_routes(env.app))
+    for key in CLOUD_AGENT_ROUTES:
+        assert key not in keys, f"{key} is the cloud's job; a shop computer must not serve it"

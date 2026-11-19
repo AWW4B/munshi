@@ -169,9 +169,9 @@ class LLMClient:
         self.config = config
         self.component = component
         self._session_factory = session_factory or aiohttp.ClientSession
-        self._adapter = {"openai": _openai, "anthropic": _anthropic}.get(config.provider)
+        self._adapter = {"openai": _openai, "anthropic": _anthropic, "munshi-cloud": _munshi_cloud}.get(config.provider)
         if self._adapter is None:
-            raise ValueError(f"Unknown LLM provider {config.provider!r}. Use openai or anthropic.")
+            raise ValueError(f"Unknown LLM provider {config.provider!r}. Use openai, anthropic or munshi-cloud.")
 
     @property
     def enabled(self) -> bool:
@@ -297,6 +297,55 @@ async def _openai(client: LLMClient, messages, system, json_schema, schema_name,
         cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
         reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens", 0), ttft_ms=ttft, finish_reason=finish, logprobs=logprobs,
     )
+
+
+async def _munshi_cloud(client: LLMClient, messages, system, json_schema, schema_name, max_tokens, temperature, want_logprobs) -> LLMResult:
+    """The shop computer's model calls, made by the Munshi cloud (agentproxy.py) with the server's key.
+
+    The shop holds no API key. It holds an agent token, enrolled with a one-time code, and the cloud decides the model,
+    the token limit and the monthly allowance. Its address and token are read from the process environment at call
+    time (MUNSHI_CLOUD_URL, MUNSHI_CLOUD_AGENT_ID, MUNSHI_CLOUD_AGENT_TOKEN), which the hub sets from its link file.
+    """
+    import os
+
+    base = os.environ.get("MUNSHI_CLOUD_URL", "").rstrip("/")
+    agent_id = os.environ.get("MUNSHI_CLOUD_AGENT_ID", "")
+    token = client.config.api_key
+    if not (base and agent_id and token):
+        raise LLMNotConfigured(f"{client.component}: this shop computer is not linked to a Munshi account yet.")
+    body = {"messages": messages, "system": system, "temperature": temperature, "schema_name": schema_name,
+            "max_tokens": min(max_tokens, 1500)}
+    if json_schema is not None:
+        body["json_schema"] = json_schema
+    headers = {"Authorization": f"Bearer {token}", "X-Munshi-Agent": agent_id, "Content-Type": "application/json"}
+    started = time.perf_counter()
+    try:
+        async with client._session_factory(timeout=aiohttp.ClientTimeout(total=client.config.timeout_s + 15)) as session:
+            async with session.post(base + "/api/agent/chat", json=body, headers=headers) as resp:
+                text = await resp.text()
+                if resp.status in (401, 403):
+                    raise LLMRejected("This shop computer's link to Munshi is not valid. Link it again from the desktop app.")
+                if resp.status == 402:
+                    raise LLMRejected("This month's AI allowance for your plan is used up.")
+                if resp.status == 429 or resp.status >= 500:
+                    raise _Retryable(f"Munshi cloud returned {resp.status}", _retry_after(resp.headers))
+                if resp.status != 200:
+                    raise LLMRejected(f"Munshi cloud refused the request ({resp.status}).")
+                data = json.loads(text)
+    except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+        raise _Retryable(f"{type(exc).__name__}: {exc}") from exc
+    usage = data.get("usage") or {}
+    return LLMResult(text=data.get("content") or "", provider="munshi-cloud", model=str(data.get("model") or "munshi-cloud"),
+                     component=client.component, input_tokens=int(usage.get("input_tokens") or 0),
+                     output_tokens=int(usage.get("output_tokens") or 0),
+                     ttft_ms=int((time.perf_counter() - started) * 1000), finish_reason="stop")
+
+
+def _retry_after(headers) -> float | None:
+    try:
+        return float(headers.get("Retry-After")) if headers.get("Retry-After") else None
+    except ValueError:
+        return None
 
 
 async def _anthropic(client: LLMClient, messages, system, json_schema, schema_name, max_tokens, temperature, want_logprobs) -> LLMResult:

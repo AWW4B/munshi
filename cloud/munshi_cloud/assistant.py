@@ -25,7 +25,7 @@ from munshi_protocol.spec import available_spec
 
 from . import answers, catalogue
 from .aiconfig import AIConfig
-from .gateway import AgentError, AgentHub, AgentUnavailable
+from .posport import AgentError, AgentUnavailable, PosPort
 from .interpreter import SYSTEM_PROMPT, Composer, Interpretation, Interpreter
 from .language import LanguageGuess, combine, detect
 from .llm import LLMClient, LLMError, LLMNotConfigured, LLMUnavailable, Trace, current_trace, estimate_tokens
@@ -134,9 +134,9 @@ class Turn:
 
 
 class Assistant:
-    def __init__(self, *, store: Store, hub: AgentHub, config: AIConfig, primary: LLMClient, manager_llm: LLMClient, compaction_llm: LLMClient,
+    def __init__(self, *, store: Store, pos: PosPort, config: AIConfig, primary: LLMClient, manager_llm: LLMClient, compaction_llm: LLMClient,
                  speech: SpeechService, telemetry: Telemetry, shop: ShopData):
-        self.store, self.hub, self.config, self.speech, self.telemetry, self.shop = store, hub, config, speech, telemetry, shop
+        self.store, self.pos, self.config, self.speech, self.telemetry, self.shop = store, pos, config, speech, telemetry, shop
         self.primary = primary
         self.interpreter = Interpreter(primary)
         self.composer = Composer(primary)
@@ -214,7 +214,7 @@ class Assistant:
 
         # 5. Understanding
         matched = None if looks_like_entry(text) else catalogue.match(text)
-        available = self.hub.available_datasets(shop["id"])
+        available = self.pos.available_datasets(shop["id"])
         if matched and not available_spec(catalogue.build(matched[0], matched[1]), available):
             matched = None  # let the interpreter plan using only this POS's approved fields
         if matched and guess.confidence >= self.config.policy.language_min:
@@ -299,10 +299,10 @@ class Assistant:
             return reply(_pick(HELP, lang, romanized), "rejected")
         output_types = spec.pop("output_types")
         tool_started = time.perf_counter()
-        tool = {"kind": "relay_query", "dataset": spec.get("dataset"), "spec": spec, "status": "ok"}
+        tool = {"kind": "pos_query", "dataset": spec.get("dataset"), "spec": spec, "status": "ok"}
         turn.trace.tool_calls.append(tool)
         try:
-            result = await self.hub.query(shop["id"], spec)
+            result = await self.pos.query(shop["id"], spec)
             tool.update(row_count=len(result["rows"]), truncated=result.get("truncated"), elapsed_ms=int((time.perf_counter() - tool_started) * 1000),
                         result={"columns": result["columns"], "rows": result["rows"]})
         except AgentUnavailable:
@@ -310,6 +310,12 @@ class Assistant:
             self._log_query(turn, text, it.source, model, "offline", spec=spec)
             return self._finish(turn, {"kind": "message", "answer": _pick(OFFLINE, lang, romanized), "status_code": 503, "offline": True, "language": lang}, "offline")
         except AgentError as exc:
+            if exc.code == "unmapped" and it.action != "catalogue":
+                # The model planned a valid catalogue question, but this shop's POS is not mapped well enough for that
+                # dataset yet (or has no such table). The POS agent can still answer in the owner's own words: it has
+                # the model write one SELECT for this shop's schema, through the cloud's AI proxy, and runs it here.
+                tool.update(status="unmapped", elapsed_ms=int((time.perf_counter() - tool_started) * 1000))
+                return await self._ask_agent(turn, it, text, model, reply)
             tool.update(status="error", error=f"{exc.code}: {exc}", elapsed_ms=int((time.perf_counter() - tool_started) * 1000))
             self._log_query(turn, text, it.source, model, "error", spec=spec, error=f"{exc.code}: {exc}"[:500])
             return self._finish(turn, {"kind": "message", "answer": str(exc), "status_code": 502}, "error", error=str(exc)[:300])
@@ -320,6 +326,30 @@ class Assistant:
         turn.log["written_by"] = written_by
         return reply(answer, "ok", kind="result", columns=result["columns"], column_types=output_types, rows=rows, truncated=result["truncated"],
                      route="catalogue" if it.source == "catalogue" else "llm", written_by=written_by)
+
+    async def _ask_agent(self, turn: Turn, it: Interpretation, text: str, model: str | None, reply) -> dict:
+        """A free-text question about the shop's records, answered by the POS agent's NL2SQL."""
+        lang, romanized, shop = it.language, turn.romanized, turn.shop
+        started = time.perf_counter()
+        tool = {"kind": "pos_agent_ask", "status": "ok"}
+        turn.trace.tool_calls.append(tool)
+        try:
+            out = await self.pos.ask(shop["id"], text)
+        except AgentUnavailable:
+            tool.update(status="offline", elapsed_ms=int((time.perf_counter() - started) * 1000))
+            self._log_query(turn, text, "agent", model, "offline")
+            return self._finish(turn, {"kind": "message", "answer": _pick(OFFLINE, lang, romanized), "status_code": 503, "offline": True, "language": lang}, "offline")
+        except AgentError as exc:
+            tool.update(status="error", error=f"{exc.code}: {exc}", elapsed_ms=int((time.perf_counter() - started) * 1000))
+            self._log_query(turn, text, "agent", model, "error", error=f"{exc.code}: {exc}"[:500])
+            return self._finish(turn, {"kind": "message", "answer": str(exc), "status_code": 502}, "error", error=str(exc)[:300])
+        rows, columns = out["rows"], out["columns"]
+        # The row count, not the rows: the shop's records are not kept in the request's trace.
+        tool.update(row_count=len(rows), elapsed_ms=int((time.perf_counter() - started) * 1000))
+        self._log_query(turn, text, "agent", model, "ok", row_count=len(rows))
+        turn.log["written_by"] = "agent"
+        return reply(out["answer"], "ok", kind="result", columns=columns, column_types=_column_types(rows, len(columns)), rows=rows,
+                     truncated=len(rows) >= 200, route="agent", written_by="agent")
 
     def _reply_language(self, it: Interpretation, turn: Turn) -> str:
         """The language of the answer: this message's, when clear; else the session's; else the shop's setting; else the default."""
@@ -485,6 +515,15 @@ def _unsourced_figures(answer: str, question: str) -> bool:
     """A chat reply must not carry figures that are not in the owner's own words (they could only be invented)."""
     said = {f.replace(",", "") for f in _FIGURE.findall(question)}
     return any(f.replace(",", "") not in said for f in _FIGURE.findall(answer))
+
+
+def _column_types(rows: list[list], width: int) -> list[str]:
+    """Display types for an agent's result, which carries no catalog types: a column is a number when every value is."""
+    types = []
+    for i in range(width):
+        values = [r[i] for r in rows if i < len(r) and r[i] is not None]
+        types.append("number" if values and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values) else "text")
+    return types
 
 
 def _money(value: float) -> str:

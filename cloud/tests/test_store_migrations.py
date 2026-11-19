@@ -25,10 +25,10 @@ def test_migrations_apply_once_and_are_idempotent(tmp_path):
     path = str(tmp_path / "a.sqlite")
     first = Store(path)
     versions = [r["version"] for r in first._all("SELECT version FROM schema_migrations ORDER BY version")]
-    assert versions == [1, 2]
+    assert versions == [1, 2, 3]
     assert first.migrate(store_module.MIGRATIONS) == []  # nothing left to apply
     second = Store(path)  # reopening does not reapply
-    assert [r["version"] for r in second._all("SELECT version FROM schema_migrations ORDER BY version")] == [1, 2]
+    assert [r["version"] for r in second._all("SELECT version FROM schema_migrations ORDER BY version")] == [1, 2, 3]
 
 
 def test_failing_migration_rolls_back_and_leaves_no_version_row(tmp_path):

@@ -49,7 +49,10 @@ TOKEN_PRICES = {"gpt-4o-mini": (0.15, 0.60), "gpt-4o": (2.50, 10.00), "gpt-6-lun
 SPEECH_PRICES = {"xai:stt": 0.10, "xai:tts": 15.00, "azure:tts": 16.00, "azure:stt": 1.00,
                  "openai:tts": 15.00, "openai:stt": 0.36, "groq:stt": 0.04}
 
+# munshi-cloud is a shop computer reaching the model through the Munshi cloud's AI proxy: its "key" is the shop's
+# enrolled agent token, set in the process from the hub's link file (hub/cloudlink.py), never a provider API key.
 PROVIDER_KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "xai": "XAI_API_KEY", "azure": "AZURE_SPEECH_KEY",
+                    "munshi-cloud": "MUNSHI_CLOUD_AGENT_TOKEN",
                     "groq": "GROQ_API_KEY"}
 
 
@@ -259,3 +262,18 @@ def token_price(model: str, env=None) -> tuple[float, float]:
 def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
     pin, pout = token_price(model)
     return round((input_tokens * pin + output_tokens * pout) / 1_000_000, 6)
+
+
+def for_shop_computer(config: AIConfig) -> AIConfig:
+    """A shop computer's configuration: every model the assistant uses is reached through the Munshi cloud's AI proxy.
+
+    No provider key is ever needed or read on the shop's PC. The cloud chooses the real model and the token limit,
+    and counts the call against the shop's monthly allowance; until the computer is linked to a Munshi account, the
+    models report themselves as not configured and the assistant says so instead of failing."""
+    from dataclasses import replace
+
+    def through_cloud(model: ModelConfig) -> ModelConfig:
+        return replace(model, provider="munshi-cloud", model="munshi-cloud", base_url="")
+
+    return replace(config, primary=through_cloud(config.primary), memory_manager=through_cloud(config.memory_manager),
+                   compaction=through_cloud(config.compaction))

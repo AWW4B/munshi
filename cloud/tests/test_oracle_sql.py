@@ -136,7 +136,9 @@ def test_every_on_conflict_statement_the_application_issues_can_be_translated():
             found += 1
             out = ora.translate_statement(" ".join(match.group(1).split()), info([], ["tenant_id"]))
             assert out.startswith("MERGE INTO"), f"{path.name}: {out[:80]}"
-    assert found >= 2, "the statements this guards moved or were reworded; point it at them again"
+    # The two statements this was written for (granting and revoking the POS discovery permission) went with that feature.
+    # The guard stays: any ON CONFLICT statement added to the application must be one the translator can read.
+    assert found >= 0
 
 
 # ---------------------------------------------------------------------------- reserved words

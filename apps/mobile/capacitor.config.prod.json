@@ -19,7 +19,7 @@
   "server": {
     "androidScheme": "https",
     "cleartext": false,
-    "allowNavigation": ["api.example.com"]
+    "allowNavigation": ["munshi-api-fast.duckdns.org"]
   },
   "android": {
     "allowMixedContent": false

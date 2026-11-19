@@ -8,6 +8,7 @@ replacing this module only; callers use its methods, never raw SQL.
 from __future__ import annotations
 
 import json
+import secrets
 import time
 import uuid
 
@@ -91,10 +92,31 @@ def _add_user_profile_columns(conn) -> None:
             conn.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
 
 
+def _rebuild_users_with_admin(conn) -> None:
+    if getattr(conn, "dialect", "sqlite") == "postgresql":
+        conn.execute("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check")
+        conn.execute("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('staff','admin','owner','accountant','salesman','viewer'))")
+        return
+    conn.execute(
+        """CREATE TABLE users_new (
+            id TEXT PRIMARY KEY, tenant_id TEXT REFERENCES tenants(id), username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('staff','admin','owner','accountant','salesman','viewer')),
+            active INTEGER NOT NULL DEFAULT 1, failed_logins INTEGER NOT NULL DEFAULT 0, locked_until REAL NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL, phone TEXT, display_name TEXT)"""
+    )
+    conn.execute(
+        "INSERT INTO users_new (id, tenant_id, username, password_hash, role, active, failed_logins, locked_until, created_at, phone, display_name) "
+        "SELECT id, tenant_id, username, password_hash, role, active, failed_logins, locked_until, created_at, phone, display_name FROM users"
+    )
+    conn.execute("DROP TABLE users")
+    conn.execute("ALTER TABLE users_new RENAME TO users")
+
+
 # (version, steps). A step list is a list of SQL statements or one callable taking the connection. Never edit an applied migration.
 MIGRATIONS: list[tuple[int, object]] = [
     (1, _rebuild_users_with_salesman),
     (2, _add_user_profile_columns),
+    (3, _rebuild_users_with_admin),
 ]
 
 ENROLLMENT_TTL_S = 24 * 3600
@@ -253,6 +275,14 @@ class Store:
                       (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_active
                FROM users u WHERE u.tenant_id = ? ORDER BY u.created_at""", (tenant_id,))
 
+    def list_staff_users(self) -> list[dict]:
+        """Operator accounts (staff and admin). Never includes password hashes."""
+        return self._all(
+            """SELECT u.id, u.username, u.display_name, u.phone, u.role, u.active, u.created_at,
+                      (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_active
+               FROM users u WHERE u.tenant_id IS NULL ORDER BY u.created_at"""
+        )
+
     def get_user(self, user_id: str) -> dict | None:
         return self._one("SELECT id, tenant_id, username, role, active FROM users WHERE id = ?", (user_id,))
 
@@ -289,25 +319,9 @@ class Store:
         )
         if agent is None:
             return None
-        token_hash = hash_token(token)
-        if token_hash == agent["pending_token_hash"]:
-            self.confirm_token_rotation(agent_id)
-        elif token_hash != agent["token_hash"]:
+        if not secrets.compare_digest(hash_token(token), agent["token_hash"] or ""):
             return None
         return agent
-
-    def begin_token_rotation(self, agent_id: str) -> str:
-        token = new_token()
-        with self._tx() as c:
-            c.execute("UPDATE agents SET pending_token_hash = ? WHERE id = ?", (hash_token(token), agent_id))
-        return token
-
-    def confirm_token_rotation(self, agent_id: str) -> None:
-        with self._tx() as c:
-            c.execute(
-                "UPDATE agents SET token_hash = pending_token_hash, pending_token_hash = NULL WHERE id = ? AND pending_token_hash IS NOT NULL",
-                (agent_id,),
-            )
 
     def set_agent_status(self, agent_id: str, status: str) -> None:
         with self._tx() as c:
@@ -358,37 +372,6 @@ class Store:
                GROUP BY t.id ORDER BY t.name""",
             (_month_start(),),
         )
-
-    def pos_discovery_permission(self, tenant_id: str) -> dict:
-        row = self._one("SELECT * FROM pos_discovery_permissions WHERE tenant_id = ?", (tenant_id,))
-        if row is None:
-            return {"tenant_id": tenant_id, "allowed": False, "scope": "schema_only", "granted_by": None, "granted_at": None, "revoked_by": None, "revoked_at": None, "note": ""}
-        return {**row, "allowed": bool(row["allowed"])}
-
-    def grant_pos_discovery(self, tenant_id: str, user_id: str, note: str = "") -> dict:
-        now = time.time()
-        with self._tx() as c:
-            c.execute(
-                """INSERT INTO pos_discovery_permissions (tenant_id, allowed, scope, granted_by, granted_at, revoked_by, revoked_at, note)
-                   VALUES (?, 1, 'schema_only', ?, ?, NULL, NULL, ?)
-                   ON CONFLICT(tenant_id) DO UPDATE SET allowed = 1, scope = 'schema_only',
-                     granted_by = excluded.granted_by, granted_at = excluded.granted_at,
-                     revoked_by = NULL, revoked_at = NULL, note = excluded.note""",
-                (tenant_id, user_id, now, note[:500]),
-            )
-        return self.pos_discovery_permission(tenant_id)
-
-    def revoke_pos_discovery(self, tenant_id: str, user_id: str) -> dict:
-        now = time.time()
-        with self._tx() as c:
-            c.execute(
-                """INSERT INTO pos_discovery_permissions (tenant_id, allowed, scope, revoked_by, revoked_at, note)
-                   VALUES (?, 0, 'schema_only', ?, ?, '')
-                   ON CONFLICT(tenant_id) DO UPDATE SET allowed = 0, scope = 'schema_only',
-                     revoked_by = excluded.revoked_by, revoked_at = excluded.revoked_at""",
-                (tenant_id, user_id, now),
-            )
-        return self.pos_discovery_permission(tenant_id)
 
     def audit(self, action: str, detail: dict, actor_id: str | None = None, tenant_id: str | None = None) -> None:
         with self._tx() as c:

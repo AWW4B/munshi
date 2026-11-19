@@ -11,7 +11,7 @@ import pytest
 from conftest import FakeLLM, interp
 from harness import SALES, make_env  # noqa: F401  (make_env is a fixture)
 from munshi_cloud.api import ASSISTANT, STORE
-from munshi_cloud.gateway import AgentError, AgentUnavailable
+from munshi_cloud.posport import AgentError, AgentUnavailable
 
 DEBTORS = {"columns": ["customer_name", "balance_due", "last_sale_date"], "rows": [["Bilal Medical", 82000.0, "2026-11-10"], ["Noor Hall", 51000.0, "2026-11-02"]],
            "truncated": False, "elapsed_ms": 5}

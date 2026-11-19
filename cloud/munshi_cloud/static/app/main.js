@@ -42,7 +42,8 @@ async function start() {
     api, data, me, logout, restart: start,
     refreshMe: async () => { me = await api.get("/api/me"); ctx.me = me; return me; },
   };
-  const useMobile = phone.matches && !onRecords();
+  const isCloud = me.server_role === "cloud";
+  const useMobile = !isCloud && phone.matches && !onRecords();
   const module = await import(useMobile ? "/app/mobile/talk.js" : "/app/desktop/shell.js");
   stop = (useMobile ? module.startMobile : module.startDesktop)(root, ctx);
   // When another device of this shop saves something, the open screen refreshes (see app/desktop/shell.js).
@@ -53,13 +54,10 @@ async function boot() {
   if (!api.token.get()) return showLogin();
   splash();
   try { me = await api.get("/api/me"); } catch { return showLogin(); }
-  if (me.role === "staff") {   // this app is for shops: a team account is treated like any wrong login (staff sign in at /admin/)
+  if (me.role === "staff" || me.role === "admin") {   // this app is for shops: an operator account signs in at /admin/
     await api.logout(); data.clearCache(); me = null;
     return showLogin(t("That username or password is not right."));
   }
-  // The server says whether labelled sample data may stand in for a feature that is not available (never in production),
-  // and which speech services it has. Older servers send neither, which keeps the previous behaviour.
-  CONFIG.allowSample = me.sample_data_allowed !== false;
   configureServerSpeech(me.speech, api);
   await start();
 }

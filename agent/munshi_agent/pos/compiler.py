@@ -1,7 +1,8 @@
-"""Compile a validated spec into one parameterised SELECT over a fixed dataset query.
+"""Compile a validated spec into one parameterised SELECT over a dataset query.
 
-Identifiers come only from the catalog (already checked by validate_spec);
-every user-supplied value is a bound parameter.
+The dataset query comes from derive.py, built from the shop's confirmed mapping; this wraps it with the spec's
+selection, filters, grouping, ordering and limit. Identifiers come only from the catalog (already checked by
+validate_spec); every user-supplied value is a bound parameter.
 """
 
 from __future__ import annotations
@@ -10,8 +11,6 @@ from dataclasses import dataclass
 from datetime import date
 
 from munshi_protocol import resolve_relative_date, validate_spec
-
-from .datasets import DATASET_SQL
 
 _AGG_SQL = {"sum": "ROUND(SUM({c}), 2)", "avg": "ROUND(AVG({c}), 2)", "min": "MIN({c})", "max": "MAX({c})", "count": "COUNT({c})", "count_distinct": "COUNT(DISTINCT {c})"}
 
@@ -25,7 +24,7 @@ class CompiledQuery:
     limit: int
 
 
-def compile_spec(raw_spec: dict, today: date, *, dataset_sql: dict[str, str] | None = None) -> CompiledQuery:
+def compile_spec(raw_spec: dict, today: date, *, dataset_sql: dict[str, str]) -> CompiledQuery:
     """Raises SpecError for disallowed specs. The SQL fetches limit + 1 rows so truncation can be detected."""
     spec = validate_spec(raw_spec)
     params: list = []
@@ -52,8 +51,7 @@ def compile_spec(raw_spec: dict, today: date, *, dataset_sql: dict[str, str] | N
             value = [value]
         params.extend(_bind(v, today) for v in value)
 
-    sources = DATASET_SQL if dataset_sql is None else dataset_sql
-    sql = f"SELECT {', '.join(select_sql)} FROM ({sources[spec['dataset']]}) AS d"
+    sql = f"SELECT {', '.join(select_sql)} FROM ({dataset_sql[spec['dataset']]}) AS d"
     if where_sql:
         sql += " WHERE " + " AND ".join(where_sql)
     if spec["group_by"]:

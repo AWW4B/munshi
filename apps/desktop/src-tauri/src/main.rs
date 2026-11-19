@@ -45,7 +45,6 @@ impl Settings {
         match self.mode.as_str() {
             "remote" => "remote",
             "server" => "server",
-            _ if !self.cloud_url.is_empty() => "remote",
             _ => "server",
         }
     }
@@ -120,12 +119,13 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// The address a shipped build points at when the owner has not set one. It is baked in at compile time:
 ///
-///     MUNSHI_CLOUD_URL=https://api.example.com cargo tauri build
+///     MUNSHI_CLOUD_URL=https://munshi-api-fast.duckdns.org cargo tauri build
 ///
-/// Left unset, the build has no default and the owner types the address in Settings. Nothing here is a secret:
-/// it is a public URL, and the desktop never holds a database password, a wallet or a provider key -- it talks to
-/// the service over HTTPS and the service holds those.
+/// Left unset, the build defaults to DEFAULT_CLOUD_URL (https://munshi-api-fast.duckdns.org).
+/// Nothing here is a secret: it is a public URL, and the desktop never holds a database password,
+/// a wallet or a provider key -- it talks to the service over HTTPS and the service holds those.
 const BUILD_CLOUD_URL: Option<&str> = option_env!("MUNSHI_CLOUD_URL");
+const DEFAULT_CLOUD_URL: &str = "https://munshi-api-fast.duckdns.org";
 
 fn load_settings(app: &AppHandle) -> Settings {
     let mut settings: Settings = data_dir(app)
@@ -134,11 +134,10 @@ fn load_settings(app: &AppHandle) -> Settings {
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
     if settings.cloud_url.trim().is_empty() {
-        if let Some(built_in) = BUILD_CLOUD_URL {
-            let built_in = built_in.trim().trim_end_matches('/');
-            if valid_cloud_url(built_in) {
-                settings.cloud_url = built_in.to_string();
-            }
+        let candidate = BUILD_CLOUD_URL.unwrap_or(DEFAULT_CLOUD_URL);
+        let candidate = candidate.trim().trim_end_matches('/');
+        if valid_cloud_url(candidate) {
+            settings.cloud_url = candidate.to_string();
         }
     }
     settings

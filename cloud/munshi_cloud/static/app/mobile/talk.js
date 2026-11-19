@@ -253,7 +253,6 @@ export function startMobile(root, ctx) {
     const langSeg = seg([{ id: "en", label: "English" }, { id: "ur", label: "اردو" }], getLang(), (id) => { setLang(id); sheet.close(); ctx.restart(); });
     const body = h("div", { class: "stack-lg" },
       h("div", { class: "spread" }, h("div", null, h("div", { class: "list-title" }, shop()?.name ?? "-"), h("div", { class: "list-sub" }, shop()?.online ? t("Your shop computer is connected") : t("Your shop computer is offline"))), h("span", { class: `dot ${shop()?.online ? "dot-ok" : "dot-warn"}` })),
-      data.sampleOn() && h("div", { class: "banner banner-warn" }, icon("info", 18), h("p", null, t("You are viewing sample data."), " ", h("button", { class: "link-btn", type: "button", onclick: () => { data.setSample(false); sheet.close(); ctx.restart(); } }, t("Use real data")))),
       h("div", { class: "mx-sheet-section" }, h("h3", null, t("Language")), langSeg.el),
       h("div", { class: "spread" }, h("div", null, h("div", { class: "list-title" }, t("Speak the answers")), h("div", { class: "list-sub" }, t("Read replies aloud"))), switchEl({ checked: state.voiceReplies, label: t("Speak the answers"), onChange: (on) => { state.voiceReplies = on; setPref("voiceReplies", on); if (!on) stopSpeaking(); } })),
       h("button", { class: "btn btn-secondary btn-lg", type: "button", onclick: () => { sheet.close(); location.hash = "#/records"; } }, icon("list", 20), t("Records")),

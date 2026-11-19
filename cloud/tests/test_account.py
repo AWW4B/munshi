@@ -4,7 +4,7 @@ import time
 import pytest
 from conftest import FakeLLM
 from harness import FakeHttp, make_env  # noqa: F401  (fixture)
-from munshi_cloud.api import ASSISTANT, HUB, SHOP, STORE
+from munshi_cloud.api import ASSISTANT, SHOP, STORE
 from munshi_cloud.messaging import MetaWhatsApp
 from munshi_cloud.security import hash_password
 from test_messaging import META_ENV
@@ -285,20 +285,7 @@ async def test_quality_reflects_corrections_and_evals(desk):
     assert metrics["Reply time (p95)"]["value"] == "1.5 s" and metrics["Latest evaluation (gpt-4o-mini)"]["value"] == "90.0%"
 
 
-async def test_agent_rollout_is_validated_applied_and_audited(desk):
-    staff = await staff_token(desk)
-    good = {"version": "1.2.0", "url": "https://updates.example.com/agent-1.2.0.zip", "sha256": "ab" * 32}
-    for bad in ({**good, "version": "one"}, {**good, "url": "http://x/y.zip"}, {**good, "sha256": "xyz"}, {**good, "sha256": "ab" * 31}, {}):
-        assert (await desk.call("POST", "/api/admin/agents/rollout", bad, token=staff))[0] == 400
-    assert desk.app[HUB].update is None
-    assert (await desk.call("POST", "/api/admin/agents/rollout", good, token=staff))[0] == 200
-    offer = desk.app[HUB].update
-    assert (offer.version, offer.url, offer.sha256) == ("1.2.0", good["url"], good["sha256"])
-    assert desk.app[STORE]._one("SELECT action FROM audit_log WHERE action = 'agent.rollout'")
-
-
 async def test_staff_panels_are_staff_only(desk):
     for path in ("/api/admin/overview", "/api/admin/messaging", "/api/admin/quality", "/api/admin/billing"):
         assert (await desk.call("GET", path))[0] == 403                                            # an owner is not staff
         assert (await desk.call("GET", path, token="bogus"))[0] == 401
-    assert (await desk.call("POST", "/api/admin/agents/rollout", {}))[0] == 403
