@@ -574,3 +574,20 @@ async def test_explain_without_a_model_is_501_so_the_app_keeps_its_own_text(make
     assert (await env.call("POST", "/api/explain", {"text": "Sales are Rs 24,000"}))[0] == 501
     assert (await env.call("POST", "/api/explain", {"text": ""}))[0] == 400
     assert (await env.call("POST", "/api/explain", {"text": "x" * 801}))[0] == 400
+
+
+# ------------------------------------------------------------------ a POS without expiry dates still shows its stock and reports
+
+
+async def test_stock_and_reports_work_when_the_pos_has_no_expiry_batches(make_env):
+    from munshi_cloud.posport import AgentError
+
+    def no_expiry(spec):
+        if spec["dataset"] == "expiring_stock":
+            return AgentError("unavailable", "Stock lots with expiry are not linked to a table yet.")
+        return agent(spec)
+
+    env = await make_env(FakeLLM(), results=no_expiry)
+    status, out = await env.call("GET", "/api/stock")
+    assert status == 200 and out["items"] and out["expiring"]["rows"] == [] and all(i["batches"] == [] for i in out["items"])
+    assert (await env.call("GET", "/api/reports"))[0] == 200

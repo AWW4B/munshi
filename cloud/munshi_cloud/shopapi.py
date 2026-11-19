@@ -343,7 +343,10 @@ async def set_credit_limit(request: web.Request) -> web.Response:
 
 @endpoint(*TENANT_ROLES)
 async def get_stock(request: web.Request) -> web.Response:
-    stock_result, expiring_result = await agent_reads(request, [reads.spec_stock(), reads.spec_expiring()])
+    [stock_result] = await agent_reads(request, [reads.spec_stock()])
+    [expiring_result], _ = await pos_reads(request, [reads.spec_expiring()])      # batches with expiry dates are optional: a POS without them still shows its stock
+    if expiring_result is None:
+        expiring_result = {"columns": [], "rows": []}
     return web.json_response(reads.stock(stock_result, expiring_result, request.app[SHOP].pending_adjustments(request[USER]["tenant_id"])))
 
 
@@ -437,8 +440,10 @@ async def get_reports(request: web.Request) -> web.Response:
     shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]
     today = reads.shop_today()
     specs = [catalogue.build("sales_last_month" if period == "last" else "sales_this_month", {}), catalogue.build("sales_last_month", {}), reads.spec_top_products(period),
-             reads.spec_daily_sales(), reads.spec_stock(), reads.spec_last_sold(), reads.spec_customers(), reads.spec_expiring(), reads.spec_sales_same_days_last_month(today)]
-    current, previous, top, daily, stock_rows, last_sold, people, expiring, same_days = await agent_reads(request, specs)
+             reads.spec_daily_sales(), reads.spec_stock(), reads.spec_last_sold(), reads.spec_customers(), reads.spec_sales_same_days_last_month(today)]
+    current, previous, top, daily, stock_rows, last_sold, people, same_days = await agent_reads(request, specs)
+    [expiring], _ = await pos_reads(request, [reads.spec_expiring()])                 # optional, as on the Stock page
+    expiring = expiring or {"columns": [], "rows": []}
     cur, prev = (reads.rows_as_dicts(current) or [{}])[0], (reads.rows_as_dicts(previous) or [{}])[0]
     same = (reads.rows_as_dicts(same_days) or [{}])[0]
     same_total = None if period == "last" else reads.num(same.get("total_sales"))

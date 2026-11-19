@@ -416,3 +416,12 @@ async def test_an_english_question_in_uncommon_words_is_answered_in_english_with
     env = await make_env(FakeLLM(enabled=False))
     status, out = await env.ask("Which medicines expire soon")
     assert status == 200 and out["kind"] == "result" and out["language"] == "en"
+
+
+async def test_a_shop_computer_has_no_local_question_allowance(make_env):
+    """Its tenant row is made with quota 0 because the Munshi server counts the questions at its AI proxy."""
+    env = await make_env(FakeLLM(), quota=0)
+    assert (await env.ask("sales today"))[0] == 402           # an ordinary account with no allowance left
+    with env.app[STORE]._tx() as c:
+        c.execute("UPDATE tenants SET plan = 'shop-server' WHERE id = ?", (env.tenant["id"],))
+    assert (await env.ask("sales today"))[0] == 200
