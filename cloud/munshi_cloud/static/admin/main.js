@@ -37,7 +37,7 @@ async function boot() {
   if (!api.token.get()) return showLogin();
   let me;
   try { me = await api.get("/api/me"); } catch { return showLogin(); }
-  if (me.role !== "staff") { await api.logout(); return showLogin("This console is for Munshi staff. Shop owners use the app."); }
+  if (me.role !== "staff" && me.role !== "admin") { await api.logout(); return showLogin("This console is for Munshi staff. Shop owners use the app."); }
   shell(me);
 }
 

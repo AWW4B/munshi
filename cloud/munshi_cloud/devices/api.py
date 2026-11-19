@@ -186,7 +186,7 @@ def _manage(status: str):
 
 # ------------------------------------------------------------------ Munshi operators
 def _staff_manage(status: str):
-    @requires("staff")
+    @requires("staff", "admin")
     @handled
     async def handler(request: web.Request) -> web.Response:
         service = _service(request)
@@ -199,14 +199,14 @@ def _staff_manage(status: str):
     return handler
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def staff_devices(request: web.Request) -> web.Response:
     tenant_id = request.match_info["tenant_id"]
     rows = request.app[STORE]._all("SELECT * FROM devices WHERE tenant_id = ? ORDER BY created_at", (tenant_id,))
     return web.json_response({"items": [_service(request).public(r) | {"shop_id": r["shop_id"]} for r in rows]})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def staff_entitlements(request: web.Request) -> web.Response:
     store, tenant_id = request.app[STORE], request.match_info["tenant_id"]
     if store.get_tenant(tenant_id) is None:
@@ -214,7 +214,7 @@ async def staff_entitlements(request: web.Request) -> web.Response:
     return web.json_response({"effective": entitlements.resolve(store, tenant_id), "overrides": entitlements.list_overrides(store, tenant_id), "features": list(entitlements.FEATURES), "limits": list(entitlements.DEFAULT_LIMITS)})
 
 
-@requires("staff")
+@requires("staff", "admin")
 @handled
 async def staff_set_entitlement(request: web.Request) -> web.Response:
     store, tenant_id = request.app[STORE], request.match_info["tenant_id"]
@@ -230,7 +230,7 @@ async def staff_set_entitlement(request: web.Request) -> web.Response:
     return web.json_response(row, status=201)
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def staff_clear_entitlement(request: web.Request) -> web.Response:
     cleared = entitlements.clear_override(request.app[STORE], request.match_info["override_id"], request.match_info["tenant_id"], request[USER]["id"])
     return web.json_response({"ok": True}) if cleared else deny(404, "not_found", "Override not found.")

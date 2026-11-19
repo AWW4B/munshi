@@ -109,7 +109,7 @@ async def _submit(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "reference": reference}, status=201)
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def list_requests(request: web.Request) -> web.Response:
     status = request.query.get("status", "")
     store = request.app[STORE]
@@ -122,7 +122,7 @@ async def list_requests(request: web.Request) -> web.Response:
                               "counts": {s: counts.get(s, 0) for s in STATUSES}})
 
 
-@requires("staff")
+@requires("staff", "admin")
 async def update_request(request: web.Request) -> web.Response:
     body, store = await _json_body(request), request.app[STORE]
     status, note = body.get("status"), body.get("note")

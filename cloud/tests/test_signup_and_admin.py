@@ -219,3 +219,46 @@ def test_create_admin_cli(tmp_path, monkeypatch):
     assert user is not None
     assert user["role"] == "admin"
 
+
+
+# ---------------------------------------------------------------------------
+# An admin is an operator too: every operator screen works for staff AND admin, and never for a shop user
+# ---------------------------------------------------------------------------
+
+OPERATOR_GETS = ("/api/admin/support", "/api/admin/tenants/{tenant}/devices", "/api/admin/tenants/{tenant}/entitlements",
+                 "/api/admin/tenants", "/api/admin/agents", "/api/admin/audit")
+
+
+@pytest.mark.parametrize("path", OPERATOR_GETS)
+async def test_staff_and_admin_can_both_use_the_operator_routes_and_a_shop_owner_cannot(admin_desk, path):
+    url = path.format(tenant=admin_desk.tenant["id"])
+    assert (await admin_desk.call("GET", url, token=admin_desk.staff_token))[0] == 200, "staff"
+    assert (await admin_desk.call("GET", url, token=admin_desk.admin_token))[0] == 200, "admin"
+    assert (await admin_desk.call("GET", url))[0] == 403, "the shop owner"
+    assert (await admin_desk.call("GET", url, token=""))[0] == 401, "no login"
+
+
+async def test_admin_can_manage_devices_and_support_requests_like_staff(admin_desk):
+    tenant = admin_desk.tenant["id"]
+    status, _ = await admin_desk.call("POST", f"/api/admin/tenants/{tenant}/entitlements", {"feature": "ask", "enabled": True}, token=admin_desk.admin_token)
+    assert status != 403, "admin must pass the role check on the entitlement routes (a 400 for a bad body is fine)"
+    status, _ = await admin_desk.call("POST", "/api/admin/devices/nonexistent/suspend", {}, token=admin_desk.admin_token)
+    assert status in (400, 404), "admin passes the role check; the device does not exist"
+    status, _ = await admin_desk.call("POST", "/api/admin/support/nonexistent", {"status": "closed"}, token=admin_desk.admin_token)
+    assert status in (400, 404), "admin passes the role check; the request does not exist"
+
+
+async def test_staff_management_stays_admin_only(admin_desk):
+    for method, path in (("GET", "/api/admin/staff"), ("POST", "/api/admin/staff")):
+        assert (await admin_desk.call(method, path, {} if method == "POST" else None, token=admin_desk.staff_token))[0] == 403
+        assert (await admin_desk.call(method, path, {} if method == "POST" else None, token=admin_desk.admin_token))[0] != 403
+
+
+def test_the_console_accepts_both_operator_roles_and_refuses_everyone_else():
+    """admin/main.js ran `me.role !== "staff"` and sent a signed-in admin back to the login with 'This console is for Munshi staff'."""
+    import re
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "munshi_cloud" / "static" / "admin" / "main.js").read_text(encoding="utf-8")
+    gate = re.search(r"if \((me\.role[^)]*)\)\s*\{\s*await api\.logout\(\)", source).group(1)
+    assert 'me.role !== "staff"' in gate and 'me.role !== "admin"' in gate and "&&" in gate and "||" not in gate
