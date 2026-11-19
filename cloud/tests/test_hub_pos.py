@@ -336,3 +336,59 @@ def test_for_shop_computer_no_provider_key_needed(monkeypatch):
     cfg = for_shop_computer(AIConfig())
     # The token check uses MUNSHI_CLOUD_AGENT_TOKEN; without it configured=False is correct
     assert not cfg.primary.configured  # expected: not linked yet
+
+
+# ---------------------------------------------------------------------------
+# The "connected to the real server" light
+# ---------------------------------------------------------------------------
+
+class _Resp:
+    def __init__(self, status=200, body=None):
+        self.status, self._body = status, {"status": "ok"} if body is None else body
+
+    async def json(self, content_type=None):
+        return self._body
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def _session(resp=None, error=None):
+    class Session:
+        def __init__(self, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *exc): return False
+        def get(self, url):
+            if error:
+                raise error
+            return resp or _Resp()
+    return Session
+
+
+@pytest.mark.asyncio
+async def test_server_check_green_only_for_the_official_server_answering():
+    from munshi_cloud.hub.pos import DEFAULT_CLOUD_URL, check_server
+    out = await check_server(DEFAULT_CLOUD_URL, DEFAULT_CLOUD_URL, session_factory=_session())
+    assert out["connected"] is True and out["reason"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("base,linked", [("http://127.0.0.1:8080", None), ("https://example.com", None), ("http://munshi-api-fast.duckdns.org", None),
+                                         ("https://munshi-api-fast.duckdns.org", "https://example.com")])
+async def test_server_check_red_for_any_other_server(base, linked):
+    from munshi_cloud.hub.pos import check_server
+    out = await check_server(base, linked, session_factory=_session())
+    assert out["connected"] is False and out["reason"] == "not_official"
+
+
+@pytest.mark.asyncio
+async def test_server_check_red_when_unreachable_or_not_healthy():
+    import aiohttp
+    from munshi_cloud.hub.pos import DEFAULT_CLOUD_URL, check_server
+    down = await check_server(DEFAULT_CLOUD_URL, session_factory=_session(error=aiohttp.ClientConnectionError()))
+    assert down == {"connected": False, "host": "munshi-api-fast.duckdns.org", "reason": "unreachable"}
+    odd = await check_server(DEFAULT_CLOUD_URL, session_factory=_session(_Resp(200, {"hello": "x"})))
+    assert odd["connected"] is False and odd["reason"] == "bad_answer"

@@ -130,6 +130,7 @@ export function createData(api) {
     confirmScan(draftId, keep) { return mutate(`/api/entries/${draftId}/confirm`, keep ? { keep } : {}); },
 
     /* ---------- POS Agent Settings (in-process agent) ---------- */
+    serverCheck: () => api.get("/api/server/check"),
     posStatus: () => api.get("/api/pos/status"),
     posCandidates: () => api.get("/api/pos/candidates"),
     posSource: (kind, path) => api.post("/api/pos/source", { kind, path }),
