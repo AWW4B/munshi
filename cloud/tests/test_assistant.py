@@ -394,7 +394,6 @@ async def test_conversation_history_is_kept_and_reaches_the_next_interpretation(
 
 
 async def test_compaction_runs_in_the_background_only_past_the_threshold(make_env):
-    from munshi_cloud.aiconfig import MemoryConfig, load_ai_config
 
     llm = FakeLLM(interpretation=interp(language="ur", intent="chat", action="none", reply="جی"),
                   thread_summary={"summary": "Owner chatted", "user_instructions": [], "decisions": [], "active_tasks": [], "open_questions": [], "constraints": [],

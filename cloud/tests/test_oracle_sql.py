@@ -284,7 +284,6 @@ def _squash(text: str) -> str:
 
 def test_no_committed_ddl_statement_declares_a_wide_composite_index_key():
     """Oracle refuses an index key wider than roughly 6400 bytes. Three VARCHAR2(400 CHAR) columns is the ceiling."""
-    from pathlib import Path
 
     for target in ("core", "logs"):
         text = _all_migrations(target)
@@ -294,7 +293,6 @@ def test_no_committed_ddl_statement_declares_a_wide_composite_index_key():
 
 def test_no_committed_ddl_statement_indexes_a_clob():
     """A CLOB cannot be an index key, or compared with =. Catching it here beats catching it on the VM."""
-    from pathlib import Path
 
     for target in ("core", "logs"):
         text = _all_migrations(target)

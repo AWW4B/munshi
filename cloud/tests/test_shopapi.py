@@ -8,7 +8,7 @@ import pytest
 from conftest import FakeLLM, interp
 from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud import reads
-from munshi_cloud.api import POS, SHOP, STORE
+from munshi_cloud.api import SHOP, STORE
 from munshi_cloud.posport import AgentUnavailable
 from munshi_protocol import validate_spec
 

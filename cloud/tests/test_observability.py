@@ -3,11 +3,10 @@
 import json
 from dataclasses import replace
 
-import pytest
 from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud.api import ASSISTANT, STORE, TELEMETRY
-from munshi_cloud.llm import CallRecord, LLMResult, Trace, current_trace
+from munshi_cloud.llm import LLMResult, Trace, current_trace
 from munshi_cloud.observability import ContentVault, Recorder, month_of
 
 

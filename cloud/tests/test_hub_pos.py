@@ -6,17 +6,13 @@ CloudLink.enroll, unlink and report are tested against a fake aiohttp session.
 
 from __future__ import annotations
 
-import json
 import os
-import stat
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from conftest import FakeLLM
 from harness import make_env  # noqa: F401
-from munshi_cloud.api import STORE
-from munshi_cloud.hub.pos import CloudLink, DEFAULT_CLOUD_URL, install
+from munshi_cloud.hub.pos import CloudLink
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +182,7 @@ async def hub(tmp_path):
     from aiohttp.test_utils import TestServer
     from munshi_cloud.api import POS, STORE
     from munshi_cloud.app import Settings, create_app
-    from munshi_cloud.hub.pos import LINK, CloudLink, install
+    from munshi_cloud.hub.pos import LINK, CloudLink
     from munshi_cloud.security import hash_password
 
     llm = FakeLLM()
@@ -324,7 +320,7 @@ async def test_lan_listener_blocks_pos_routes(make_env):
 # ---------------------------------------------------------------------------
 
 def test_for_shop_computer_switches_all_model_configs_to_munshi_cloud():
-    from munshi_cloud.aiconfig import AIConfig, ModelConfig, for_shop_computer
+    from munshi_cloud.aiconfig import AIConfig, for_shop_computer
     cfg = AIConfig()
     shop_cfg = for_shop_computer(cfg)
     for attr in ("primary", "memory_manager", "compaction"):

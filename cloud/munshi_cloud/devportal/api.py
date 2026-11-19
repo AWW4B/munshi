@@ -15,7 +15,7 @@ from dataclasses import replace
 
 from aiohttp import web
 
-from ..api import AICONFIG, ASSISTANT, STORE, TELEMETRY
+from ..api import AICONFIG, STORE, TELEMETRY
 from ..telemetry import redact
 from . import queries as Q
 from .auth import DEV_AUTH, DEV_USER, RANK, ROLES, error, requires_dev

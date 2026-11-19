@@ -5,7 +5,7 @@ import time
 import pytest
 from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)
-from munshi_cloud.api import ASSISTANT, STORE, TELEMETRY
+from munshi_cloud.api import STORE, TELEMETRY
 from munshi_cloud.app import Settings, create_app
 from munshi_cloud.devportal.auth import DEV_AUTH
 from munshi_cloud.db import DatabaseError

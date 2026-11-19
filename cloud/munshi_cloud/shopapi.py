@@ -11,7 +11,6 @@ Every id-addressed route is scoped by the signed-in user's tenant, never by anyt
 from __future__ import annotations
 
 import asyncio
-import json
 import math
 import re
 import time
@@ -468,7 +467,7 @@ async def explain(request: web.Request) -> web.Response:
         said = await request.app[ASSISTANT].explain(user=request[USER], token=request[TOKEN], tenant=_tenant(request), text=text, language=body.get("language"))
     except LLMNotConfigured:
         raise Abort(501, "Explanations need the AI assistant, which is not set up yet.")
-    except LLMError as exc:
+    except LLMError:
         raise Abort(503, "The assistant is busy. Please try again shortly.")
     return web.json_response({"text": said})
 

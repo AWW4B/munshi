@@ -1,6 +1,6 @@
 import aiohttp
 import pytest
-from conftest import FakeLLM, interp
+from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud.api import STORE
 from munshi_cloud.llm import CallRecord
