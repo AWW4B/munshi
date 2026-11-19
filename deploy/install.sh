@@ -9,7 +9,10 @@
 #   1. verify the checksums of the wheels in this bundle           (nothing is changed if they do not match)
 #   2. save what is installed now as a rollback point             (a pip freeze line and a copy of the installed packages)
 #   3. pip install --force-reinstall --no-deps into the venv
-#   4. db-migrate for the Logs database, then the Core database    (each only applies files newer than what it records)
+#   4. db-migrate for the Logs database and/or the Core database, only where this bundle ships a migration file the
+#      installed version does not have (see MANIFEST.txt). It prompts for the Oracle ADMIN password, once per database:
+#      run this in an interactive ssh session (plain `ssh`, not `ssh host command`). The password is read by db-migrate
+#      itself, never by this script, and is not stored. db-migrate also re-grants the application user its rights.
 #   5. restart the service
 #   6. wait up to 60 s for /healthz
 #   7. run `munshi_cloud doctor`
@@ -28,6 +31,8 @@
 #   MUNSHI_HEALTH_URL=http://127.0.0.1:8080/healthz
 #   MUNSHI_HEALTH_TIMEOUT=60         seconds to wait for /healthz
 #   MUNSHI_KEEP_ROLLBACKS=5          rollback points kept
+#   MUNSHI_MIGRATE=auto              auto: only targets with a new migration file; all: both databases, always
+#   MUNSHI_NO_TTY_CHECK=1            skip the 'is this a terminal' check (the test-suite replaces db-migrate with a stand-in)
 
 set -uo pipefail
 
@@ -41,6 +46,7 @@ HEALTH_URL="${MUNSHI_HEALTH_URL:-http://127.0.0.1:8080/healthz}"
 HEALTH_TIMEOUT="${MUNSHI_HEALTH_TIMEOUT:-60}"
 POLL_EVERY="${MUNSHI_POLL_INTERVAL:-2}"
 KEEP="${MUNSHI_KEEP_ROLLBACKS:-5}"
+MIGRATE_MODE="${MUNSHI_MIGRATE:-auto}"
 ROLLBACKS="$MUNSHI_HOME/rollback"
 PACKAGES=(munshi_cloud munshi_protocol)         # import names; also the names of the dist-info folders
 
@@ -69,6 +75,38 @@ wait_healthy() {
         [ "$SECONDS" -ge "$deadline" ] && return 1
         sleep "$POLL_EVERY"
     done
+}
+
+
+# Which databases need a migration? The bundle's MANIFEST.txt lists the migration files it ships ("sql logs: 001_x.sql 002_y.sql").
+# A database needs one when a listed file is not in the version installed now: the files are numbered and db-migrate applies by
+# number, so a file the old code never had cannot have been applied by it. Nothing is asked of the database.
+migration_needed() {
+    local target="$1" listed file lib
+    [ "$MIGRATE_MODE" = "all" ] && return 0
+    listed="$(sed -n "s/^sql $target: //p" "$HERE/MANIFEST.txt" 2>/dev/null)"
+    [ -n "$listed" ] || return 0                       # no list in the manifest: migrate, to be safe
+    lib="$(purelib)" || return 0
+    for file in $listed; do
+        [ -e "$lib/munshi_cloud/sql/$target/$file" ] || return 0
+    done
+    return 1
+}
+
+# Decided once, BEFORE the install, while the old version is still on disk to compare with.
+NEED_LOGS=0; NEED_CORE=0
+decide_migrations() {
+    migration_needed logs && NEED_LOGS=1
+    migration_needed core && NEED_CORE=1
+    return 0
+}
+needs_migration() { [ "$([ "$1" = logs ] && echo "$NEED_LOGS" || echo "$NEED_CORE")" = 1 ]; }
+
+# db-migrate asks for the ADMIN password on the terminal, so it cannot run from a pipe or a non-interactive ssh command.
+require_terminal_if_migrating() {
+    [ "${MUNSHI_NO_TTY_CHECK:-}" = "1" ] && return 0
+    [ "$NEED_LOGS$NEED_CORE" = "00" ] && return 0
+    [ -t 0 ] && [ -t 1 ] || die "this install runs a database migration, and db-migrate asks for the Oracle ADMIN password on the terminal. Run install.sh in an interactive ssh session ('ssh -i <key> ubuntu@<ip>', then 'bash install.sh'). Nothing was changed."
 }
 
 # ---------------------------------------------------------------- 1. checksums
@@ -137,12 +175,16 @@ deploy() {
     say "installing the new version into $VENV"
     "$PY" -m pip install --force-reinstall --no-deps --no-index --disable-pip-version-check "${WHEELS[@]}" || return 1
 
-    STEP="db-migrate (logs)"
-    say "applying Logs database migrations"
-    run_munshi db-migrate --target logs || return 1
-    STEP="db-migrate (core)"
-    say "applying Core database migrations"
-    run_munshi db-migrate --target core || return 1
+    local target
+    for target in logs core; do
+        STEP="db-migrate ($target)"
+        if needs_migration "$target"; then
+            say "applying $target database migrations: you will be asked for the Oracle ADMIN password"
+            run_munshi db-migrate --target "$target" || return 1
+        else
+            say "no new $target migration in this bundle; skipping db-migrate --target $target"
+        fi
+    done
 
     STEP="service restart"
     say "restarting $SERVICE"
@@ -183,6 +225,8 @@ main() {
     fi
     [ -f "$HERE/MANIFEST.txt" ] && say "bundle: $(tr '\n' ' ' < "$HERE/MANIFEST.txt")"
     verify_checksums
+    decide_migrations
+    require_terminal_if_migrating
     save_rollback_point
     if deploy; then
         printf '\n[install] OK: the new version is running, healthy, and doctor passes. Rollback point kept at %s\n' "$ROLLBACK_DIR"

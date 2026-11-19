@@ -127,7 +127,10 @@ def main(argv: list[str] | None = None) -> int:
 
         install = (source / "deploy" / "install.sh").read_bytes().replace(b"\r\n", b"\n")
         sums = "".join(f"{sha256(w)}  wheels/{w.name}\n" for w in wheels).encode()
-        manifest = f"commit {commit}{' (dirty)' if dirty else ''}\nbuilt {time.strftime('%Y-%m-%d %H:%M:%S %z')}\n".encode()
+        # The migration files this build ships, so install.sh can tell which databases need `db-migrate` without asking them.
+        sql_dir = source / "cloud" / "munshi_cloud" / "sql"
+        sql_lines = "".join(f"sql {target}: {' '.join(sorted(f.name for f in (sql_dir / target).glob('*.sql')))}\n" for target in ("core", "logs"))
+        manifest = f"commit {commit}{' (dirty)' if dirty else ''}\nbuilt {time.strftime('%Y-%m-%d %H:%M:%S %z')}\n{sql_lines}".encode()
 
         if zip_path.exists():
             zip_path.unlink()

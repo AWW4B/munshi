@@ -72,9 +72,15 @@ bash install.sh
 
 (`python3 -m zipfile -e` unzips without needing the `unzip` package.)
 
-What you will see, in order: `bundle: commit ...`, the wheels' `OK` lines, `rollback point saved`, `installing`, the two
-`db-migrate` steps, `restarting munshi`, `waiting up to 60s`, the doctor's `[ok]` lines, and finally
-`OK: the new version is running, healthy, and doctor passes.` The exit code is 0.
+**It will ask for the Oracle ADMIN password**, once for each database that has a new migration in this bundle (this build: the Logs
+database only). That is `db-migrate` itself prompting on the terminal: the script never sees the password and does not store it.
+It is why you must run it from an interactive `ssh` session as above; run as `ssh ... "bash install.sh"` it refuses, before changing
+anything. `db-migrate` also re-grants the application user its rights on every table, so a table it has just created is usable by
+the running server. A database with no new migration file is skipped (`MUNSHI_MIGRATE=all bash install.sh` forces both).
+
+What you will see, in order: `bundle: commit ...` and the `sql` lines listing the migrations it ships, the wheels' `OK` lines,
+`rollback point saved`, `installing`, the `db-migrate` step(s), `restarting munshi`, `waiting up to 60s`, the doctor's `[ok]` lines,
+and finally `OK: the new version is running, healthy, and doctor passes.` The exit code is 0.
 
 If something fails, the script says `FAILED at "<step>"`, puts the previous version back, restarts it, checks `/healthz` again, and
 exits non-zero. Then:
@@ -137,8 +143,9 @@ This build is the merge of `agent-integration` (authenticated agent proxy, signu
 | `MUNSHI_AGENT_UPDATE_VERSION`, `MUNSHI_AGENT_UPDATE_URL`, `MUNSHI_AGENT_UPDATE_SHA256`, `MUNSHI_MIN_AGENT_VERSION` | **remove** if present. The code that read them is gone. Leaving them is harmless. |
 | `MUNSHI_CLOUD_URL`, `MUNSHI_CLOUD_AGENT_ID`, `MUNSHI_CLOUD_AGENT_TOKEN`, `MUNSHI_AGENT_SEND_ROWS` | **do not add.** These belong on shop computers only. |
 
-No new Oracle settings. The one new database change is `logs/003_agent_events.sql`, applied by `install.sh`'s `db-migrate`.
-The Core database has no new migration (`install.sh` still runs `db-migrate --target core`; with nothing to apply it does nothing).
+No new Oracle settings. The one new database change is `logs/003_agent_events.sql` (the `agent_events` table, with a `severity`
+column: `level` is an Oracle reserved word and was rejected with ORA-03050), applied by `install.sh`'s `db-migrate --target logs`.
+The Core database has no new migration, so `install.sh` skips it.
 
 ## What this does not cover
 
