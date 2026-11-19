@@ -41,11 +41,15 @@ struct Settings {
 }
 
 impl Settings {
+    /// A developer chose to run the shop server from a Python or a Munshi folder. Nobody else can reach these settings any more.
+    fn developer_server(&self) -> bool {
+        self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty())
+    }
+
     fn mode(&self) -> &str {
         // "server" (this computer runs the shop server from a Python it can find) only when a developer chose it AND pointed at a Python or a
         // Munshi folder. A shop owner never sees these settings any more, so an old saved "server" with neither is ignored.
-        let developer_server = self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty());
-        if developer_server {
+        if self.developer_server() {
             "server"
         } else if !self.cloud_url.is_empty() {
             "remote"
@@ -138,14 +142,21 @@ fn load_settings(app: &AppHandle) -> Settings {
         .and_then(|d| fs::read_to_string(d.join("settings.json")).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
-    if settings.cloud_url.trim().is_empty() {
-        let candidate = BUILD_CLOUD_URL.unwrap_or(DEFAULT_CLOUD_URL);
-        let candidate = candidate.trim().trim_end_matches('/');
-        if valid_cloud_url(candidate) {
-            settings.cloud_url = candidate.to_string();
+    // Where Munshi lives is part of the app, not a setting. An address saved by the old launcher (a developer's PC, an SSH tunnel that is
+    // gone) must not override it: the window would show a cached copy of an old page instead of the service. Only a developer who set up
+    // a local shop server keeps their own. A developer can still point a run at another service with the MUNSHI_CLOUD_URL environment variable.
+    if !settings.developer_server() {
+        let candidate = built_in_cloud_url();
+        if valid_cloud_url(&candidate) {
+            settings.cloud_url = candidate;
         }
     }
     settings
+}
+
+fn built_in_cloud_url() -> String {
+    let chosen = std::env::var("MUNSHI_CLOUD_URL").ok().filter(|v| !v.trim().is_empty()).or_else(|| BUILD_CLOUD_URL.map(str::to_string));
+    chosen.unwrap_or_else(|| DEFAULT_CLOUD_URL.to_string()).trim().trim_end_matches('/').to_string()
 }
 
 /// Plain http is allowed only to this computer -- a developer's own service, or an SSH tunnel to the VM. Anywhere

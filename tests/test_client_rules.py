@@ -76,7 +76,7 @@ def test_the_old_desktop_launcher_survives_only_as_a_developer_page():
 def test_the_desktop_uses_the_built_in_cloud_address_unless_a_developer_set_up_a_local_server():
     rust = text(APPS / "desktop" / "src-tauri" / "src" / "main.rs")
     assert 'const DEFAULT_CLOUD_URL: &str = "https://munshi-api-fast.duckdns.org";' in rust
-    assert 'let developer_server = self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty());' in rust
+    assert "fn developer_server(&self) -> bool {" in rust and 'self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty())' in rust
     assert "} else if !self.cloud_url.is_empty() {" in rust
 
 
@@ -121,3 +121,12 @@ def test_the_phone_follows_only_the_built_in_address_when_it_scans_a_quick_login
     script, page = text(APPS / "mobile" / "www" / "launcher.js"), text(APPS / "mobile" / "www" / "index.html")
     assert "if (text.startsWith(`${CLOUD}/app/#/q/`)) { location.href = text; return; }" in script
     assert "Show QR code" in page and 'id="scan"' in page and 'id="manual"' not in page and "m-address" not in script
+
+
+def test_a_saved_service_address_from_the_old_launcher_can_no_longer_override_the_built_in_one():
+    """settings.json written by the old launcher said http://127.0.0.1:8080 (an SSH tunnel that was gone). The app kept using it, and the window
+    showed a cached copy of an old page from that address instead of the service."""
+    rust = text(APPS / "desktop" / "src-tauri" / "src" / "main.rs")
+    assert "if !settings.developer_server() {" in rust and "settings.cloud_url = candidate;" in rust
+    assert "if settings.cloud_url.trim().is_empty()" not in rust                                  # the saved address is no longer preferred
+    assert 'std::env::var("MUNSHI_CLOUD_URL")' in rust and "BUILD_CLOUD_URL.map(str::to_string)" in rust   # developers can still point a run elsewhere
