@@ -38,6 +38,7 @@ from aiohttp import web
 
 from munshi_agent.pos.agent import AgentError, AgentUnavailable, PosAgent
 
+from ..incidents import INCIDENTS
 from ..api import CLOUD_AUTH, POS, STORE, USER, _error, _json_body, requires
 
 log = logging.getLogger("munshi.hub.pos")
@@ -292,6 +293,12 @@ async def server_check(request: web.Request) -> web.Response:
     return web.json_response(await check_server(base, request.app[LINK].data.get("cloud_url")))
 
 
+@requires(*OWNER_ROLES)
+async def incident_list(request: web.Request) -> web.Response:
+    """What went wrong on this computer recently (server errors, and start-up failures the desktop app noted). Newest first."""
+    return web.json_response({"incidents": request.app[INCIDENTS].recent(100)})
+
+
 def _audit(request: web.Request, action: str, detail: dict) -> None:
     user = request.get(USER) or {}
     request.app[STORE].audit(action, detail, actor_id=user.get("id"), tenant_id=user.get("tenant_id"))
@@ -308,6 +315,7 @@ def add_routes(app: web.Application) -> None:
     r.add_post("/api/pos/glossary", glossary)
     r.add_post("/api/pos/feedback", feedback)
     r.add_get("/api/server/check", server_check)
+    r.add_get("/api/incidents", incident_list)
     r.add_get("/api/pos/link", link)
     r.add_post("/api/pos/link", link)
     r.add_delete("/api/pos/link", link)

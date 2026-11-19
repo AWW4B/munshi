@@ -29,7 +29,7 @@ from pathlib import Path
 from aiohttp import web
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from .. import entitlements
+from .. import entitlements, incidents
 from ..api import CLOUD_AUTH, STORE, _json_body
 from ..devices import jose
 from ..devices.auth import DEVICE, DEVICES, deny, device_route
@@ -491,6 +491,7 @@ def install(app: web.Application, state: HubState, *, allow_plaintext_records: b
     app[STORE].extend(CERT_SCHEMA)
     if CLOUD_AUTH in app:
         app[CLOUD_AUTH].enroll = lambda owner, shop, tenant: enroll_this_computer(app, owner, shop, tenant)
+    incidents.install(app, state.directory)
     app.middlewares.insert(0, guard)
     app.middlewares.insert(1, local_cors)
     r = app.router

@@ -392,3 +392,39 @@ async def test_server_check_red_when_unreachable_or_not_healthy():
     assert down == {"connected": False, "host": "munshi-api-fast.duckdns.org", "reason": "unreachable"}
     odd = await check_server(DEFAULT_CLOUD_URL, session_factory=_session(_Resp(200, {"hello": "x"})))
     assert odd["connected"] is False and odd["reason"] == "bad_answer"
+
+
+# ---------------------------------------------------------------------------
+# The local incident log
+# ---------------------------------------------------------------------------
+
+def test_incident_log_records_and_takes_in_what_the_desktop_app_wrote(tmp_path):
+    import json
+    from munshi_cloud.incidents import IncidentLog
+    hub = tmp_path / "hub"
+    hub.mkdir()
+    log = IncidentLog(hub / "incidents.sqlite")
+    log.record("shop-server", "http_500", "Something went wrong", detail="GET /api/stock")
+    (tmp_path / "incidents.jsonl").write_text(json.dumps({"at": 5.0, "source": "desktop", "code": "hub_start_failed", "message": "did not start", "detail": "No module"}) + "\nnot json\n")
+    assert log.take_in(tmp_path / "incidents.jsonl") == 1 and not (tmp_path / "incidents.jsonl").exists()
+    codes = [i["code"] for i in log.recent()]
+    assert codes == ["http_500", "hub_start_failed"] or set(codes) == {"http_500", "hub_start_failed"}
+
+
+async def test_a_server_error_response_is_recorded_and_a_good_one_is_not(tmp_path):
+    from aiohttp import web
+    from aiohttp.test_utils import make_mocked_request
+    from munshi_cloud.incidents import INCIDENTS, IncidentLog, record_server_errors
+    app = web.Application()
+    app[INCIDENTS] = IncidentLog(tmp_path / "i.sqlite")
+
+    async def failing(request):
+        return web.json_response({"error": "The assistant is busy."}, status=503)
+
+    async def fine(request):
+        return web.json_response({"ok": True})
+
+    await record_server_errors(make_mocked_request("GET", "/api/stock", app=app), failing)
+    await record_server_errors(make_mocked_request("GET", "/api/stock", app=app), fine)
+    rows = app[INCIDENTS].recent()
+    assert [(r["code"], r["message"], r["detail"]) for r in rows] == [("http_503", "The assistant is busy.", "GET /api/stock")]
