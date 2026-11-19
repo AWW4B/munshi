@@ -57,16 +57,30 @@ async def send_due_reminders(app: web.Application, now: float | None = None) -> 
     return sent
 
 
+def _step(name: str, fn, failed=-1):
+    """One retention step. A step that fails is logged and reported as `failed`; it never stops the steps after it."""
+    try:
+        return fn()
+    except Exception:  # noqa: BLE001 - one broken table must not stop the others from being purged
+        log.exception("retention step %s failed", name)
+        return failed
+
+
 async def run_retention(app: web.Application, now: float | None = None) -> dict:
     now = now or time.time()
     config, store = app[AICONFIG], app[STORE]
-    removed = {"requests": app[TELEMETRY].purge(now), "memories": app[ASSISTANT].memory.purge(config.privacy.memory_retention_days)}
+    removed = {"requests": _step("requests", lambda: app[TELEMETRY].purge(now)),
+               "memories": _step("memories", lambda: app[ASSISTANT].memory.purge(config.privacy.memory_retention_days))}
     # Every other table in the Logs database, each with its own period. See logretention.py for why they differ.
     logs = app.get(LOGS) or store
-    removed["logs"] = logretention.purge(logs, privacy_retention_days=config.privacy.retention_days, now=now)
-    with store._tx() as c:
-        removed["sessions"] = c.execute("DELETE FROM session_memory WHERE expires_at < ?", (now,)).rowcount
-        removed["invites"] = c.execute("UPDATE invites SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", (now,)).rowcount
+    removed["logs"] = _step("logs", lambda: logretention.purge(logs, privacy_retention_days=config.privacy.retention_days, now=now))
+
+    def sessions_and_invites() -> tuple[int, int]:
+        with store._tx() as c:
+            return (c.execute("DELETE FROM session_memory WHERE expires_at < ?", (now,)).rowcount,
+                    c.execute("UPDATE invites SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", (now,)).rowcount)
+
+    removed["sessions"], removed["invites"] = _step("sessions", sessions_and_invites, failed=(-1, -1))
     return removed
 
 
@@ -114,9 +128,12 @@ async def run_weekly_reminders(app: web.Application, now: float | None = None) -
 
 async def _loop(app: web.Application) -> None:
     last_retention = 0.0
+    # Reminders are the shop's own data. The shared cloud server holds none (its shop tables are never created), so it
+    # does not run the reminder jobs at all; they would only fail on a missing table every minute.
+    reminder_jobs = () if app[SHOP].role == "cloud" else (("reminders", send_due_reminders), ("weekly", run_weekly_reminders))
     while True:
         await asyncio.sleep(TICK_S)
-        for name, job in (("reminders", send_due_reminders), ("weekly", run_weekly_reminders)):
+        for name, job in reminder_jobs:
             try:
                 await job(app)
             except Exception:  # noqa: BLE001 - a tick must never kill the loop
@@ -124,9 +141,9 @@ async def _loop(app: web.Application) -> None:
         if time.time() - last_retention > RETENTION_EVERY_S:
             try:
                 await run_retention(app)
-                last_retention = time.time()
             except Exception:  # noqa: BLE001
                 log.exception("retention job failed")
+            last_retention = time.time()        # also after a failure: once a day, not once a minute
 
 
 def setup_jobs(app: web.Application) -> None:
