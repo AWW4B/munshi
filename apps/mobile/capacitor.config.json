@@ -8,6 +8,7 @@
     "allowNavigation": ["10.0.2.2", "localhost", "127.0.0.1", "*.workers.dev"]
   },
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "appendUserAgent": "MunshiMobile/1"
   }
 }

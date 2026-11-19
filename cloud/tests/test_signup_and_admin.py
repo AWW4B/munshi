@@ -255,10 +255,12 @@ async def test_staff_management_stays_admin_only(admin_desk):
 
 
 def test_the_console_accepts_both_operator_roles_and_refuses_everyone_else():
-    """admin/main.js ran `me.role !== "staff"` and sent a signed-in admin back to the login with 'This console is for Munshi staff'."""
+    """admin/main.js once ran `me.role !== "staff"` and sent a signed-in admin back to the login. The role list is now one constant, used by the
+    login (which refuses and never stores a token for anyone else) and by the stale-token check at start-up."""
     import re
     from pathlib import Path
 
     source = (Path(__file__).resolve().parents[1] / "munshi_cloud" / "static" / "admin" / "main.js").read_text(encoding="utf-8")
-    gate = re.search(r"if \((me\.role[^)]*)\)\s*\{\s*await api\.logout\(\)", source).group(1)
-    assert 'me.role !== "staff"' in gate and 'me.role !== "admin"' in gate and "&&" in gate and "||" not in gate
+    assert 'const OPERATOR_ROLES = ["staff", "admin"];' in source
+    assert "allowedRoles: OPERATOR_ROLES" in source
+    assert re.search(r"if \(!OPERATOR_ROLES\.includes\(me\.role\)\) \{ await api\.logout\(\);", source)

@@ -22,6 +22,7 @@
     "allowNavigation": ["munshi-api-fast.duckdns.org"]
   },
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "appendUserAgent": "MunshiMobile/1"
   }
 }

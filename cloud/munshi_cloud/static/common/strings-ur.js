@@ -368,6 +368,7 @@ export const UR = {
  "Listening…": "سن رہا ہوں…",
  "Loading": "لوڈ ہو رہا ہے",
  "Log in": "لاگ اِن",
+ "Wrong username or password.": "صارف نام یا پاس ورڈ درست نہیں۔",
  "Log in to see your shop.": "اپنی دکان دیکھنے کے لیے لاگ اِن کریں۔",
  "Log out": "لاگ آؤٹ",
  "Looks right, continue": "ٹھیک ہے، آگے بڑھیں",

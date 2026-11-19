@@ -158,8 +158,14 @@ export function createClient({ storage, key }) {
     post: (path, body = {}) => request("POST", path, body),
     upload,
     blob,
-    login: async (username, password) => {
+    // allowedRoles: the roles this client is for (the staff console passes ["staff", "admin"]). Any other account is refused with the
+    // same answer as a wrong password, its fresh session is ended on the server, and its token is never stored.
+    login: async (username, password, { allowedRoles } = {}) => {
       const data = await request("POST", "/api/auth/login", { username, password });
+      if (allowedRoles && !allowedRoles.includes(data.user?.role)) {
+        try { await fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.token}` }, body: "{}" }); } catch { /* the session expires by itself */ }
+        throw new ApiError(401, "Wrong username or password.", true);
+      }
       token.set(data.token);
       return data.user;
     },

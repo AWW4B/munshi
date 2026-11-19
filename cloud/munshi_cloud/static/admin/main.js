@@ -5,6 +5,7 @@ import { h, icon, brandMark, openMenu, closeMenus, onRoute, go, initials, titleC
 import { renderLogin } from "/app/login.js";
 import { createAdminData } from "/admin/data.js";
 
+const OPERATOR_ROLES = ["staff", "admin"];
 const root = document.getElementById("root");
 const api = createClient({ storage: sessionStorage, key: "munshi.admin.token" });
 const data = createAdminData(api);
@@ -29,7 +30,7 @@ async function logout() {
 
 function showLogin(notice) {
   stop?.();
-  renderLogin(root, { api, title: "Munshi staff", onSuccess: boot });
+  renderLogin(root, { api, title: "Munshi", console: true, allowedRoles: OPERATOR_ROLES, onSuccess: boot });
   if (notice) root.querySelector(".login-form").prepend(h("p", { class: "field-error", role: "alert" }, notice));
 }
 
@@ -37,7 +38,7 @@ async function boot() {
   if (!api.token.get()) return showLogin();
   let me;
   try { me = await api.get("/api/me"); } catch { return showLogin(); }
-  if (me.role !== "staff" && me.role !== "admin") { await api.logout(); return showLogin("This console is for Munshi staff. Shop owners use the app."); }
+  if (!OPERATOR_ROLES.includes(me.role)) { await api.logout(); return showLogin(); }      // a stale token of another kind of account: drop it, say nothing
   shell(me);
 }
 
