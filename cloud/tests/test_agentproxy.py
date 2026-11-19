@@ -306,7 +306,15 @@ async def test_logs_happy_path_writes_agent_events(cloud_env):
     status, body = await cloud_env.logs({"level": "info", "event": "source", "message": "Connected NexoPOS."})
     assert status == 200 and body["status"] == "ok"
     rows = cloud_env.store._all("SELECT * FROM agent_events")
-    assert any(r["event"] == "source" for r in rows)
+    assert any(r["event"] == "source" and r["severity"] == "info" for r in rows)      # the column is severity: LEVEL is reserved in Oracle
+    assert "level" not in rows[0]
+
+
+async def test_an_unknown_level_is_stored_as_info_and_the_wire_name_stays_level(cloud_env):
+    await cloud_env.logs({"level": "ERROR", "event": "boom", "message": "x"})
+    await cloud_env.logs({"level": "catastrophic", "event": "odd", "message": "y"})
+    by_event = {r["event"]: r["severity"] for r in cloud_env.store._all("SELECT * FROM agent_events")}
+    assert by_event == {"boom": "error", "odd": "info"}
 
 
 async def test_logs_message_is_truncated_at_500_chars(cloud_env):

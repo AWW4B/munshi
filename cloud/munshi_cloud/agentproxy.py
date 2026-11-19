@@ -52,7 +52,7 @@ _SCHEMA_NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS agent_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, created_at REAL NOT NULL, agent_id TEXT NOT NULL, tenant_id TEXT NOT NULL, shop_id TEXT NOT NULL,
-    level TEXT NOT NULL, event TEXT, message TEXT, version TEXT);
+    severity TEXT NOT NULL, event TEXT, message TEXT, version TEXT);
 CREATE INDEX IF NOT EXISTS agent_events_agent_time ON agent_events(agent_id, created_at);
 CREATE INDEX IF NOT EXISTS agent_events_tenant_time ON agent_events(tenant_id, created_at);
 """
@@ -213,7 +213,7 @@ async def logs(request: web.Request) -> web.Response:
     version = request.headers.get("X-Munshi-Agent-Version", "")[:20]
     store = _usage_store(request.app)
     with store._tx() as c:
-        c.execute("INSERT INTO agent_events (created_at, agent_id, tenant_id, shop_id, level, event, message, version) "
+        c.execute("INSERT INTO agent_events (created_at, agent_id, tenant_id, shop_id, severity, event, message, version) "
                   "VALUES (?,?,?,?,?,?,?,?)", (time.time(), agent["id"], agent["tenant_id"], agent["shop_id"], level, event, message, version))
     request.app[STORE].touch_agent(agent["id"], version or agent.get("version") or "")
     return web.json_response({"status": "ok"})
