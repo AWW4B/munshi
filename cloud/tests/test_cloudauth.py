@@ -193,3 +193,58 @@ async def test_a_shop_left_by_an_older_version_is_explained_not_silently_replace
     status, body = await world.hub_call("POST", "/api/auth/login", {"username": "newcomer", "password": PASSWORD})
     assert status == 403 and "older version" in body["error"] and "-Fresh" in body["error"]
     assert world.hub_store.user_by_username("newcomer") is None
+
+
+# ---------------------------------------------------------------------------- the link to the AI proxy is made by the app, not by the user
+async def test_a_new_owner_is_linked_to_the_ai_proxy_by_the_signup_itself(world):
+    from munshi_cloud.hub.pos import LINK
+
+    link = world.hub.app[LINK]
+    assert not link.linked
+    status, body = await world.hub_call("POST", "/api/auth/signup", {"username": "autolink", "password": PASSWORD, "shop_name": "Auto Shop"})
+    assert status == 201
+    assert link.linked and link.data["cloud_url"] == world.cloud_url and link.data["shop_name"] == "Auto Shop"
+    agent = world.cloud_store._one("SELECT a.id, a.status FROM agents a JOIN shops s ON s.id = a.shop_id WHERE s.name = 'Auto Shop'")
+    assert agent and agent["id"] == link.data["agent_id"] and agent["status"] == "active"           # the server knows this computer, as the owner's
+    status, shown = await world.hub_call("GET", "/api/pos/link", token=body["token"])
+    assert status == 200 and shown["linked"] is True
+    # and the server accepts this computer at the AI proxy (the model itself is not configured in the tests, so that is the answer; it is not a refusal)
+    headers = {"X-Munshi-Agent": link.data["agent_id"], "Authorization": f"Bearer {link.data['token']}"}
+    async with world.http.post(world.cloud_url + "/api/agent/chat", json={"messages": [{"role": "user", "content": "hello"}]}, headers=headers) as r:
+        assert r.status not in (401, 403), await r.text()
+
+
+async def test_the_link_is_made_once_and_the_next_sign_in_does_not_ask_the_server_for_another_code(world):
+    await world.hub_call("POST", "/api/auth/signup", {"username": "once", "password": PASSWORD, "shop_name": "Once"})
+    codes = len(world.cloud_store._all("SELECT 1 AS x FROM enrollment_codes"))
+    for _ in range(2):
+        assert (await world.hub_call("POST", "/api/auth/login", {"username": "once", "password": PASSWORD}))[0] == 200
+    assert len(world.cloud_store._all("SELECT 1 AS x FROM enrollment_codes")) == codes
+
+
+async def test_only_the_owner_links_the_computer(world):
+    from munshi_cloud.hub.pos import LINK
+
+    status, body = await world.cloud_call("POST", "/api/auth/signup", {"username": "bossman", "password": PASSWORD, "shop_name": "Team Shop"})
+    world.cloud_store.create_user(body["tenant_id"], "clerkman", hash_password(PASSWORD), "salesman")
+    assert (await world.hub_call("POST", "/api/auth/login", {"username": "clerkman", "password": PASSWORD}))[0] == 200
+    assert not world.hub.app[LINK].linked                                                       # a salesman cannot link the shop's computer
+    assert (await world.hub_call("POST", "/api/auth/login", {"username": "bossman", "password": PASSWORD}))[0] == 200
+    assert world.hub.app[LINK].linked
+
+
+async def test_signing_in_still_works_when_the_link_cannot_be_made_and_is_retried_next_time(world, monkeypatch):
+    from munshi_cloud.hub.pos import LINK
+
+    await world.cloud_call("POST", "/api/auth/signup", {"username": "retry", "password": PASSWORD, "shop_name": "Retry"})
+    real = cloudauth.CloudAuth._link_agent
+
+    async def broken(self, app, who):
+        raise RuntimeError("the server was busy")
+
+    monkeypatch.setattr(cloudauth.CloudAuth, "_link_agent", broken)
+    assert (await world.hub_call("POST", "/api/auth/login", {"username": "retry", "password": PASSWORD}))[0] == 200
+    assert not world.hub.app[LINK].linked
+    monkeypatch.setattr(cloudauth.CloudAuth, "_link_agent", real)
+    assert (await world.hub_call("POST", "/api/auth/login", {"username": "retry", "password": PASSWORD}))[0] == 200
+    assert world.hub.app[LINK].linked

@@ -78,13 +78,13 @@ class CloudAuth:
             if status in (401, 403, 404):
                 raise CloudAuthError(401 if status != 403 else 403, data.get("error") or GENERIC)
             raise CloudAuthError(status if status >= 400 else 502, data.get("error") or UNREACHABLE)
-        await self._end_server_session(data["token"])
         account = data.get("account")
         role = (data.get("user") or {}).get("role") or data.get("role")
         username = (data.get("user") or {}).get("username") or data.get("username")
         if not account or role not in TENANT_ROLES:      # Munshi's own staff and admins sign in at /admin/, never to a shop
+            await self._end_server_session(data["token"])
             raise CloudAuthError(401, GENERIC)
-        return {"account": account, "role": role, "username": username}
+        return {"account": account, "role": role, "username": username, "cloud_token": data["token"]}
 
     # ------------------------------------------------------------------ the shop computer's shadow of the person
     def _provision(self, store, who: dict) -> dict:
@@ -118,11 +118,43 @@ class CloudAuth:
             self.enroll(user, store._one("SELECT * FROM shops WHERE id = ?", (account["shop_id"],)), store._one("SELECT * FROM tenants WHERE id = ?", (account["tenant_id"],)))
         return user
 
+    # ------------------------------------------------------------------ the link to the AI proxy, made without anyone typing a code
+    async def _link_agent(self, app: web.Application, who: dict) -> None:
+        """The first time the shop's owner signs in on this computer, link it to their Munshi account: ask the server for a one-time code
+        (with the session the sign-in just opened), trade it for this computer's agent token, and keep that. From then on every model call
+        goes through the server's AI proxy with that token. Nobody sees or types anything."""
+        if who["role"] != "owner":
+            return
+        from .hub.pos import LINK            # only a shop computer has a link; imported here so the cloud never needs the agent package
+
+        link = app.get(LINK)
+        if link is None or link.linked:
+            return
+        status, data = await self._post("/api/shop/agent-code", {"shop_id": who["account"]["shop_id"]}, who["cloud_token"])
+        code = data.get("code") if status == 200 else None
+        if not code:
+            log.warning("could not get a link code for this computer (HTTP %s): %s", status, data.get("error"))
+            return
+        await link.enroll(code, cloud_url=self.base_url)
+        log.info("this computer is linked to the Munshi account of %s", who["account"].get("shop_name"))
+
     # ------------------------------------------------------------------ what the shop computer's own sign-in routes call
     async def user_for(self, request: web.Request, path: str, body: dict) -> tuple[dict, dict]:
         """(the shop computer's user row, the server's answer). Raises CloudAuthError."""
         who = await self._server_answer(path, body)
-        return await asyncio.to_thread(self._provision, request.app[STORE], who), who
+        return await self._finish(request, who), who
+
+    async def _finish(self, request: web.Request, who: dict) -> dict:
+        """Set this computer up for the person, link it if it is not linked yet, and end the server's session: it is not needed again."""
+        try:
+            user = await asyncio.to_thread(self._provision, request.app[STORE], who)
+            try:
+                await self._link_agent(request.app, who)
+            except Exception:  # noqa: BLE001 - signing in must work even if the link could not be made now; it is tried again at the next sign-in
+                log.warning("could not link this computer to the Munshi account", exc_info=True)
+            return user
+        finally:
+            await self._end_server_session(who.get("cloud_token"))
 
     async def login(self, request: web.Request) -> web.Response:
         body = await _json_body(request)
@@ -145,7 +177,6 @@ class CloudAuth:
             return _error(exc.status, exc.message)
         if status != 201:
             return _error(status if status >= 400 else 502, data.get("error") or UNREACHABLE)
-        await self._end_server_session(data.get("token"))
         try:
             user, who = await self.user_for_new_account(request, data)
         except CloudAuthError as exc:
@@ -157,8 +188,8 @@ class CloudAuth:
                                   "shop_id": who["account"]["shop_id"], "shop_name": who["account"].get("shop_name")}, status=201)
 
     async def user_for_new_account(self, request: web.Request, data: dict) -> tuple[dict, dict]:
-        who = {"account": data["account"], "role": data["role"], "username": data["username"]}
-        return await asyncio.to_thread(self._provision, request.app[STORE], who), who
+        who = {"account": data["account"], "role": data["role"], "username": data["username"], "cloud_token": data.get("token")}
+        return await self._finish(request, who), who
 
 
 def install(app: web.Application, base_url: str, **kwargs) -> CloudAuth:

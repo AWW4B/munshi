@@ -145,7 +145,10 @@ def purge(store, env=None, privacy_retention_days: int | None = None, now: float
                 # rest of the application uses (see telemetry.purge).
                 count = getattr(cursor.execute(statement, params), "rowcount", -1)
             removed[rule.table] = removed.get(rule.table, 0) + (count if count and count > 0 else 0)
-        except Exception:  # noqa: BLE001 - reported, never raised at the caller
+        except Exception as exc:  # noqa: BLE001 - reported, never raised at the caller
+            if "no such table" in str(exc):       # a shop computer has no agent_events: that table belongs to the server
+                log.debug("nothing to purge: %s does not exist here", rule.table)
+                continue
             log.warning("could not purge %s", rule.table, exc_info=True)
             removed[rule.table] = -1
     return removed
