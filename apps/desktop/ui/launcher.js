@@ -5,18 +5,28 @@ import { invoke } from "./common.js";
 
 const $ = (id) => document.getElementById(id);
 
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The shop server needs a few seconds to start, and the app asks for it the moment it opens, so the first answers are "still starting".
+// Ask again for up to a minute before saying anything is wrong, and then say what actually went wrong, not a guess.
 async function openMunshi() {
   $("state").textContent = "Opening Munshi…";
   $("detail").textContent = "";
   $("retry-box").hidden = true;
-  try {
-    await invoke("open_shop", { page: null });
-  } catch (error) {
-    console.error(error);
-    $("state").textContent = "Munshi could not open.";
-    $("detail").textContent = "Check that this computer is connected to the internet, then try again.";
-    $("retry-box").hidden = false;
+  let last = null;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try {
+      await invoke("open_shop", { page: null });
+      return;
+    } catch (error) {
+      last = error;
+      console.error(error);
+      await pause(2000);
+    }
   }
+  $("state").textContent = "Munshi could not open.";
+  $("detail").textContent = String(last?.message || last || "It did not start.");
+  $("retry-box").hidden = false;
 }
 
 $("retry").addEventListener("click", openMunshi);

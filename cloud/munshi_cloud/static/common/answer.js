@@ -1,6 +1,7 @@
 // Turning an answer's rows into display text and spoken text. Every figure comes from the result rows.
 import { fmtMoney, fmtNumber, fmtDate } from "/common/lib.js";
 import { t } from "/common/i18n.js";
+import { onShopPc } from "/common/shopstate.js";
 
 export const label = (column) => t(column.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()));
 
@@ -43,7 +44,9 @@ export function friendlyError(error) {
     case 0: return { title: t("No internet connection"), body: t("Check your connection and try again."), retry: true };
     case 402: return { title: t("Question limit reached"), body: t("Your plan's monthly questions are used up. Ask the Munshi team to raise it."), retry: false };
     case 429: return { title: t("Slow down a little"), body: t("Wait a minute and ask again."), retry: true };
-    case 503: return { title: t("Your shop computer is offline"), body: t("Make sure it is switched on and connected to the internet."), retry: true, offline: true };
+    case 503: return onShopPc()
+      ? { title: t("Your POS is not connected"), body: t("Connect it in Settings, under Shop data & POS, to ask about sales and stock."), retry: false, offline: true }
+      : { title: t("Your shop computer is offline"), body: t("Make sure it is switched on and connected to the internet."), retry: true, offline: true };
     case 502: case 504: return { title: t("The shop computer did not answer"), body: t("Please try again in a moment."), retry: true, offline: true };
     default: return { title: t("Something went wrong"), body: error.message, retry: true };
   }

@@ -130,3 +130,25 @@ def test_a_saved_service_address_from_the_old_launcher_can_no_longer_override_th
     assert "if !settings.developer_server() {" in rust and "settings.cloud_url = candidate;" in rust
     assert "if settings.cloud_url.trim().is_empty()" not in rust                                  # the saved address is no longer preferred
     assert 'std::env::var("MUNSHI_CLOUD_URL")' in rust and "BUILD_CLOUD_URL.map(str::to_string)" in rust   # developers can still point a run elsewhere
+
+
+# ---------------------------------------------------------------------------- 'offline' on the shop computer is not the internet
+def test_on_the_shop_computer_offline_means_no_pos_not_no_internet():
+    """The desktop app IS the shop computer. 'Your shop computer is offline ... connected to the internet' there sent the owner looking for
+    a network fault when the real state was that no POS data had been connected yet."""
+    state = text(STATIC / "common" / "shopstate.js")
+    assert 'export const onShopPc = () => clientKind() === "desktop";' in state
+    assert 't("POS not connected")' in state and 't("Shop computer offline")' in state                     # the phone and browser keep the old wording
+    shell, ui = text(STATIC / "app" / "desktop" / "shell.js"), text(STATIC / "app" / "desktop" / "ui.js")
+    for source in (shell, ui):
+        assert 't("Your shop computer is offline' not in source and 't("Shop computer offline")' not in source
+    assert 'onShopPc() ? [t("Connect POS"), () => { location.hash = "#/settings/pos"; }]' in shell          # and the banner leads to where it is fixed
+    answer = text(STATIC / "common" / "answer.js")
+    assert 'case 503: return onShopPc()' in answer and 't("Your POS is not connected")' in answer
+
+
+def test_the_desktop_first_page_waits_for_the_shop_server_instead_of_blaming_the_internet():
+    script = text(APPS / "desktop" / "ui" / "launcher.js")
+    assert "for (let attempt = 0; attempt < 30; attempt++)" in script and "await pause(2000);" in script
+    assert "internet" not in script                                                                         # it reports what went wrong, not a guess
+    assert 'String(last?.message || last || "It did not start.")' in script

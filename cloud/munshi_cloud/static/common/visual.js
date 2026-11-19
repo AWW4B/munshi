@@ -3,6 +3,7 @@
 // the drawing, colour is never the only signal (glyphs, words and patterns carry it too), and RTL mirrors without extra code.
 import { h, icon } from "/common/lib.js";
 import { t, getLang } from "/common/i18n.js";
+import { onShopPc } from "/common/shopstate.js";
 import { amountText, signedMoneyText, shortAmount, moneyText } from "/common/format.js";
 import { measureSegments, notchAt, spineRows, stampFor } from "/common/scale.js";
 
@@ -154,7 +155,7 @@ export function say({ sentence, visual, records, tone }) {
 
 const STATES = {
   empty: { icon: "inbox", title: "Nothing here yet" },
-  offline: { icon: "monitor", title: "Your shop computer is offline" },
+  offline: { icon: "monitor", get title() { return onShopPc() ? "Your POS is not connected" : "Your shop computer is offline"; } },
   forbidden: { icon: "lock", title: "Your role cannot see this" },
   setup: { icon: "settings", title: "This is not set up yet" },
   error: { icon: "alert", title: "This could not be loaded" },

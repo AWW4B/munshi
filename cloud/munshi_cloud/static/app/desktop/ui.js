@@ -1,6 +1,7 @@
 // Desktop-only building blocks: page header, loading with honest states, section heads, shared buttons.
 import { h, icon, skeleton, toast, openDialog, field, setBusy, initials, fmtMoney, moneyEl, fmtDate } from "/common/lib.js";
 import { t } from "/common/i18n.js";
+import { shopLink } from "/common/shopstate.js";
 import { actionErrorText, friendlyError } from "/common/answer.js";
 import { stateBlock, stamp, measure, measureKey } from "/common/visual.js";
 import { niceMax } from "/common/scale.js";
@@ -44,7 +45,7 @@ export function partialNote(pos) {
   if (!pos || pos.state === "ok") return null;
   return h("div", { class: "note tone-alert", role: "status" }, icon("alert", 16),
     h("p", null, pos.state === "offline"
-      ? t("Your shop computer is offline, so this shows only what was recorded in Munshi. POS sales are missing until it is back.")
+      ? shopLink.note()
       : t("The POS could not be read just now, so this shows only what was recorded in Munshi.")));
 }
 

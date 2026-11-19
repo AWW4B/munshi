@@ -5,6 +5,7 @@ import { h, icon, brandMark, openMenu, closeMenus, onRoute, go, initials, titleC
 import { t, getLang, setLang } from "/common/i18n.js";
 import { getTheme, setTheme } from "/common/theme.js";
 import { timeText } from "/common/format.js";
+import { shopLink, onShopPc } from "/common/shopstate.js";
 import { bindPalette, openPalette } from "/app/desktop/palette.js";
 
 const NAV = [
@@ -92,7 +93,7 @@ export function startDesktop(root, ctx) {
       h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi")),
       h("div", { class: "dx-shop" },
         h("span", { class: `dx-shop-mark ${online ? "is-on" : "is-off"}`, "aria-hidden": "true" }, icon(online ? "monitor" : "alert", 16)),
-        h("span", { class: "dx-label" }, h("b", { dir: "auto", title: shop?.name ?? null }, shop?.name ?? "-"), h("small", null, online ? t("Shop computer connected") : t("Shop computer offline")))),
+        h("span", { class: "dx-label" }, h("b", { dir: "auto", title: shop?.name ?? null }, shop?.name ?? "-"), h("small", null, shopLink.short(online)))),
       addBtn,
       h("button", { class: "dx-find", type: "button", onclick: () => openPalette(ctx, SCREENS) }, icon("search", 18), h("span", { class: "dx-label grow" }, t("Ask or go to")), h("kbd", { class: "dx-label" }, "Ctrl K")),
       h("nav", { class: "dx-nav", "aria-label": t("Main") }, NAV.map(navLink)),
@@ -125,8 +126,8 @@ export function startDesktop(root, ctx) {
   function paintStrip() {
     const items = [];
     if (!isCloud && !status.shopComputer.online) {
-      items.push({ key: "offline", tone: "owed", glyph: "alert", text: t("Your shop computer is offline. Sales, stock and POS figures cannot be read until it is on and connected."),
-        action: [t("Check again"), () => checkStatus(true)] });
+      items.push({ key: "offline", tone: "owed", glyph: "alert", text: shopLink.banner(),
+        action: onShopPc() ? [t("Connect POS"), () => { location.hash = "#/settings/pos"; }] : [t("Check again"), () => checkStatus(true)] });
     }
     if (status.approvals) {
       items.push({ key: "approvals", tone: "alert", glyph: "pause", text: status.approvals === 1 ? t("1 entry is waiting for approval.") : t("{n} entries are waiting for approval.", { n: status.approvals }),
@@ -156,7 +157,7 @@ export function startDesktop(root, ctx) {
     }
     const online = status.shopComputer.online;
     statusBar.replaceChildren(
-      h("span", { class: "dx-status-item" }, icon(online ? "monitor" : "alert", 14), online ? t("Shop computer connected") : t("Shop computer offline")),
+      h("span", { class: "dx-status-item" }, icon(online ? "monitor" : "alert", 14), shopLink.short(online)),
       status.checkedAt && h("span", { class: "dx-status-item" }, icon("clock", 14), t("Checked at {time}", { time: timeText(status.checkedAt, getLang()) })),
       h("span", { class: "grow" }),
       h("button", { class: "dx-status-btn", type: "button", onclick: () => setLang(getLang() === "ur" ? "en" : "ur") }, icon("globe", 14), getLang() === "ur" ? "English" : "اردو"),
@@ -178,7 +179,7 @@ export function startDesktop(root, ctx) {
     }
     paintStrip();
     paintStatusBar();
-    if (announce && !statusError && status.shopComputer.online) announcer.textContent = t("Shop computer connected");
+    if (announce && !statusError && status.shopComputer.online) announcer.textContent = shopLink.short(true);
   }
 
   /* ---------- Pages ---------- */
