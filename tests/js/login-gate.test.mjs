@@ -67,3 +67,16 @@ test("the shop app's login (no role list) is unchanged: any account may sign in 
   assert.equal((await api.login("x", "pw")).role, "owner");
   assert.equal(storage.getItem("k"), "token-of-owner");
 });
+
+// A quick-login code that is refused (expired, used) is an answer on the sign-in screen, not an expired session: the 401 handler would
+// otherwise redraw the screen, find the code in the address again, and loop.
+test("a refused quick-login code does not fire the session-expired handler", async () => {
+  const fired = [];
+  globalThis.window = { dispatchEvent: (event) => fired.push(event.type) };
+  globalThis.fetch = async () => ({ status: 401, ok: false, headers: { get: () => "application/json" }, json: async () => ({ error: "This code has expired or was already used." }) });
+  const api = createClient({ storage: memoryStorage(), key: "k" });
+  await assert.rejects(() => api.post("/api/auth/link/claim", { code: "x" }), (error) => error.status === 401);
+  assert.deepEqual(fired, []);
+  await assert.rejects(() => api.get("/api/me"), (error) => error.status === 401);
+  assert.deepEqual(fired, ["munshi:unauthorized"]);                       // a real expired session still does
+});

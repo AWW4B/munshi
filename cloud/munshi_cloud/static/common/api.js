@@ -60,7 +60,7 @@ export function createClient({ storage, key }) {
     }
     const type = response.headers.get("content-type") || "";
     const data = type.includes("json") ? await response.json().catch(() => ({})) : {};
-    if (response.status === 401 && path !== "/api/auth/login") {
+    if (response.status === 401 && path !== "/api/auth/login" && path !== "/api/auth/link/claim") {      // a refused sign-in is an answer, not an expired session
       token.set(null);
       window.dispatchEvent(new CustomEvent("munshi:unauthorized"));
     }

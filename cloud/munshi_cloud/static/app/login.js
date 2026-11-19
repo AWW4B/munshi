@@ -114,9 +114,26 @@ export function renderLogin(root, { api, onSuccess, title, notice, console: isCo
     ];
   }
 
+  const linkCodeFromHash = () => (isConsole ? null : (location.hash.match(/^#\/q\/([A-Za-z0-9_-]{20,80})$/) || [])[1]);
+
+  // A phone that scanned the QR code from a signed-in computer arrives here as /app/#/q/<code>: the code is traded for a session.
+  async function redeemLink(code) {
+    root.replaceChildren(h("div", { class: "login" }, h("main", { class: "login-main" }, h("p", { class: "muted", role: "status" }, t("Logging you in…")))));
+    try { history.replaceState(null, "", location.pathname); } catch { /* the address bar is not essential */ }
+    try {
+      const res = await api.post("/api/auth/link/claim", { code });
+      api.token.set(res.token);
+      onSuccess();
+    } catch (err) {
+      notice = err.status === 401 ? t("This code has expired or was already used. Make a new one on your computer.") : err.message;
+      paint();
+    }
+  }
+
   const relabel = () => paint();
   window.addEventListener("munshi:lang", relabel);
   const onHashChange = () => {
+    if (linkCodeFromHash()) { redeemLink(linkCodeFromHash()); return; }       // a link pasted while this screen is already open
     const wantSignup = register && wantsSignup();
     if (wantSignup && mode !== "signup") { mode = "signup"; notice = null; paint(); }
     else if (!wantSignup && mode === "signup") { mode = "login"; paint(); }
@@ -128,5 +145,5 @@ export function renderLogin(root, { api, onSuccess, title, notice, console: isCo
     window.removeEventListener("hashchange", onHashChange);
     done();
   };
-  paint();
+  if (linkCodeFromHash()) redeemLink(linkCodeFromHash()); else paint();
 }

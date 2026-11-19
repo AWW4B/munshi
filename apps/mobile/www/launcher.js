@@ -73,17 +73,12 @@ $("scan").addEventListener("click", async () => {
   say("");
   let text;
   try { ({ text } = await ShopLink.scan()); } catch (e) { if (e.message !== "cancelled") say(e.message, "error"); return; }
+  // The quick-login code from the computer: an address on the built-in service, with the code after the '#'. Only that address is followed.
+  if (text.startsWith(`${CLOUD}/app/#/q/`)) { location.href = text; return; }
   let payload;
   try { payload = JSON.parse(text); } catch { payload = null; }
   if (!payload || payload.t !== "munshi-pair") return say("That is not a Munshi code. Scan the code shown on the shop computer, under Phones.", "error");
   await pair(payload);
-});
-
-$("manual-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const address = $("m-address").value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-  if (!/^[0-9.]+:\d+$/.test(address)) return say("Type the address as it appears on the computer, like 192.168.1.5:47843.", "error");
-  await pair({ a: [address], c: $("m-code").value.trim(), check: $("m-check").value.trim() });
 });
 
 $("cancel").addEventListener("click", async () => { await ShopLink.forget(); say(""); await render(await ShopLink.info()); });

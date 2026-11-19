@@ -8,6 +8,7 @@ import { parseAmount, timeText, dateText, numberText, toWesternDigits } from "/c
 import { money, fig, measure, stateBlock, phrase } from "/common/visual.js";
 import { pageHead, loadInto, mono, actionButton } from "../ui.js";
 import { dataTable } from "../table.js";
+import { qrSvg } from "/common/qr.js";
 
 const HUB_SECTIONS = [
   { id: "shop", label: "Your shop", icon: "shop" },
@@ -22,7 +23,7 @@ const HUB_SECTIONS = [
 
 const CLOUD_SECTIONS = [
   { id: "team", label: "Team and permissions", icon: "customers" },
-  { id: "connections", label: "Shop computer link", icon: "link" },
+  { id: "connections", label: "Connections", icon: "link" },
   { id: "reminders", label: "Reminders", icon: "bell" },
   { id: "privacy", label: "Your data", icon: "shield" },
   { id: "plan", label: "Plan and usage", icon: "card" },
@@ -150,6 +151,42 @@ export default async function settings(page, route, ctx) {
         h("div", null, saveBtn(() => ({ reminders: r })))]));
   }
 
+  /* ---------- Quick login: a QR code that signs a phone in as this account ---------- */
+  async function showPhoneLogin() {
+    const picture = h("div", { class: "qr-box" });
+    const note = h("p", { class: "hint", role: "status" });
+    let timer = null;
+    let expiresAt = 0;
+    const tick = () => {
+      if (!picture.isConnected) { clearInterval(timer); return; }
+      const left = Math.max(0, Math.round(expiresAt - Date.now() / 1000));
+      picture.classList.toggle("expired", left === 0);
+      note.textContent = left > 0 ? t("Expires in {time}.", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` }) : t("This code has expired. Press New code.");
+    };
+    async function fresh() {
+      try {
+        const res = await data.createLoginLink();
+        const code = res?.code || res?.data?.code;
+        picture.replaceChildren(await qrSvg(`${location.origin}/app/#/q/${code}`));
+        expiresAt = Date.now() / 1000 + (res?.expires_in || res?.data?.expires_in || 300);
+        clearInterval(timer);
+        timer = setInterval(tick, 1000);
+        tick();
+      } catch (error) {
+        note.textContent = t("Could not make a code. Try again.");
+      }
+    }
+    const dlg = openDialog({
+      title: t("Log in on your phone"),
+      subtitle: t("Scan this with the Munshi app on your phone. It works once, for 5 minutes."),
+      body: h("div", { class: "stack" }, picture, note),
+      actions: [h("button", { class: "btn btn-secondary", type: "button", onclick: fresh }, t("New code")),
+        h("button", { class: "btn btn-primary", type: "button", onclick: () => dlg.close() }, t("Done"))],
+      onClose: () => clearInterval(timer),
+    });
+    await fresh();
+  }
+
   /* ---------- Connections ---------- */
   function connections() {
     const body = h("div");
@@ -178,7 +215,10 @@ export default async function settings(page, route, ctx) {
         ),
         h("p", { class: "hint" }, t("Your POS records stay entirely on your shop computer. Munshi Cloud only proxies queries and never keeps a copy of your records."))
       ]);
-      body.replaceChildren(codeBlock);
+      const phoneBlock = block(t("Log in on your phone"), [
+        row(t("Quick login"), t("Show a code, then scan it with the Munshi app on your phone. It works once, for 5 minutes."),
+          actionButton(t("Show QR code"), "key", () => showPhoneLogin(), { variant: "primary" }))]);
+      body.replaceChildren(phoneBlock, codeBlock);
       return body;
     }
 

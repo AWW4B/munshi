@@ -16,25 +16,13 @@
   <section id="s-none" hidden>
     <p class="lead">Log in to your Munshi account.</p>
     <button id="login" class="primary big" type="button">Log in</button>
-    <p class="lead">Or connect this phone to your shop computer.</p>
+    <p class="lead">Or scan the code from your computer.</p>
     <ol class="steps">
-      <li>Join the <strong>same Wi-Fi</strong> as the shop computer.</li>
-      <li>On the computer, open Munshi, then <strong>Phones</strong>, then <strong>Add a phone</strong>.</li>
-      <li>Scan the code it shows.</li>
+      <li>On the computer, open Munshi, then <strong>Settings</strong>, then <strong>Connections</strong>.</li>
+      <li>Under <strong>Log in on your phone</strong>, press <strong>Show QR code</strong>.</li>
+      <li>Scan it here. The code works once, for 5 minutes.</li>
     </ol>
     <button id="scan" class="primary big" type="button">Scan the code on the computer</button>
-    <details id="manual">
-      <summary>Cannot scan? Type the code instead</summary>
-      <form id="manual-form">
-        <label for="m-address">Computer address</label>
-        <input id="m-address" placeholder="192.168.1.5:47843" inputmode="url" autocapitalize="none" spellcheck="false" required>
-        <label for="m-code">Pairing code</label>
-        <input id="m-code" placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" required>
-        <label for="m-check">Check code</label>
-        <input id="m-check" placeholder="ABCDE-FGHIJ" autocapitalize="characters" spellcheck="false" required>
-        <button class="primary" type="submit">Connect</button>
-      </form>
-    </details>
   </section>
 
   <!-- Waiting for the owner -->

@@ -98,3 +98,26 @@ def test_there_is_no_invitation_code_on_any_sign_in_screen_and_no_way_to_hand_on
     assert "invitation" not in login.lower() and "joinForm" not in login and "/api/team/join" not in login
     assert "I have an invitation code" not in login and "Invite someone" not in settings and "showInviteCode" not in settings
     assert "invite(" not in text(STATIC / "common" / "data.js")
+
+
+# ---------------------------------------------------------------------------- quick login (the QR code from the computer to the phone)
+def test_the_sign_in_screen_trades_a_quick_login_code_for_a_session_and_never_on_the_console():
+    login = text(STATIC / "app" / "login.js")
+    assert 'api.post("/api/auth/link/claim", { code })' in login and "api.token.set(res.token);" in login
+    assert "isConsole ? null :" in login                                                       # the staff console never takes a code
+    assert "#\/q\/([A-Za-z0-9_-]{20,80})" in login                                              # the code is in the part after '#', which no server ever sees
+    assert "history.replaceState(null" in login                                                # and it is wiped from the address bar before anything else
+
+
+def test_the_computer_shows_a_fresh_qr_code_with_a_countdown():
+    settings, qr = text(STATIC / "app" / "desktop" / "views" / "settings.js"), text(STATIC / "common" / "qr.js")
+    assert 'data.createLoginLink()' in settings and "qrSvg(`${location.origin}/app/#/q/${code}`)" in settings
+    assert 't("Show QR code")' in settings and 't("New code")' in settings and 't("Expires in {time}.", ' in settings
+    assert 'script.src = "/common/qrcode.js"' in qr and (STATIC / "common" / "qrcode.js").is_file()
+    assert "innerHTML" not in qr                                                               # drawn as SVG elements only
+
+
+def test_the_phone_follows_only_the_built_in_address_when_it_scans_a_quick_login_code():
+    script, page = text(APPS / "mobile" / "www" / "launcher.js"), text(APPS / "mobile" / "www" / "index.html")
+    assert "if (text.startsWith(`${CLOUD}/app/#/q/`)) { location.href = text; return; }" in script
+    assert "Show QR code" in page and 'id="scan"' in page and 'id="manual"' not in page and "m-address" not in script

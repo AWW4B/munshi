@@ -11,6 +11,9 @@
 .login-main p { margin-top: var(--s-2); }
 .login-form { display: grid; gap: var(--s-4); }
 .login-form .btn { margin-top: var(--s-2); }
+.qr-box { display: grid; place-items: center; min-height: 260px; }
+.qr-box svg { width: min(100%, 260px); height: auto; border: 1px solid var(--rule); border-radius: 8px; }
+.qr-box.expired svg { opacity: 0.2; }
 .login-new { display: grid; gap: var(--s-2); justify-items: stretch; padding-top: var(--s-4); border-top: 1px solid var(--rule); text-align: center; }
 .login-new .btn { width: 100%; }
 .login-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); font-size: var(--text-sm); }

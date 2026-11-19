@@ -141,6 +141,7 @@ export function createData(api) {
     posLinkStatus: () => api.get("/api/pos/link"),
     posLink: (code, cloud_url) => api.post("/api/pos/link", { code, ...(cloud_url ? { cloud_url } : {}) }),
     posUnlink: () => api.delete("/api/pos/link"),
+    createLoginLink: () => api.post("/api/auth/link/start", {}),
     createAgentCode: (shopId) => api.post("/api/shop/agent-code", shopId ? { shop_id: shopId } : {}),
 
     /* ---------- Settings ---------- */
