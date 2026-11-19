@@ -214,14 +214,25 @@ fn spawn_python(app: &AppHandle, module: &str, args: &[String], log_name: &str) 
     let settings = load_settings(app);
     let python = if settings.python.trim().is_empty() { "python".to_string() } else { settings.python.clone() };
     let mut command = Command::new(&python);
-    command.arg("-m").arg(module).args(args);
-    if !settings.agent_path.trim().is_empty() {
-        let root = PathBuf::from(settings.agent_path.trim());
+    let source_tree = settings.agent_path.trim().to_string();
+    if source_tree.is_empty() {
+        command.arg("-m").arg(module).args(args);
+    } else {
+        // Run from a Munshi folder: the program puts that folder's three source directories on its own search path, so it does not depend
+        // on the environment the app was started from (a terminal can carry a PYTHONPATH or a Python setting of its own).
+        let boot = "import sys, runpy; root = sys.argv.pop(1); sys.path[:0] = [root + '/cloud', root + '/protocol', root + '/agent'];                     name = sys.argv.pop(1); sys.argv[0] = name; runpy.run_module(name, run_name='__main__', alter_sys=True)";
+        command.arg("-c").arg(boot).arg(&source_tree).arg(module).args(args);
+        let root = PathBuf::from(&source_tree);
         let joined = std::env::join_paths([root.join("cloud"), root.join("protocol"), root.join("agent")]).map_err(|e| e.to_string())?;
         command.env("PYTHONPATH", joined);
     }
     // Diagnostics go to a log file the owner can send to support; the JSON line comes on standard output.
-    let log = fs::File::create(data_dir(app)?.join(log_name)).map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+    let mut log_file = fs::File::create(data_dir(app)?.join(log_name)).ok();
+    if let Some(file) = log_file.as_mut() {
+        use std::io::Write;
+        let _ = writeln!(file, "starting {module} with {python} (Munshi folder: {})", if source_tree.is_empty() { "none" } else { &source_tree });
+    }
+    let log = log_file.map(Stdio::from).unwrap_or_else(Stdio::null);
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);
     #[cfg(windows)]
     {
