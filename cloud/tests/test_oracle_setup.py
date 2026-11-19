@@ -155,3 +155,57 @@ def test_both_databases_ddl_can_be_applied_against_the_stand_in():
         _, applied = setup._apply(FakeCursor(), target, steps)
         assert applied == expected, target
         assert all(step.ok for step in steps), [s.detail for s in steps if not s.ok]
+
+
+# ---------------------------------------------------------------------------- db-migrate must grant what it creates
+class FakeConnection:
+    def __init__(self, cursor):
+        self._cursor, self.committed, self.closed = cursor, False, False
+
+    def cursor(self):
+        return self._cursor
+
+    def commit(self):
+        self.committed = True
+
+    def close(self):
+        self.closed = True
+
+
+def _migrate(monkeypatch, cursor, target="logs", env=None):
+    env = env or {f"MUNSHI_ORACLE_{target.upper()}_{k}": v for k, v in (("USER", "MUNSHI_APP"), ("PASSWORD", "pw"), ("DSN", "alias"), ("WALLET_DIR", "/w"))}
+    connection = FakeConnection(cursor)
+    monkeypatch.setattr(setup, "_connect_admin", lambda settings, password: connection)
+    return setup.run_migrate(target, env, ask=lambda prompt: "admin-secret"), connection
+
+
+def test_a_migration_that_adds_a_table_also_grants_it_to_the_application_user(monkeypatch):
+    """db-migrate used to create tables and grant nothing, so agent_events would have existed and the first insert into it
+    would have failed with ORA-00942 for the application user."""
+    cursor = FakeCursor(rows=[(1,), (2,)])                       # the database is at version 2; 003 is pending
+    steps, connection = _migrate(monkeypatch, cursor)
+    assert all(step.ok for step in steps), [s.detail for s in steps if not s.ok]
+    assert any(s.startswith("CREATE TABLE agent_events") for s in cursor.statements)
+    assert "GRANT SELECT, INSERT, DELETE ON MUNSHI_LOGS.agent_events TO MUNSHI_APP" in cursor.statements
+    assert [s.name for s in steps][-2:] == ["Schema", "Privileges"] and connection.committed and connection.closed
+
+
+def test_migrate_with_nothing_pending_still_re_grants_and_is_clean(monkeypatch):
+    steps, _ = _migrate(monkeypatch, FakeCursor(rows=[(1,), (2,), (3,)]))
+    assert all(step.ok for step in steps) and any("nothing to do" in step.detail for step in steps)
+
+
+def test_a_rejected_grant_fails_the_migration_so_the_deploy_rolls_back(monkeypatch):
+    steps, _ = _migrate(monkeypatch, FakeCursor(rows=[(1,), (2,), (3,)], fail={"ON MUNSHI_LOGS.agent_events": 942}))
+    assert any(not step.ok and step.name == "Privileges" and "agent_events" in step.detail for step in steps)
+
+
+def test_migrate_refuses_to_grant_to_admin_or_the_schema_owner(monkeypatch):
+    env = {f"MUNSHI_ORACLE_LOGS_{k}": v for k, v in (("USER", "ADMIN"), ("PASSWORD", "pw"), ("DSN", "alias"), ("WALLET_DIR", "/w"))}
+    with pytest.raises(SetupError):
+        _migrate(monkeypatch, FakeCursor(), env=env)
+
+
+def test_no_step_repeats_the_admin_password(monkeypatch):
+    steps, _ = _migrate(monkeypatch, FakeCursor(rows=[(1,), (2,)], fail={"CREATE TABLE agent_events": 3076}))
+    assert "admin-secret" not in " ".join(f"{s.name} {s.detail}" for s in steps)

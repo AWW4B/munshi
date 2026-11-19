@@ -193,6 +193,23 @@ def grant_statements(target: str, owner: str, app_user: str) -> list[str]:
     return out
 
 
+def _apply_grants(cursor, target: str, owner: str, app_user: str) -> Step:
+    """Grant the application user its rights on every table the DDL files create. Safe to repeat: GRANT on an existing grant is
+    a no-op. A grant on a table the DDL could not create will be refused too; report them together rather than stopping, so one
+    run tells the operator everything that is wrong."""
+    refused = []
+    for sql in grant_statements(target, owner, app_user):
+        try:
+            _run(cursor, sql)
+        except Exception as exc:  # noqa: BLE001
+            code = error_code(exc)
+            what = sql.split(" ON ")[-1].split(" TO ")[0] if " ON " in sql else sql
+            refused.append(f"{what} (ORA-{code:05d})" if code else what)
+    if refused:
+        return Step("Privileges", False, f"{len(refused)} grant(s) refused: " + ", ".join(refused[:6]) + (" ..." if len(refused) > 6 else ""))
+    return Step("Privileges", True, f"{app_user} has CREATE SESSION and data rights only; no DDL, no quota")
+
+
 # ---------------------------------------------------------------------------- the commands
 def run_setup(target: str, env=None, *, owner: str | None = None, ask=getpass.getpass) -> list[Step]:
     """Create the schema owner, the application user, the tables and the grants. Safe to run again."""
@@ -228,21 +245,7 @@ def run_setup(target: str, env=None, *, owner: str | None = None, ask=getpass.ge
         schema_ok = all(step.ok for step in steps)
         steps.append(Step("Schema", schema_ok, f"version {applied}" + (f", applied {pending}" if pending else ", already current")))
 
-        # A grant on a table the DDL could not create will be refused too. Report them together rather than
-        # stopping, so one run tells the operator everything that is wrong.
-        refused = []
-        for sql in grant_statements(target, owner, app_user):
-            try:
-                _run(cursor, sql)
-            except Exception as exc:  # noqa: BLE001
-                code = error_code(exc)
-                what = sql.split(" ON ")[-1].split(" TO ")[0] if " ON " in sql else sql
-                refused.append(f"{what} (ORA-{code:05d})" if code else what)
-        if refused:
-            steps.append(Step("Privileges", False, f"{len(refused)} grant(s) refused: " + ", ".join(refused[:6])
-                                                   + (" ..." if len(refused) > 6 else "")))
-        else:
-            steps.append(Step("Privileges", True, f"{app_user} has CREATE SESSION and data rights only; no DDL, no quota"))
+        steps.append(_apply_grants(cursor, target, owner, app_user))
 
         cursor.execute(f"ALTER USER {app_user} DEFAULT TABLESPACE DATA")
         connection.commit()
@@ -257,12 +260,19 @@ def run_setup(target: str, env=None, *, owner: str | None = None, ask=getpass.ge
 
 
 def run_migrate(target: str, env=None, *, owner: str | None = None, ask=getpass.getpass) -> list[Step]:
-    """Apply any DDL file newer than the version recorded in this database. Creates nothing and grants nothing."""
+    """Apply any DDL file newer than the version recorded in this database, then re-grant the application user its rights.
+
+    The grants matter: a table created by a migration is owned by the schema owner, and the application user can touch nothing
+    that was not granted to it, so without this a new table would exist and the first insert into it would fail with ORA-00942.
+    db-setup grants after its DDL for the same reason; a migration that adds a table needs the same step. It creates no user."""
     try:
         settings = oracle_settings(target, env)
     except OracleConfigError as exc:
         raise SetupError(str(exc)) from exc
     owner = (owner or DEFAULT_OWNER[target]).upper()
+    app_user = settings["user"].upper()
+    if app_user in {"ADMIN", "SYS", "SYSTEM", owner}:
+        raise SetupError(f"MUNSHI_ORACLE_{target.upper()}_USER must be a separate application user, not ADMIN and not the schema owner {owner}.")
     admin_password = ask(f"Oracle ADMIN password for the {target} database (not shown, not stored): ")
     if not admin_password:
         raise SetupError("No ADMIN password given; nothing was changed.")
@@ -273,8 +283,9 @@ def run_migrate(target: str, env=None, *, owner: str | None = None, ask=getpass.
         cursor = connection.cursor()
         cursor.execute(f"ALTER SESSION SET CURRENT_SCHEMA = {owner}")
         applied, pending = _apply(cursor, target, steps)
+        steps.append(Step("Schema", all(step.ok for step in steps), f"version {applied}" + (f", applied {pending}" if pending else ", nothing to do")))
+        steps.append(_apply_grants(cursor, target, owner, app_user))
         connection.commit()
-        steps.append(Step("Schema", True, f"version {applied}" + (f", applied {pending}" if pending else ", nothing to do")))
     except Exception as exc:  # noqa: BLE001
         steps.append(Step("Migrate", False, _safe(exc)))
     finally:
