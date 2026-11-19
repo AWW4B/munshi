@@ -24,8 +24,6 @@ const HUB_SECTIONS = [
 const CLOUD_SECTIONS = [
   { id: "team", label: "Team and permissions", icon: "customers" },
   { id: "connections", label: "Connections", icon: "link" },
-  { id: "reminders", label: "Reminders", icon: "bell" },
-  { id: "privacy", label: "Your data", icon: "shield" },
   { id: "plan", label: "Plan and usage", icon: "card" },
   { id: "activity", label: "Activity log", icon: "list" },
 ];
@@ -108,10 +106,10 @@ export default async function settings(page, route, ctx) {
     };
     return h("div", { class: "stack-lg" },
       block(t("People who can use Munshi"), body),
-      block(t("Approval limit"), [h("p", { class: "muted" }, t("When anyone but the owner records something above this amount, it waits for the owner to approve.")),
+      !isCloud && block(t("Approval limit"), [h("p", { class: "muted" }, t("When anyone but the owner records something above this amount, it waits for the owner to approve.")),
         h("div", { class: "field-row" }, field({ label: t("Approval limit (Rs)"), control: approval }), field({ label: t("Minutes to undo a saved entry"), control: undo })),
         h("div", null, saveBtn(numberPatch))]),
-      owner && block(t("Owner PIN"), row(s.pinSet ? t("A PIN is set") : t("No PIN yet"), t("Asked before changing a credit limit or deleting data."),
+      owner && !isCloud && block(t("Owner PIN"), row(s.pinSet ? t("A PIN is set") : t("No PIN yet"), t("Asked before changing a credit limit or deleting data."),
         h("button", { class: "btn btn-secondary", type: "button", onclick: () => setPin(s.pinSet) }, icon("key", 18), s.pinSet ? t("Change PIN") : t("Set a PIN")))),
       h("details", { class: "roles" }, h("summary", null, t("What can each role do?")),
         h("dl", { class: "facts" }, h("dt", null, t("Owner")), h("dd", null, t("Everything, including approvals, the PIN and the team.")), h("dt", null, t("Accountant")), h("dd", null, t("Records and checks entries, designs and imports Records tables.")),

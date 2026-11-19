@@ -1,5 +1,5 @@
 // Munshi staff console (Systoso). Same design system as the shop app, denser by design.
-import "/common/i18n.js";
+import { langReady } from "/common/i18n.js";
 import { createClient } from "/common/api.js";
 import { h, icon, brandMark, openMenu, closeMenus, onRoute, go, initials, titleCase } from "/common/lib.js";
 import { renderLogin } from "/app/login.js";
@@ -79,4 +79,5 @@ function shell(me) {
 }
 
 window.addEventListener("munshi:unauthorized", () => showLogin());
+await langReady;
 boot();
