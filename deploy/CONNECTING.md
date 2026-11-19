@@ -115,7 +115,7 @@ sudo -u munshi env $(cat /etc/munshi/munshi.env | xargs) python -m munshi_cloud 
    python -m munshi_cloud db-migrate --target logs
    python -m munshi_cloud doctor
    ```
-   *(Applies `002_observability_columns.sql` if not yet applied, followed by `003_agent_events.sql`)*.
+   *(Applies `003_agent_events.sql`; then run it again with `--target core` for `002_users_roles_and_profile.sql`. Both prompt for the Oracle ADMIN password.)*
 4. **Configure environment `/etc/munshi/munshi.env`:**
    ```bash
    MUNSHI_ROLE=cloud

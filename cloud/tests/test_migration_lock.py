@@ -74,11 +74,12 @@ def test_the_expected_files_and_versions():
     """The state the VM is in, written out. Update this list when a migration is added -- deliberately."""
     assert on_disk() == [
         "core/001_initial.sql",
+        "core/002_users_roles_and_profile.sql",
         "logs/001_initial.sql",
         "logs/002_observability_columns.sql",
         "logs/003_agent_events.sql",
     ]
-    assert [v for v, _ in setup.sql_files("core")] == [1]
+    assert [v for v, _ in setup.sql_files("core")] == [1, 2]
     assert [v for v, _ in setup.sql_files("logs")] == [1, 2, 3]
 
 
@@ -199,11 +200,20 @@ def test_a_logs_database_already_at_version_3_has_nothing_to_do():
     assert [c for c in ran(cursor, "CREATE TABLE") if "schema_migrations" not in c] == [], "no migration file should run"
 
 
-def test_the_vm_core_database_at_version_1_has_nothing_to_do():
-    """Core had no column added after release, so the VM's Core database is already current."""
+def test_the_vm_core_database_at_version_1_gets_only_the_users_migration():
+    """The VM's Core database is at version 1. It needs 002 (the users profile columns and the full role list) and nothing else."""
     cursor, steps = FakeCursor(recorded=[1]), []
-    assert setup._apply(cursor, "core", steps) == (1, [])
+    assert setup._apply(cursor, "core", steps) == (2, [2])
     assert ran(cursor, "CREATE TABLE tenants") == []
+    assert len(ran(cursor, "ALTER TABLE users ADD (phone")) == 1 and len(ran(cursor, "ALTER TABLE users ADD (display_name")) == 1
+    assert len(ran(cursor, "BEGIN FOR c IN")) == 1 and len(ran(cursor, "ALTER TABLE users ADD CONSTRAINT users_role_check")) == 1
+    assert all(step.ok for step in steps)
+
+
+def test_the_core_database_at_version_2_has_nothing_to_do():
+    cursor, steps = FakeCursor(recorded=[1, 2]), []
+    assert setup._apply(cursor, "core", steps) == (2, [])
+    assert ran(cursor, "ALTER TABLE") == []
 
 
 def test_a_rejected_002_is_not_recorded_so_the_next_migrate_retries_it():

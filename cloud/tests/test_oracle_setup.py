@@ -111,8 +111,8 @@ def test_a_file_with_a_rejected_statement_is_not_recorded_as_applied():
     cursor = FakeCursor(fail={"CREATE TABLE tenants": 3076})
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert applied == []
-    assert not any(statement.startswith("INSERT INTO schema_migrations") for statement in cursor.statements)
+    assert applied == [2]                        # 001 is NOT recorded, so a re-run retries it; 002 is independent of it
+    assert sum(1 for statement in cursor.statements if statement.startswith("INSERT INTO schema_migrations")) == 1
     assert any("NOT recorded" in step.detail for step in steps)
 
 
@@ -120,7 +120,7 @@ def test_a_file_that_went_in_completely_is_recorded():
     cursor = FakeCursor()
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert applied == [1] and version == 1
+    assert applied == [1, 2] and version == 2
     assert any(statement.startswith("INSERT INTO schema_migrations") for statement in cursor.statements)
     assert all(step.ok for step in steps)
 
@@ -130,15 +130,15 @@ def test_statements_that_already_exist_do_not_count_as_failures():
     cursor = FakeCursor(fail={"CREATE ": 955})
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert applied == [1]
+    assert applied == [1, 2]
     assert all(step.ok for step in steps)
 
 
 def test_a_version_already_recorded_is_skipped_entirely():
-    cursor = FakeCursor(rows=[(1,)])
+    cursor = FakeCursor(rows=[(1,), (2,)])
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert (version, applied) == (1, [])
+    assert (version, applied) == (2, [])
     assert not any("CREATE TABLE tenants" in statement for statement in cursor.statements)
 
 
@@ -149,8 +149,8 @@ def test_a_reported_statement_carries_no_values_from_the_schema():
 
 
 def test_both_databases_ddl_can_be_applied_against_the_stand_in():
-    """A fresh database runs every migration in order: Core has one, Logs has three."""
-    for target, expected in (("core", [1]), ("logs", [1, 2, 3])):
+    """A fresh database runs every migration in order: Core has two, Logs has three."""
+    for target, expected in (("core", [1, 2]), ("logs", [1, 2, 3])):
         steps: list[Step] = []
         _, applied = setup._apply(FakeCursor(), target, steps)
         assert applied == expected, target
@@ -209,3 +209,31 @@ def test_migrate_refuses_to_grant_to_admin_or_the_schema_owner(monkeypatch):
 def test_no_step_repeats_the_admin_password(monkeypatch):
     steps, _ = _migrate(monkeypatch, FakeCursor(rows=[(1,), (2,)], fail={"CREATE TABLE agent_events": 3076}))
     assert "admin-secret" not in " ".join(f"{s.name} {s.detail}" for s in steps)
+
+
+# ---------------------------------------------------------------------------- core/002: what the Oracle users table has to accept
+def _users_migration_text() -> str:
+    return (setup.SQL_DIR / "core" / "002_users_roles_and_profile.sql").read_text(encoding="utf-8")
+
+
+def test_the_users_migration_allows_every_role_the_application_can_create():
+    """Oracle never sees store.MIGRATIONS, so its CHECK on users.role must list every role the code creates. Otherwise creating
+    that kind of user is ORA-02290 on Oracle and nowhere else."""
+    import re
+
+    from munshi_cloud.api import TENANT_ROLES
+
+    listed = set(re.findall(r"'(\w+)'", re.search(r"users_role_check CHECK \(role IN \(([^)]*)\)", _users_migration_text()).group(1)))
+    assert listed == set(TENANT_ROLES) | {"staff", "admin"}
+
+
+def test_the_users_migration_adds_the_profile_columns_the_application_reads_and_writes():
+    text = _users_migration_text()
+    assert "ALTER TABLE users ADD (phone VARCHAR2(400 CHAR))" in text and "ALTER TABLE users ADD (display_name VARCHAR2(400 CHAR))" in text
+
+
+def test_the_plsql_block_in_the_users_migration_is_one_statement_and_looks_in_the_right_schema():
+    block = [s for s in setup.statements(_users_migration_text()) if s.startswith("BEGIN")]
+    assert len(block) == 1 and block[0].rstrip().endswith("END;")
+    assert "all_constraints" in block[0] and "SYS_CONTEXT('USERENV','CURRENT_SCHEMA')" in block[0]
+    assert "user_constraints" not in block[0]            # the USER_ views follow the logon user (ADMIN), not CURRENT_SCHEMA

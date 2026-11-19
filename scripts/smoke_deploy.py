@@ -9,7 +9,8 @@ It uses only the Python standard library. It checks, in order:
 
     1. GET  /healthz                      answers 200 {"status": "ok"}
     2. POST /api/auth/login               a wrong password for an unknown user is 401
-    3. POST /api/auth/signup              a new throwaway account is created (201, with a token)
+    3. POST /api/auth/signup              a new throwaway account is created (201, with a token); it sends a phone number, which
+                                           exercises the users.phone column that Oracle only has after core migration 002
     4. POST /api/auth/login               the wrong password for that account is 401, the right one returns a token
     5. POST /api/shop/agent-code, /api/agent/enroll, /api/agent/chat
                                            the new owner links a pretend shop computer and asks the AI one short question;
@@ -80,7 +81,7 @@ def run(base: str) -> dict:
     status, body = call(base, "POST", "/api/auth/login", {"username": f"nobody-{secrets.token_hex(4)}", "password": "definitely-not-the-password"})
     check("login with a wrong password is 401", status == 401, f"HTTP {status} {message(body)}")
 
-    status, body = call(base, "POST", "/api/auth/signup", {"username": username, "password": password, "shop_name": "Smoke Test Shop"})
+    status, body = call(base, "POST", "/api/auth/signup", {"username": username, "password": password, "shop_name": "Smoke Test Shop", "phone": "923000000000"})
     if not check("signup returns 201 with a token", status == 201 and isinstance(body, dict) and bool(body.get("token")), f"HTTP {status} {message(body)}"):
         return created
     created.update(username=username, tenant_id=body.get("tenant_id"), shop_id=body.get("shop_id"))

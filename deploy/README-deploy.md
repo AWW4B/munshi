@@ -72,8 +72,8 @@ bash install.sh
 
 (`python3 -m zipfile -e` unzips without needing the `unzip` package.)
 
-**It will ask for the Oracle ADMIN password**, once for each database that has a new migration in this bundle (this build: the Logs
-database only). That is `db-migrate` itself prompting on the terminal: the script never sees the password and does not store it.
+**It will ask for the Oracle ADMIN password**, once for each database that has a new migration in this bundle (this build: both the Logs
+and the Core database, so twice, Logs first). That is `db-migrate` itself prompting on the terminal: the script never sees the password and does not store it.
 It is why you must run it from an interactive `ssh` session as above; run as `ssh ... "bash install.sh"` it refuses, before changing
 anything. `db-migrate` also re-grants the application user its rights on every table, so a table it has just created is usable by
 the running server. A database with no new migration file is skipped (`MUNSHI_MIGRATE=all bash install.sh` forces both).
@@ -143,9 +143,18 @@ This build is the merge of `agent-integration` (authenticated agent proxy, signu
 | `MUNSHI_AGENT_UPDATE_VERSION`, `MUNSHI_AGENT_UPDATE_URL`, `MUNSHI_AGENT_UPDATE_SHA256`, `MUNSHI_MIN_AGENT_VERSION` | **remove** if present. The code that read them is gone. Leaving them is harmless. |
 | `MUNSHI_CLOUD_URL`, `MUNSHI_CLOUD_AGENT_ID`, `MUNSHI_CLOUD_AGENT_TOKEN`, `MUNSHI_AGENT_SEND_ROWS` | **do not add.** These belong on shop computers only. |
 
-No new Oracle settings. The one new database change is `logs/003_agent_events.sql` (the `agent_events` table, with a `severity`
-column: `level` is an Oracle reserved word and was rejected with ORA-03050), applied by `install.sh`'s `db-migrate --target logs`.
-The Core database has no new migration, so `install.sh` skips it.
+No new Oracle settings. Two database changes, both applied by `install.sh`'s `db-migrate`:
+
+- `logs/003_agent_events.sql`: the `agent_events` table. Its column is `severity`: `level` is an Oracle reserved word and the first
+  version was rejected with ORA-03050.
+- `core/002_users_roles_and_profile.sql`: adds `users.phone` and `users.display_name`, and replaces the CHECK on `users.role` so it
+  allows `admin` and `salesman`. Oracle never ran the SQLite/PostgreSQL migrations that made these changes elsewhere, so without this
+  file signup with a phone number fails (ORA-00904) and creating an admin fails (ORA-02290). It contains one PL/SQL block that finds
+  the role CHECK by looking in `ALL_CONSTRAINTS` and drops it by its generated name. **This block has only been tested against a
+  stand-in, not a real Oracle database.** If it fails, `db-migrate` reports the ORA- error, version 2 is not recorded, `install.sh`
+  puts the old code back, and nothing is lost (a column that was added stays and is tolerated on the retry).
+
+`db-migrate` also re-grants the application user its rights on every table, so the new `agent_events` table is usable by the server.
 
 ## What this does not cover
 
