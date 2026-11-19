@@ -238,11 +238,11 @@ class Store:
                 (MAX_FAILED_LOGINS, time.time() + LOCKOUT_S, user_id),
             )
 
-    def create_session(self, user_id: str) -> str:
+    def create_session(self, user_id: str, ttl_s: float | None = None) -> str:
         token, now = new_token(), time.time()
         with self._tx() as c:
             c.execute("UPDATE users SET failed_logins = 0, locked_until = 0 WHERE id = ?", (user_id,))
-            c.execute("INSERT INTO sessions VALUES (?,?,?,?,0)", (hash_token(token), user_id, now, now + SESSION_TTL_S))
+            c.execute("INSERT INTO sessions VALUES (?,?,?,?,0)", (hash_token(token), user_id, now, now + (ttl_s or SESSION_TTL_S)))
         return token
 
     def session_user(self, token: str) -> dict | None:

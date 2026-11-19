@@ -10,6 +10,7 @@ from pathlib import Path
 from aiohttp import web
 
 from ..aiconfig import for_shop_computer, load_ai_config
+from .. import cloudauth
 from ..app import Settings, create_app
 from .server import DISCOVERY_PORT, Discovery, HubState, install
 from .tls import check_code
@@ -37,11 +38,13 @@ class RunningHub:
 
 
 async def start(directory: str | Path, *, lan: bool = True, lan_host: str = "0.0.0.0", lan_port: int | None = None, discovery: bool = True,
-                app_factory=None) -> RunningHub:
+                app_factory=None, auth_url: str | None = None) -> RunningHub:
     directory = Path(directory).resolve()
     state = HubState.load(directory)
     settings = Settings(db_path=str(directory / "munshi.sqlite"), engine="sqlite")
     app = app_factory(settings) if app_factory else create_app(settings, ai_config=for_shop_computer(load_ai_config()))
+    if auth_url:        # accounts live on the Munshi server: this computer signs people in through it and never keeps a password
+        cloudauth.install(app, auth_url)
     install(app, state)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()

@@ -282,7 +282,7 @@ fn launch_hub(app: &AppHandle) -> Result<HubInfo, String> {
         hub.wanted = true;
     }
     let dir = data_dir(app).map(|d| d.join("hub"));
-    let result = dir.and_then(|d| spawn_python(app, "munshi_cloud.hub", &["--dir".to_string(), d.display().to_string()], "shop-server.log"));
+    let result = dir.and_then(|d| spawn_python(app, "munshi_cloud.hub", &["--dir".to_string(), d.display().to_string(), "--auth-url".to_string(), built_in_cloud_url()], "shop-server.log"));
     let state = app.state::<AppState>();
     let mut hub = state.hub.lock().unwrap();
     hub.starting = false;

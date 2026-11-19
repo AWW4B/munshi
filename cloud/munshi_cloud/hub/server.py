@@ -31,7 +31,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from .. import entitlements
-from ..api import LIMITER, STORE, _json_body
+from ..api import CLOUD_AUTH, LIMITER, STORE, _json_body
 from ..devices import jose
 from ..devices.auth import DEVICE, DEVICES, deny, device_route
 from ..devices.service import DeviceError
@@ -327,9 +327,26 @@ async def local_recovery_seen(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+def enroll_this_computer(app: web.Application, owner: dict, shop: dict, tenant: dict) -> None:
+    """Register this computer as the shop's desktop, once, so phones can be paired with it. Safe to call on every owner sign-in."""
+    store = app[STORE]
+    if store._one("SELECT id FROM devices WHERE shop_id = ? AND kind = 'desktop' AND status IN ('pending','active','suspended')", (shop["id"],)):
+        return
+    # This computer IS the server, so it is registered with a key made here; requests from it arrive over 127.0.0.1, not with proofs.
+    key = ec.generate_private_key(ec.SECP256R1())
+    app[DEVICES].enroll_desktop(user=owner, shop=shop, jwk=jose.public_jwk(key.public_key()), label=socket.gethostname()[:60] or "Shop computer",
+                                platform="windows", app_version=VERSION, key_protection="software")
+    # The shop runs its own server: the number of phones is limited by the shop, not by a cloud plan.
+    entitlements.set_override(store, tenant_id=tenant["id"], feature="limit:max_mobile_devices", effect="allow", reason="the shop runs its own server", set_by=owner["id"], limit_value=10_000)
+    store.audit("hub.setup", {"business": tenant["name"]}, actor_id=owner["id"], tenant_id=tenant["id"])
+
+
 @_local_only
 async def local_setup(request: web.Request) -> web.Response:
-    """First run: the business, its owner account, and this computer as the shop's desktop. Only while nothing is set up."""
+    """First run, development only: the business, its owner account, and this computer as the shop's desktop. Only while nothing is set up.
+    With the Munshi server configured (--auth-url) accounts are created there, never here, so this is refused."""
+    if CLOUD_AUTH in request.app:
+        return deny(410, "accounts_are_on_the_server", "Accounts are created on Munshi, not on this computer. Create an account or log in.")
     store = request.app[STORE]
     if _business(store):
         return deny(409, "already_set_up", "This computer is already set up.")
@@ -347,13 +364,7 @@ async def local_setup(request: web.Request) -> web.Response:
     shop = store.create_shop(tenant["id"], name)
     owner = store.create_user(tenant["id"], username, await asyncio.to_thread(hash_password, password), "owner")
     owner = store._one("SELECT * FROM users WHERE id = ?", (owner["id"],))
-    # This computer IS the server, so it is registered with a key made here; requests from it arrive over 127.0.0.1, not with proofs.
-    key = ec.generate_private_key(ec.SECP256R1())
-    request.app[DEVICES].enroll_desktop(user=owner, shop=shop, jwk=jose.public_jwk(key.public_key()), label=socket.gethostname()[:60] or "Shop computer",
-                                        platform="windows", app_version=VERSION, key_protection="software")
-    # The shop runs its own server: the number of phones is limited by the shop, not by a cloud plan.
-    entitlements.set_override(store, tenant_id=tenant["id"], feature="limit:max_mobile_devices", effect="allow", reason="the shop runs its own server", set_by=owner["id"], limit_value=10_000)
-    store.audit("hub.setup", {"business": name}, actor_id=owner["id"], tenant_id=tenant["id"])
+    enroll_this_computer(request.app, owner, shop, tenant)
     return web.json_response(_status_payload(request), status=201)
 
 
@@ -480,6 +491,8 @@ def install(app: web.Application, state: HubState, *, allow_plaintext_records: b
 
     hub_pos.install(app, state.directory, shop_reader=records.db.reader if records is not None else None)
     app[STORE].extend(CERT_SCHEMA)
+    if CLOUD_AUTH in app:
+        app[CLOUD_AUTH].enroll = lambda owner, shop, tenant: enroll_this_computer(app, owner, shop, tenant)
     app.middlewares.insert(0, guard)
     app.middlewares.insert(1, local_cors)
     r = app.router

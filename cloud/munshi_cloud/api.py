@@ -32,6 +32,7 @@ TELEMETRY = web.AppKey("telemetry", Telemetry)
 SHOP = web.AppKey("shop", ShopData)
 MESSAGING = web.AppKey("messaging", object)
 LIMITER = web.AppKey("limiter", object)
+CLOUD_AUTH = web.AppKey("cloud_auth", object)       # set only on a shop computer: sign-in is then done by the Munshi server (see cloudauth.py)
 USER = web.RequestKey("user", dict)
 TOKEN = web.RequestKey("token", str)
 
@@ -100,10 +101,22 @@ def requires(*roles: str):
 # Authentication
 
 
+def account_of(store: Store, user: dict) -> dict | None:
+    """Who a shop computer needs to know about a signed-in shop user to set itself up for them. Operators (no shop) have none."""
+    if not user.get("tenant_id"):
+        return None
+    tenant = store.get_tenant(user["tenant_id"]) or {}
+    shop = (store.shops_for_tenant(user["tenant_id"]) or [{}])[0]
+    return {"user_id": user["id"], "tenant_id": user["tenant_id"], "tenant_name": tenant.get("name"), "shop_id": shop.get("id"), "shop_name": shop.get("name"),
+            "phone": user.get("phone")}
+
+
 async def login(request: web.Request) -> web.Response:
     store = request.app[STORE]
     if not await request.app[LIMITER].allow(f"login:{request.remote}", 10, 60):
         return _error(429, "Too many attempts. Wait a minute.")
+    if (auth := request.app.get(CLOUD_AUTH)) is not None:          # a shop computer never checks a password itself
+        return await auth.login(request)
     body = await _json_body(request)
     username, password = str(body.get("username", ""))[:MAX_USERNAME_LENGTH], str(body.get("password", ""))[:256]
     user = store.user_by_username(username)
@@ -120,13 +133,15 @@ async def login(request: web.Request) -> web.Response:
         return _error(403, "This account is suspended. Please contact support.")
     token = store.create_session(user["id"])
     store.audit("login", {"username": user["username"]}, actor_id=user["id"], tenant_id=user["tenant_id"])
-    return web.json_response({"token": token, "user": {"username": user["username"], "role": user["role"]}})
+    return web.json_response({"token": token, "user": {"username": user["username"], "role": user["role"]}, "account": account_of(store, user)})
 
 
 async def signup(request: web.Request) -> web.Response:
-    """Self-service tenant signup: creates tenant + owner on a trial plan. Cloud role only."""
+    """Self-service tenant signup: creates tenant + owner on a trial plan. A shop computer passes it on to the Munshi server."""
     if not await request.app[LIMITER].allow(f"signup:{request.remote}", 5, 3600):
         return _error(429, "Too many signup attempts. Please try again later.")
+    if (auth := request.app.get(CLOUD_AUTH)) is not None:
+        return await auth.signup(request)
     body = await _json_body(request)
     username = str(body.get("username") or "").strip()
     password = str(body.get("password") or "")
@@ -151,7 +166,8 @@ async def signup(request: web.Request) -> web.Response:
     token = store.create_session(user["id"])
     return web.json_response({
         "token": token, "username": username, "role": "owner",
-        "tenant_id": tenant["id"], "shop_id": shop["id"], "shop_name": shop_name
+        "tenant_id": tenant["id"], "shop_id": shop["id"], "shop_name": shop_name,
+        "account": {"user_id": user["id"], "tenant_id": tenant["id"], "tenant_name": shop_name, "shop_id": shop["id"], "shop_name": shop_name, "phone": phone},
     }, status=201)
 
 

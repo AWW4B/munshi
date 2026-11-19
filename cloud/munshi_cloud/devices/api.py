@@ -8,7 +8,7 @@ import time
 from aiohttp import web
 
 from .. import entitlements
-from ..api import LIMITER, STORE, TOKEN, USER, _json_body, requires
+from ..api import CLOUD_AUTH, LIMITER, STORE, TOKEN, USER, _json_body, requires
 from ..security import DUMMY_PASSWORD_HASH, MAX_USERNAME_LENGTH, verify_password
 from .auth import DEVICE, DEVICES, deny, device_route, verify_embedded_key
 from .service import DeviceError, DeviceService
@@ -82,6 +82,18 @@ async def device_login(request: web.Request) -> web.Response:
         return deny(429, "rate_limited", "Too many attempts. Wait a minute.")
     body = await _json_body(request)
     username, password = str(body.get("username", ""))[:MAX_USERNAME_LENGTH], str(body.get("password", ""))[:256]
+    if (auth := request.app.get(CLOUD_AUTH)) is not None:           # the Munshi server decides; this computer keeps no password
+        from ..cloudauth import CloudAuthError
+
+        try:
+            user, _ = await auth.user_for(request, "/api/auth/login", {"username": username, "password": password})
+        except CloudAuthError as exc:
+            return deny(exc.status, "bad_credentials" if exc.status == 401 else "sign_in_failed", exc.message)
+        if user["tenant_id"] != device["tenant_id"]:                # right password, wrong shop: indistinguishable from a wrong password
+            return deny(401, "bad_credentials", "Wrong username or password.")
+        token = _service(request).create_session(user["id"], device)
+        store.audit("login", {"username": user["username"], "device_id": device["id"], "via": "munshi-server"}, actor_id=user["id"], tenant_id=user["tenant_id"])
+        return web.json_response({"token": token, "user": {"username": user["username"], "role": user["role"]}})
     user = store.user_by_username(username)
     valid = await asyncio.to_thread(verify_password, password, user["password_hash"] if user else DUMMY_PASSWORD_HASH)
     if user is None:

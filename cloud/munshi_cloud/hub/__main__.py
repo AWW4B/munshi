@@ -26,7 +26,7 @@ async def serve(args) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     os.chdir(directory)          # anything the service writes next to itself (development key files) stays in the hub folder
     os.environ.setdefault("MUNSHI_PRIVACY_LOG_CONTENT", "redacted")
-    running = await start(directory, lan=not args.no_lan, lan_port=args.lan_port)
+    running = await start(directory, lan=not args.no_lan, lan_port=args.lan_port, auth_url=args.auth_url or os.environ.get("MUNSHI_AUTH_URL") or None)
     print(json.dumps(running.info()), flush=True)
     try:
         await asyncio.get_running_loop().run_in_executor(None, sys.stdin.read)
@@ -39,6 +39,7 @@ def main() -> int:
     parser.add_argument("--dir", required=True, help="the shop server's folder (database, certificates)")
     parser.add_argument("--lan-port", type=int, default=None, help="port for phones on the Wi-Fi (default 47843, kept between runs)")
     parser.add_argument("--no-lan", action="store_true", help="do not listen for phones")
+    parser.add_argument("--auth-url", default="", help="the Munshi server that owns the accounts (https://...). Without it this computer keeps its own accounts: development only")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
