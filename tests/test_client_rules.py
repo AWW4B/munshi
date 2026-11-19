@@ -18,8 +18,9 @@ def test_registration_in_the_shared_login_is_gated_on_the_desktop_runtime():
     source = text(STATIC / "app" / "login.js")
     assert 'import { canRegister } from "/common/client.js"' in source
     assert "const register = !isConsole && canRegister();" in source
-    assert 'if ((m === "signup" || m === "join") && !register) m = "login";' in source          # no route to the form, even by hash
-    assert "const extraLinks = !register ? []" in source                                        # the two links are not drawn at all
+    assert 'if (m === "signup" && !register) m = "login";' in source                            # no route to the form, even by hash
+    assert "const extraLinks = !register ? []" in source                                        # the button is not drawn at all
+    assert 'class: "btn btn-secondary btn-lg", type: "button", onclick: () => setMode("signup")' in source      # on desktop it is a real button, not a faint link
     assert "const wantSignup = register && wantsSignup();" in source
 
 
@@ -90,3 +91,10 @@ def test_the_phone_first_page_has_a_login_button_and_no_address_to_type():
     for name in ("capacitor.config.json", "capacitor.config.prod.json"):
         config = json.loads(re.sub(r'^\s*"_comment":\s*\[.*?\],\s*$', "", text(APPS / "mobile" / name), flags=re.S | re.M))
         assert "munshi-api-fast.duckdns.org" in config["server"]["allowNavigation"], name
+
+
+def test_there_is_no_invitation_code_on_any_sign_in_screen_and_no_way_to_hand_one_out():
+    login, settings = text(STATIC / "app" / "login.js"), text(STATIC / "app" / "desktop" / "views" / "settings.js")
+    assert "invitation" not in login.lower() and "joinForm" not in login and "/api/team/join" not in login
+    assert "I have an invitation code" not in login and "Invite someone" not in settings and "showInviteCode" not in settings
+    assert "invite(" not in text(STATIC / "common" / "data.js")

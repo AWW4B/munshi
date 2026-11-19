@@ -11,6 +11,8 @@
 .login-main p { margin-top: var(--s-2); }
 .login-form { display: grid; gap: var(--s-4); }
 .login-form .btn { margin-top: var(--s-2); }
+.login-new { display: grid; gap: var(--s-2); justify-items: stretch; padding-top: var(--s-4); border-top: 1px solid var(--rule); text-align: center; }
+.login-new .btn { width: 100%; }
 .login-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); font-size: var(--text-sm); }
 .login-foot p { display: flex; align-items: center; gap: 6px; margin: 0; }
 

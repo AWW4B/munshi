@@ -98,8 +98,7 @@ export default async function settings(page, route, ctx) {
         { key: "role", label: t("Role"), sort: (m) => m.role, cell: (m) => t(m.role) },
         { key: "last", label: t("Last active"), sort: (m) => m.last_active, cell: (m) => (m.last_active ? `${dateText(m.last_active, lang)} ${timeText(m.last_active, lang)}` : h("span", { class: "faint" }, "-")) },
         { key: "status", label: t("Status"), cell: (m) => h("span", { class: "tag" }, t(m.status)) },
-      ] }).el,
-      owner && h("div", null, h("button", { class: "btn btn-secondary", type: "button", onclick: invite }, icon("plus", 18), t("Invite someone")))), { lines: 3 });
+      ] }).el), { lines: 3 });
     const numberPatch = () => {
       const limit = parseAmount(approval.value);
       const minutes = parseAmount(undo.value);
@@ -116,29 +115,6 @@ export default async function settings(page, route, ctx) {
       h("details", { class: "roles" }, h("summary", null, t("What can each role do?")),
         h("dl", { class: "facts" }, h("dt", null, t("Owner")), h("dd", null, t("Everything, including approvals, the PIN and the team.")), h("dt", null, t("Accountant")), h("dd", null, t("Records and checks entries, designs and imports Records tables.")),
           h("dt", null, t("Salesman")), h("dd", null, t("Records sales and payments. Large entries wait for approval.")), h("dt", null, t("Read-only")), h("dd", null, t("Can look and ask questions. Cannot record or change anything.")))));
-  }
-
-  function invite() {
-    const phone = h("input", { class: "input num", type: "tel", placeholder: "0300 1234567", autocomplete: "off", dir: "ltr" });
-    let role = "Salesman";
-    const dlg = openDialog({ title: t("Invite someone"), subtitle: t("You get a one-time code to give them. They enter it when they join."),
-      body: h("div", { class: "stack" }, field({ label: t("Their phone number"), control: phone }),
-        field({ label: t("Role"), control: select({ options: [{ value: "Salesman", label: t("Salesman") }, { value: "Accountant", label: t("Accountant") }, { value: "Read-only", label: t("Read-only") }], value: role, onChange: (v) => { role = v; } }) })),
-      actions: [h("button", { class: "btn btn-secondary", type: "button", onclick: () => dlg.close() }, t("Cancel")),
-        actionButton(t("Make the code"), "key", async () => {
-          if (!phone.value.trim()) { toast(t("Enter a phone number."), { tone: "error" }); return; }
-          const r = await data.invite(phone.value, role);
-          dlg.close();
-          if (r.data?.code) showInviteCode(r.data.code); else resultToast(r, t("Invitation saved"));
-        }, { variant: "primary" })] });
-    setTimeout(() => phone.focus(), 30);
-  }
-
-  function showInviteCode(code) {
-    const dlg = openDialog({ title: t("Invitation code"), subtitle: t("Give this code to your team member. It works once, for 7 days."),
-      body: h("div", { class: "stack" }, h("p", { class: "invite-code", dir: "ltr" }, code),
-        h("p", { class: "hint" }, t("On the sign-in screen they choose \"I have an invitation code\" and enter it with their own username and password."))),
-      actions: [h("button", { class: "btn btn-primary", type: "button", onclick: () => dlg.close() }, t("Done"))] });
   }
 
   function setPin(hasPin) {
