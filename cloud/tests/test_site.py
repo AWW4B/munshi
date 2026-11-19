@@ -8,7 +8,7 @@ from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud.api import STORE
 
 PAGES = ["", "apps", "app-desktop", "app-mobile", "app-connector", "app-shopapp", "downloads", "docs", "docs-install", "docs-pair", "docs-pos",
-         "docs-records", "docs-access", "docs-help", "integrations", "updates", "support", "privacy", "terms", "team"]
+         "docs-records", "docs-access", "docs-help", "integrations", "updates", "support", "privacy", "terms"]
 
 
 async def get(env, path):
@@ -45,7 +45,7 @@ async def test_all_links_between_pages_work_and_the_language_switch_stays_on_the
                 continue
             async with site.http.get(site.url + href) as r:         # fonts and icons are binary: only the status matters here
                 assert r.status == 200, f"{start} links to {href} which answered {r.status}"
-    assert {"/apps", "/ur/apps", "/team", "/downloads", "/docs", "/docs-install", "/support", "/privacy", "/terms", "/ur/", "/app-desktop"} <= seen
+    assert {"/apps", "/ur/apps", "/admin/", "/downloads", "/docs", "/docs-install", "/support", "/privacy", "/terms", "/ur/", "/app-desktop"} <= seen
     _, en, _ = await get(site, "/docs-pair")
     _, ur, _ = await get(site, "/ur/docs-pair")
     assert 'href="/ur/docs-pair" hreflang="ur"' in en and 'href="/docs-pair" hreflang="en"' in ur
@@ -58,12 +58,32 @@ async def test_the_old_features_address_moves_to_apps(site):
         assert r.status == 301 and r.headers["Location"] == "/ur/apps"
 
 
-async def test_the_team_page_links_to_the_three_sign_in_pages_and_nothing_internal_appears_elsewhere(site):
-    _, team, _ = await get(site, "/team")
-    assert all(f'href="{p}"' in team for p in ("/app/", "/admin/", "/dev/"))
-    for page in ("/", "/apps", "/app-desktop", "/downloads", "/docs", "/integrations", "/updates", "/support", "/privacy", "/terms"):
-        _, text, _ = await get(site, page)
-        assert "/dev/" not in text and "/api/admin" not in text and "password" not in text.lower().replace("hashed password", "")
+async def test_the_only_way_in_is_one_login_button_to_the_staff_console(site):
+    """The public site has exactly one entry point: Login, in every page's header, to /admin/. No sign-in page, and no link to the shop
+    app or the developer portal anywhere, in either language."""
+    for prefix in ("", "/ur"):
+        for page in PAGES:
+            path = f"{prefix}/{page}" if page else (prefix or "/")
+            _, text, _ = await get(site, path)
+            hrefs = re.findall(r'href="([^"]*)"', text)
+            logins = re.findall(r'<a class="btn" href="/admin/">([^<]*)</a>', text)
+            assert len(logins) == 1 and logins[0] in ("Login", "لاگ اِن"), path
+            assert hrefs.count("/admin/") == 1, f"{path}: exactly one link to the console, found {hrefs.count('/admin/')}"
+            assert not [h for h in hrefs if h.startswith(("/app/", "/ur/app/", "/dev/", "/team", "/ur/team")) and h != "/app/icon.svg"], path
+            assert "/dev/" not in text and "/api/admin" not in text, path
+            if page in ("", "apps", "app-desktop", "downloads", "docs", "integrations", "updates", "support", "privacy", "terms") and not prefix:
+                assert "password" not in text.lower().replace("hashed password", ""), path
+
+
+async def test_there_is_no_sign_in_page_any_more_and_the_old_address_goes_to_the_console(site):
+    for path in ("/team", "/ur/team"):
+        async with site.http.get(site.url + path, allow_redirects=False) as r:
+            assert r.status == 301 and r.headers["Location"] == "/admin/", path
+    from munshi_cloud import site as site_module
+
+    assert "team" not in site_module.PAGES
+    folder = site_module.SITE_DIR
+    assert not (folder / "en" / "team.html").exists() and not (folder / "ur" / "team.html").exists()
 
 
 async def test_robots_keeps_the_app_and_consoles_out_of_search_engines(site):
@@ -212,8 +232,11 @@ def test_the_static_export_is_a_complete_data_free_folder(tmp_path):
         assert needed in files and (out / needed).is_file(), needed
     support = (out / "support.html").read_text(encoding="utf-8")
     assert 'data-api="https://api.example.com"' in support
-    team = (out / "team.html").read_text(encoding="utf-8")
-    assert all(f'href="https://console.example.com{p}"' in team for p in ("/app/", "/admin/", "/dev/"))
+    assert not (out / "team.html").exists() and not (out / "ur" / "team.html").exists()
+    for page in ("index.html", "support.html", "apps.html", "ur/index.html", "ur/support.html"):
+        text = (out / page).read_text(encoding="utf-8")
+        assert text.count('href="https://console.example.com/admin/"') == 1, page                  # the one Login button, on the console's address
+        assert 'href="/admin/"' not in text and "console.example.com/app/" not in text and "console.example.com/dev/" not in text, page
     headers = (out / "_headers").read_text(encoding="utf-8")
     assert "connect-src 'self' https://api.example.com" in headers and "frame-ancestors 'none'" in headers and "X-Content-Type-Options: nosniff" in headers
     leaked = [p for p in out.rglob("*") if p.is_file() and p.suffix in {".py", ".sqlite", ".env", ".pem", ".key"}]

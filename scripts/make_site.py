@@ -43,7 +43,7 @@ TEXT = {
         "dir": "ltr", "lang": "en", "prefix": "", "other": "/ur", "other_label": "اردو", "other_lang": "ur",
         "brand": "Munshi", "brand_other": "منشی", "skip": "Skip to content",
         "nav": [("apps", "Apps"), ("downloads", "Downloads"), ("docs", "Docs"), ("integrations", "Integrations"), ("updates", "Updates"), ("support", "Support")],
-        "signin": "Sign in", "tagline": "The Munshi apps: ask your shop's books in your own language. Downloads, guides and updates.",
+        "signin": "Login", "tagline": "The Munshi apps: ask your shop's books in your own language. Downloads, guides and updates.",
         "status": {"testing": "In testing", "preview": "Technician preview", "included": "Comes with Desktop", "released": "Released", "unpublished": "Not yet published"},
         "f_code": "Code", "f_batch": "Batch", "f_released": "Released", "f_runs": "Runs on", "f_seal": "Seal (SHA-256)", "not_yet": "Not yet published",
         "demo": "Demo shop figures", "read_more": "Read more",
@@ -171,10 +171,6 @@ TEXT = {
         "support_lead": "A question, a problem, or you want to join the pilot: write to us and we will reply on the contact you give.",
         "f_topic": "What is it about?", "f_message": "How can we help?",
         "topics": [("question", "A question"), ("problem", "Something is not working"), ("billing", "Billing"), ("other", "Joining the pilot, or something else")],
-        "team_title": "Sign in: Munshi", "team_h": "Sign in",
-        "team": [("Shop owners and staff", "Open the shop app to ask questions and run your shop.", "/app/", "Open the shop app"),
-                 ("Munshi team", "Shops, shop computers, usage and support requests.", "/admin/", "Staff console"),
-                 ("Developers", "Monitoring and diagnostics. Developer accounts only.", "/dev/", "Developer portal")],
         "privacy_title": "Privacy: Munshi", "privacy_h": "Privacy", "draft": "Draft",
         "privacy_draft": "A plain-language draft, not legal advice. The final policy will replace it.",
         "privacy": [
@@ -190,8 +186,8 @@ TEXT = {
                   ("Accuracy", "Munshi uses artificial intelligence to understand speech and questions. Figures come from your database, and it asks you to confirm before it records anything, but check important amounts."),
                   ("Availability", "Phones need the shop computer to be on and on the same Wi-Fi."), ("Contact", "Use the support form on this site.")],
         "footer_tag": "Ask your shop's books in your own language.",
-        "foot_groups": [("Platform", ["apps", "downloads", "docs", "integrations", "updates"]), ("Help", ["support", "team", "privacy", "terms"])],
-        "page_names": {"index": "Home", "apps": "Apps", "downloads": "Downloads", "docs": "Docs", "integrations": "Integrations", "updates": "Updates", "support": "Support", "team": "Sign in", "privacy": "Privacy", "terms": "Terms"},
+        "foot_groups": [("Platform", ["apps", "downloads", "docs", "integrations", "updates"]), ("Help", ["support", "privacy", "terms"])],
+        "page_names": {"index": "Home", "apps": "Apps", "downloads": "Downloads", "docs": "Docs", "integrations": "Integrations", "updates": "Updates", "support": "Support", "privacy": "Privacy", "terms": "Terms"},
     },
     "ur": {
         "dir": "rtl", "lang": "ur", "prefix": "/ur", "other": "", "other_label": "English", "other_lang": "en",
@@ -318,10 +314,6 @@ TEXT = {
         "support_lead": "کوئی سوال، کوئی مسئلہ، یا پائلٹ میں شامل ہونا چاہتے ہیں: ہمیں لکھیں، ہم آپ کے دیے ہوئے رابطے پر جواب دیں گے۔",
         "f_topic": "کس بارے میں؟", "f_message": "ہم کیا مدد کر سکتے ہیں؟",
         "topics": [("question", "ایک سوال"), ("problem", "کچھ کام نہیں کر رہا"), ("billing", "بلنگ"), ("other", "پائلٹ میں شامل ہونا، یا کچھ اور")],
-        "team_title": "لاگ اِن: منشی", "team_h": "لاگ اِن",
-        "team": [("دکان کے مالک اور عملہ", "سوال پوچھنے اور دکان چلانے کے لیے دکان ایپ کھولیں۔", "/app/", "دکان ایپ کھولیں"),
-                 ("منشی ٹیم", "دکانیں، دکان کے کمپیوٹر، استعمال اور مدد کی درخواستیں۔", "/admin/", "اسٹاف کنسول"),
-                 ("ڈیولپرز", "نگرانی اور تشخیص۔ صرف ڈیولپر اکاؤنٹس۔", "/dev/", "ڈیولپر پورٹل")],
         "privacy_title": "پرائیویسی: منشی", "privacy_h": "پرائیویسی", "draft": "مسودہ",
         "privacy_draft": "سادہ زبان میں ایک مسودہ، قانونی مشورہ نہیں۔ حتمی پالیسی اس کی جگہ لے گی۔",
         "privacy": [
@@ -337,13 +329,13 @@ TEXT = {
                   ("درستی", "منشی تقریر اور سوال سمجھنے کے لیے مصنوعی ذہانت استعمال کرتا ہے۔ اعداد آپ کے ڈیٹا بیس سے آتے ہیں، اور کچھ لکھنے سے پہلے یہ تصدیق مانگتا ہے، لیکن اہم رقوم آپ خود بھی دیکھ لیں۔"),
                   ("دستیابی", "فون کے لیے دکان کا کمپیوٹر چالو اور اسی وائی فائی پر ہونا ضروری ہے۔"), ("رابطہ", "اس سائٹ پر مدد کا فارم استعمال کریں۔")],
         "footer_tag": "اپنی زبان میں دکان کا حساب پوچھیں۔",
-        "foot_groups": [("پلیٹ فارم", ["apps", "downloads", "docs", "integrations", "updates"]), ("مدد", ["support", "team", "privacy", "terms"])],
-        "page_names": {"index": "پہلا صفحہ", "apps": "ایپس", "downloads": "ڈاؤن لوڈ", "docs": "رہنمائی", "integrations": "رابطے", "updates": "نئی باتیں", "support": "مدد", "team": "لاگ اِن", "privacy": "پرائیویسی", "terms": "شرائط"},
+        "foot_groups": [("پلیٹ فارم", ["apps", "downloads", "docs", "integrations", "updates"]), ("مدد", ["support", "privacy", "terms"])],
+        "page_names": {"index": "پہلا صفحہ", "apps": "ایپس", "downloads": "ڈاؤن لوڈ", "docs": "رہنمائی", "integrations": "رابطے", "updates": "نئی باتیں", "support": "مدد", "privacy": "پرائیویسی", "terms": "شرائط"},
     },
 }
 
 APP_PAGES = {a["id"]: f"app-{a['id']}" for a in APPS}
-PAGES = ["index", "apps", *APP_PAGES.values(), "downloads", "docs", *GUIDES, "integrations", "updates", "support", "team", "privacy", "terms"]
+PAGES = ["index", "apps", *APP_PAGES.values(), "downloads", "docs", *GUIDES, "integrations", "updates", "support", "privacy", "terms"]
 
 
 def url(t: dict, page: str) -> str:
@@ -474,7 +466,7 @@ def shell(t: dict, page: str, title: str, body: str, script: bool = False) -> st
 <header class="top"><div class="wrap bar">
   <a class="brand" href="{url(t, 'index')}"><img src="/app/icon.svg" alt="" width="30" height="30"><span class="brand-twin"><b>{e(t['brand'])}</b><span lang="{other_lang}">{e(t['brand_other'])}</span></span></a>
   <nav class="main-nav" aria-label="{'Main' if t['lang'] == 'en' else 'مینو'}">{nav}</nav>
-  <div class="actions"><a class="lang" href="{other_url(t, page)}" hreflang="{other_lang}" lang="{other_lang}">{e(t['other_label'])}</a><a class="btn" href="{url(t, 'team')}">{e(t['signin'])}</a></div>
+  <div class="actions"><a class="lang" href="{other_url(t, page)}" hreflang="{other_lang}" lang="{other_lang}">{e(t['other_label'])}</a><a class="btn" href="/admin/">{e(t['signin'])}</a></div>
 </div></header>
 <main id="main">
 {body}
@@ -615,12 +607,6 @@ def build(lang: str) -> dict[str, str]:
   <button class="btn primary" type="submit">{e(t['f_send'])}</button>
   <p class="hint">{e(t['f_privacy'])}</p><p id="result" role="status"></p>
 </form></div></div></section>""", script=True)
-
-    # Sign in
-    people = "".join(f'<li class="door"><div><h2>{e(h)}</h2><p>{e(p)}</p></div><a class="btn{" primary" if href == "/app/" else ""}" href="{href}">{e(label)}</a></li>' for h, p, href, label in t["team"])
-    pages["team"] = shell(t, "team", t["team_title"], f"""
-{page_head(t, t['team_h'])}
-<section class="tight"><div class="wrap narrow"><ul class="doors">{people}</ul></div></section>""")
 
     for key in ("privacy", "terms"):
         secs = "".join(f"<h2>{e(h)}</h2><p>{e(p)}</p>" for h, p in t[key])

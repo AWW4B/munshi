@@ -4,7 +4,8 @@
 
 --api       where the Munshi service runs. The support form posts there. The service must list the website's own address in
             MUNSHI_SITE_ORIGINS, or browsers will refuse the form.
---console   where the shop app and consoles run (usually the same address). The "Sign in" page links to <console>/app/, /admin/, /dev/.
+--console   where the staff console runs (the same address as --api unless you say otherwise). The "Login" button in every page's header
+            goes to <console>/admin/. The public site links to nothing else on the service: not the shop app, not the developer portal.
 --out       the folder to create (replaced if it exists).
 
 The folder holds only public pages and assets. It contains no data, no keys and no server code; the shop app, the consoles and every
@@ -51,8 +52,7 @@ def export(out: Path, api: str, console: str) -> list[str]:
         for page in sorted((SITE / lang).glob("*.html")):
             text = page.read_text(encoding="utf-8")
             text = text.replace('<form id="support"', f'<form id="support" data-api="{api}"')
-            for path in ("/app/", "/admin/", "/dev/"):
-                text = text.replace(f'href="{path}"', f'href="{console}{path}"')
+            text = text.replace('href="/admin/"', f'href="{console}/admin/"')       # the one Login button, in the header of every page
             put(f"{prefix}{page.name}", text)              # features.html is served at /features by Cloudflare Pages and Netlify
     for asset in sorted((SITE / "assets").iterdir()):
         put(f"site/assets/{asset.name}", source=asset)
