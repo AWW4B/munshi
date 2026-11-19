@@ -13,7 +13,7 @@ export function pageHead({ title, subtitle, actions }) {
 }
 
 /** The honest state for a failed read: what happened, what still works, what to do next. Never sample data. */
-export function errorBlock(error, { onRetry, what } = {}) {
+function errorBlock(error, { onRetry, what } = {}) {
   const retry = onRetry && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: onRetry }, icon("refresh", 16), t("Try again"));
   if (error?.status === 503 || error?.status === 502 || error?.status === 504) {
     return stateBlock({ kind: "offline", body: what ?? t("These figures come from your POS through the shop computer. Entries you record in Munshi are still saved."), action: retry });
@@ -76,10 +76,6 @@ export function ageKey({ a, b, c }) {
     { pattern: "hatch", tone: "owed", label: t("31 to 60 days"), value: b },
     { pattern: "solid", tone: "owed", label: t("Over 60 days"), value: c },
   ]);
-}
-
-export function mutationToast(result, doneMessage) {
-  toast(result.preview ? t("Demo: nothing was saved.") : doneMessage);
 }
 
 export function actionButton(label, iconName, onClick, { variant = "secondary", small = false } = {}) {

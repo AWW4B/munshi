@@ -10,7 +10,7 @@ import { pageHead, loadInto, sectionHead, ageMeasure, ageKey } from "../ui.js";
 import { dataTable } from "../table.js";
 
 /** The middle half of the days (25th to 75th percentile): what a usual day looks like. */
-export function usualBand(values) {
+function usualBand(values) {
   const sorted = [...values].sort((a, b) => a - b);
   if (sorted.length < 4) return null;
   const at = (p) => { const i = (sorted.length - 1) * p; const lo = Math.floor(i); return sorted[lo] + (sorted[Math.ceil(i)] - sorted[lo]) * (i - lo); };

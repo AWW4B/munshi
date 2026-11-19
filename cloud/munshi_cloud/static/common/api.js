@@ -10,7 +10,6 @@ export class ApiError extends Error {
  * A 404 that carries our JSON {"error"} is a real answer ("customer not found") and must never make the app switch to sample data.
  */
 export const isUnavailable = (error) => error instanceof ApiError && (error.status === 501 || ([404, 405].includes(error.status) && !error.json));
-export const isOffline = (error) => error instanceof ApiError && (error.status === 503 || error.status === 502);
 
 function tokenStore(storage, key) {
   return {
@@ -20,7 +19,7 @@ function tokenStore(storage, key) {
 }
 
 /** A random id: one per user action, so a retried save is recognised by the server and recorded once. */
-export function newId() {
+function newId() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID().replace(/-/g, "");
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -28,7 +27,7 @@ export function newId() {
 }
 
 /** This window's id. Change hints carry it, so a device does not refresh for its own changes. */
-export const CLIENT_ID = newId().slice(0, 16);
+const CLIENT_ID = newId().slice(0, 16);
 const RETRY_DELAYS = [700, 2000];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

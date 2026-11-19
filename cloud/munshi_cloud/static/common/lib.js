@@ -55,7 +55,6 @@ export function brandMark() {
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-export const mount = (root, ...kids) => { root.replaceChildren(); append(root, kids); return root; };
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function debounce(fn, ms = 200) {
@@ -70,7 +69,7 @@ const money2 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximu
 const plain = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
 export function fmtNumber(n) { return n == null ? "-" : plain.format(n); }
-export function fmtAmount(n) {
+function fmtAmount(n) {
   if (n == null || Number.isNaN(n)) return "-";
   return Number.isInteger(n) || Math.abs(n) >= 1e7 ? money0.format(n) : money2.format(n);
 }
@@ -87,9 +86,6 @@ export function fmtDate(value, withYear = false) {
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(withYear || !sameYear ? { year: "numeric" } : {}) });
 }
-export function fmtTime(value) {
-  return new Date(value).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", hour12: true });
-}
 export function ago(ts) {
   const seconds = Math.max(0, Date.now() / 1000 - ts);
   if (seconds < 60) return t("just now");
@@ -102,10 +98,6 @@ export function daysSince(iso) {
   return iso ? Math.max(0, Math.round((Date.now() - new Date(iso + "T00:00:00").getTime()) / 86400000)) : null;
 }
 export { initialsOf as initials } from "/common/format.js";
-export function greeting() {
-  const hour = new Date().getHours();
-  return hour < 12 ? t("Good morning") : hour < 17 ? t("Good afternoon") : t("Good evening");
-}
 export const titleCase = (s = "") => s.replace(/(^|[\s_-])(\w)/g, (_, a, b) => (a === "_" || a === "-" ? " " : a) + b.toUpperCase());
 
 /* ---------- Toasts ---------- */
@@ -312,7 +304,7 @@ export function setBusy(button, busy) {
 
 /* ---------- Routing ---------- */
 
-export function parseHash() {
+function parseHash() {
   const raw = location.hash.replace(/^#\/?/, "");
   const [path, query = ""] = raw.split("?");
   return { segments: path.split("/").filter(Boolean).map(decodeURIComponent), query: Object.fromEntries(new URLSearchParams(query)) };
