@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Munshi (developer settings)</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <h1>Munshi</h1>
+  <p id="state">Starting…</p>
+
+  <!-- This computer is the shop's server -->
+  <section id="server" hidden>
+    <div class="box status-box">
+      <div class="status-line"><span id="dot" class="dot"></span><strong id="server-title">Starting the shop server…</strong></div>
+      <p id="server-detail" class="hint"></p>
+      <div class="row" id="server-actions" hidden>
+        <button id="restart" type="button">Restart the shop server</button>
+      </div>
+    </div>
+
+    <form id="setup" class="box" hidden>
+      <h2 class="flush">Set up your shop (Register owner account)</h2>
+      <p>Do this once. These details stay on this computer.</p>
+      <label for="business">Business name</label>
+      <input id="business" maxlength="80" required autocomplete="organization">
+      <div class="grid2">
+        <div><label for="owner">Owner's username</label><input id="owner" maxlength="40" required autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <div><label for="password">Password (12 or more characters)</label><input id="password" type="password" minlength="12" required autocomplete="new-password"></div>
+      </div>
+      <label for="password2">Type the password again</label>
+      <input id="password2" type="password" minlength="12" required autocomplete="new-password">
+      <div class="row"><button class="primary" type="submit" id="setup-go">Set up and Register</button></div>
+      <p id="setup-message" role="status"></p>
+    </form>
+
+    <div id="recovery" class="box warn-box" hidden>
+      <h2 class="flush">Write down your recovery key</h2>
+      <p>Your shop's records are kept encrypted on this computer. If this computer breaks, a backup can only be opened with this key.
+         Write it on paper and keep it somewhere safe. Munshi shows it only once and cannot show it again.</p>
+      <p id="recovery-key" class="recovery mono"></p>
+      <div class="row"><button id="recovery-done" class="primary" type="button">I have written it down</button></div>
+    </div>
+
+    <div id="ready" class="box" hidden>
+      <h2 class="flush" id="business-name"></h2>
+      <p id="phones-line" class="hint"></p>
+      <div class="row">
+        <button id="open" class="primary" type="button">Open Munshi</button>
+        <button id="signup-hub" type="button">Sign up / New account</button>
+        <button id="phones" type="button">Phones</button>
+        <button id="data" type="button">Records</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Remote mode: a Munshi service elsewhere -->
+  <section id="remote" class="box" hidden>
+    <p>This computer uses the Munshi service at <strong id="remote-url"></strong>.</p>
+    <div class="row">
+      <button id="open-remote" class="primary" type="button">Open Munshi (Log in)</button>
+      <button id="signup-remote-toggle" type="button">Register new account (Sign up)</button>
+      <button id="data-remote" type="button">Shop data</button>
+    </div>
+
+    <form id="remote-signup-form" class="box" hidden style="margin-top: 16px;">
+      <h2 class="flush">Register your shop account</h2>
+      <p>Create a new account on the cloud service.</p>
+      <label for="r-shop">Shop name</label>
+      <input id="r-shop" maxlength="100" required autocomplete="organization">
+      <label for="r-phone">Phone number (optional)</label>
+      <input id="r-phone" type="tel" maxlength="20" placeholder="0300 1234567" autocomplete="tel">
+      <div class="grid2">
+        <div><label for="r-user">Owner username</label><input id="r-user" maxlength="32" minlength="3" required autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <div><label for="r-pass">Password (12+ characters)</label><input id="r-pass" type="password" minlength="12" required autocomplete="new-password"></div>
+      </div>
+      <label for="r-pass2">Confirm password</label>
+      <input id="r-pass2" type="password" minlength="12" required autocomplete="new-password">
+      <div class="row">
+        <button class="primary" type="submit" id="r-signup-go">Register Account</button>
+        <button type="button" id="r-signup-cancel">Cancel</button>
+      </div>
+      <p id="r-signup-message" role="status"></p>
+    </form>
+  </section>
+
+  <details id="settings">
+    <summary>Settings</summary>
+    <fieldset class="modes">
+      <legend>How this computer runs Munshi</legend>
+      <label class="plain"><input type="radio" name="mode" value="server" class="inline"> This computer is the shop's server <span class="hint">(recommended: the shop's phones connect to it on the Wi-Fi)</span></label>
+      <label class="plain"><input type="radio" name="mode" value="remote" class="inline"> Use a Munshi service somewhere else</label>
+    </fieldset>
+    <div id="remote-fields">
+      <label for="cloud">Address of the Munshi service</label>
+      <input id="cloud" type="url" placeholder="https://munshi.example.com" autocomplete="off" spellcheck="false">
+    </div>
+    <label for="python">Python program</label>
+    <input id="python" type="text" placeholder="python  (leave empty to use the one on this computer)" spellcheck="false">
+    <label for="agent">Munshi folder (development only)</label>
+    <input id="agent" type="text" placeholder="the folder that contains cloud, agent and protocol" spellcheck="false">
+    <p class="hint">The last two are needed only until Munshi's services are installed with this app.</p>
+    <div class="row"><button id="save" class="primary" type="button">Save</button></div>
+    <p id="message" role="status"></p>
+  </details>
+  <p class="hint">Closing this window keeps Munshi running in the tray, so the phones keep working. Use the tray icon to quit.</p>
+</main>
+<script type="module" src="developer.js"></script>
+</body>
+</html>

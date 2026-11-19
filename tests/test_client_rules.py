@@ -54,3 +54,39 @@ def test_the_shop_app_sends_operators_away_without_a_link_to_the_consoles():
     for path in list((STATIC / "app").rglob("*.js")) + list((STATIC / "app").rglob("*.html")):
         body = text(path)
         assert 'href="/admin' not in body and 'href="/dev' not in body and "/dev/" not in body.replace("/dev/null", ""), path.name
+
+
+# ---------------------------------------------------------------------------- the first screen of each native app
+def test_the_desktop_first_page_has_nothing_to_configure_and_opens_munshi_straight_away():
+    page, script = text(APPS / "desktop" / "ui" / "index.html"), text(APPS / "desktop" / "ui" / "launcher.js")
+    for forbidden in ('name="mode"', 'id="python"', 'id="agent"', 'id="cloud"', "<input", "Settings", "Python", "Munshi folder", "Shop data",
+                      "Address of the Munshi", "somewhere else", "shop's server", "Register new account"):
+        assert forbidden not in page, forbidden
+    assert 'invoke("open_shop", { page: null })' in script and "openMunshi();" in script       # it opens the shared login and signup by itself
+    assert "fetch(" not in script and "/api/auth/signup" not in script                         # the launcher cannot reach the server (its CSP forbids it); the web UI does
+    assert "developer.html" not in page and "developer.html" not in script.replace("is developer.html: nothing links to it", "")
+
+
+def test_the_old_desktop_launcher_survives_only_as_a_developer_page():
+    page = text(APPS / "desktop" / "ui" / "developer.html")
+    assert 'src="developer.js"' in page and 'name="mode"' in page and (APPS / "desktop" / "ui" / "developer.js").is_file()
+
+
+def test_the_desktop_uses_the_built_in_cloud_address_unless_a_developer_set_up_a_local_server():
+    rust = text(APPS / "desktop" / "src-tauri" / "src" / "main.rs")
+    assert 'const DEFAULT_CLOUD_URL: &str = "https://munshi-api-fast.duckdns.org";' in rust
+    assert 'let developer_server = self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty());' in rust
+    assert "} else if !self.cloud_url.is_empty() {" in rust
+
+
+def test_the_phone_first_page_has_a_login_button_and_no_address_to_type():
+    page, script = text(APPS / "mobile" / "www" / "index.html"), text(APPS / "mobile" / "www" / "launcher.js")
+    assert 'id="login"' in page and "Log in to your Munshi account." in page
+    for forbidden in ('id="cloud"', 'id="open-cloud"', "service address", "10.0.2.2", "app.example.com"):
+        assert forbidden not in page, forbidden
+    assert 'const CLOUD = "https://munshi-api-fast.duckdns.org";' in script
+    assert '$("login").addEventListener("click", () => { location.href = `${CLOUD}/app/`; });' in script
+    assert "cleanOrigin" not in script and "localStorage" not in script
+    for name in ("capacitor.config.json", "capacitor.config.prod.json"):
+        config = json.loads(re.sub(r'^\s*"_comment":\s*\[.*?\],\s*$', "", text(APPS / "mobile" / name), flags=re.S | re.M))
+        assert "munshi-api-fast.duckdns.org" in config["server"]["allowNavigation"], name

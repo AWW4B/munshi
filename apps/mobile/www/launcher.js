@@ -3,7 +3,8 @@
 // asks for them and explains what is happening.
 const $ = (id) => document.getElementById(id);
 const say = (text, cls = "") => { $("message").textContent = text; $("message").className = cls; };
-const CLOUD_KEY = "munshi.cloud";
+// Where Munshi lives is built into the app: nobody types it. It is also the only host the app may navigate to (capacitor.config*.json).
+const CLOUD = "https://munshi-api-fast.duckdns.org";
 const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
 const ShopLink = native ? (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("ShopLink") : window.Capacitor.Plugins.ShopLink) : null;
 let polling = null;
@@ -95,21 +96,7 @@ $("disconnect").addEventListener("click", async () => {
   await render(await ShopLink.info());
 });
 
-// The earlier way: a Munshi service address (online service, or a service on the developer's PC).
-function cleanOrigin(value) {
-  let url;
-  try { url = new URL(value.trim()); } catch { return null; }
-  const ok = (url.protocol === "https:" || url.protocol === "http:") && url.hostname && !url.username && !url.password && !url.search && !url.hash && (url.pathname === "/" || url.pathname === "");
-  return ok ? url.origin : null;
-}
-$("cloud").value = localStorage.getItem(CLOUD_KEY) || "";
-$("open-cloud").addEventListener("click", () => {
-  const origin = cleanOrigin($("cloud").value);
-  if (!origin) return say("Enter an address like https://app.example.com (no extra parts).", "error");
-  if (origin.startsWith("http:") && !/^http:\/\/(10\.0\.2\.2|localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return say("Use https:// for any address outside your own PC.", "error");
-  localStorage.setItem(CLOUD_KEY, origin);
-  location.href = `${origin}/app/`;
-});
+$("login").addEventListener("click", () => { location.href = `${CLOUD}/app/`; });
 
 (async () => {
   if (!ShopLink) { show("none"); $("scan").disabled = true; say("Open this page in the Munshi app on the phone."); return; }

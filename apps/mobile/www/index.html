@@ -14,7 +14,9 @@
 
   <!-- Not connected yet -->
   <section id="s-none" hidden>
-    <p class="lead">Connect this phone to your shop computer.</p>
+    <p class="lead">Log in to your Munshi account.</p>
+    <button id="login" class="primary big" type="button">Log in</button>
+    <p class="lead">Or connect this phone to your shop computer.</p>
     <ol class="steps">
       <li>Join the <strong>same Wi-Fi</strong> as the shop computer.</li>
       <li>On the computer, open Munshi, then <strong>Phones</strong>, then <strong>Add a phone</strong>.</li>
@@ -69,12 +71,6 @@
     <div id="paired-more" hidden>
       <p class="hint" id="identity"></p>
       <button id="disconnect" class="danger" type="button">Disconnect this phone from the shop</button>
-    </div>
-    <div class="box">
-      <label for="cloud">Use a Munshi service address instead</label>
-      <input id="cloud" type="url" placeholder="https://app.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url">
-      <p class="hint">Only if your shop uses Munshi's online service. On the emulator, a service on your PC is at <code>http://10.0.2.2:8080</code>.</p>
-      <button id="open-cloud" type="button">Open</button>
     </div>
   </details>
 </main>

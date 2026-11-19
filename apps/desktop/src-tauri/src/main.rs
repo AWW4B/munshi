@@ -42,10 +42,15 @@ struct Settings {
 
 impl Settings {
     fn mode(&self) -> &str {
-        match self.mode.as_str() {
-            "remote" => "remote",
-            "server" => "server",
-            _ => "server",
+        // "server" (this computer runs the shop server from a Python it can find) only when a developer chose it AND pointed at a Python or a
+        // Munshi folder. A shop owner never sees these settings any more, so an old saved "server" with neither is ignored.
+        let developer_server = self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty());
+        if developer_server {
+            "server"
+        } else if !self.cloud_url.is_empty() {
+            "remote"
+        } else {
+            "server"
         }
     }
 }
