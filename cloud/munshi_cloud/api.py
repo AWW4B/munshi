@@ -170,7 +170,11 @@ async def me(request: web.Request) -> web.Response:
     out = {"username": user["username"], "role": user["role"], "shops": shops, "examples": list(catalogue.EXAMPLES),
            "server_role": request.app[SHOP].role,
            "speech": request.app[SPEECH].capabilities(), "languages": list(request.app[AICONFIG].languages)}
-    if user["tenant_id"]:
+    if user["tenant_id"] and request.app[SHOP].role == "cloud":
+        # The shared cloud server holds no shop books: the PIN and the shop's settings live in tables that exist only on the shop computer,
+        # so reading them here is a crash (no such table: owner_pins) that signed every shop user out of the app straight after logging in.
+        out["pin_set"], out["language"] = False, "auto"
+    elif user["tenant_id"]:
         owner = user["id"] if user["role"] == "owner" else request.app[SHOP].owner_id(user["tenant_id"])
         out["pin_set"] = bool(owner and request.app[SHOP].has_pin(owner))
         out["language"] = request.app[SHOP].settings(user["tenant_id"]).get("answerLanguage", "auto")

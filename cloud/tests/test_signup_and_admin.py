@@ -264,3 +264,17 @@ def test_the_console_accepts_both_operator_roles_and_refuses_everyone_else():
     assert 'const OPERATOR_ROLES = ["staff", "admin"];' in source
     assert "allowedRoles: OPERATOR_ROLES" in source
     assert re.search(r"if \(!OPERATOR_ROLES\.includes\(me\.role\)\) \{ await api\.logout\(\);", source)
+
+
+async def test_a_shop_user_on_the_cloud_role_can_log_in_and_load_their_profile(cloud_app):
+    """GET /api/me read the PIN and the shop's settings from tables that exist only on a shop computer, so on the cloud it answered 500 and the
+    app signed every shop user out the moment they logged in."""
+    status, _ = await cloud_app.signup({"username": "cloudowner", "password": "password-123456", "shop_name": "Cloud Shop"})
+    assert status == 201
+    async with cloud_app.client.post(cloud_app.base + "/api/auth/login", json={"username": "cloudowner", "password": "password-123456"}) as r:
+        token = (await r.json())["token"]
+    async with cloud_app.client.get(cloud_app.base + "/api/me", headers={"Authorization": f"Bearer {token}"}) as r:
+        body = await r.json()
+        assert r.status == 200, body
+    assert body["username"] == "cloudowner" and body["role"] == "owner" and body["server_role"] == "cloud"
+    assert body["pin_set"] is False and body["language"] == "auto"
