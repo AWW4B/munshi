@@ -88,12 +88,6 @@ class Telemetry:
         # Built per use: the portal can change `privacy` while the server runs.
         return observability.Recorder(self.store, self.privacy.log_content, self.vault, redact)
 
-    def _content(self, text: str | None) -> str | None:
-        """The text kept in the clear column: redacted in every mode but none. Raw text is only ever stored encrypted (see observability)."""
-        if self.privacy.log_content == "none" or text is None:
-            return None
-        return redact(text)
-
     def record(self, request_id: str, trace: Trace, **fields) -> None:
         """Write the request row and its call rows. Content fields pass through the privacy policy."""
         month = observability.month_of()
@@ -193,10 +187,6 @@ class Telemetry:
             c.execute("DELETE FROM ai_calls WHERE created_at < ?", (cutoff,))
         self._last_purge = now
         return n
-
-    def maybe_purge(self) -> None:
-        if time.time() - self._last_purge > 86400:
-            self.purge()
 
     # ---------- Aggregates used by the staff console and the developer portal ----------
     def quality_summary(self, since: float) -> dict:

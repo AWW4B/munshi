@@ -42,7 +42,6 @@ log = logging.getLogger("munshi.messaging")
 
 STOP_WORDS = re.compile(r"^\s*(stop|unsubscribe|band|bas|mat bhejo|روکیں|روکو|بند|بس)\s*[.!]?\s*$", re.IGNORECASE)
 STATUS_TTL_S = 600
-TEMPLATE_TTL_S = 3600
 
 
 @dataclass

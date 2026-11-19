@@ -113,5 +113,4 @@ def combine(heuristic: LanguageGuess, model_language: str | None, model_confiden
     return model_language, round(model_confidence * (1 - 0.5 * heuristic.confidence), 2)
 
 
-SPEECH_LOCALE = {"ur": "ur-PK", "en": "en-PK", "pa": "pa-PK", "ps": "ps-AF"}
 NAMES = {"ur": "Urdu", "en": "English", "pa": "Punjabi", "ps": "Pashto"}

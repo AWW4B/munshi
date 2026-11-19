@@ -40,7 +40,6 @@ from .llm import LLMClient, LLMNotConfigured, LLMRejected, LLMUnavailable
 log = logging.getLogger("munshi.agentproxy")
 
 AGENT_LLM = web.AppKey("agent_llm", LLMClient)
-AGENT = web.AppKey("pos_agent_request_agent", dict)
 
 MAX_MESSAGES = 40
 MAX_CHARS = 60_000                     # every message's content together: a schema plus 50 rows fits with room

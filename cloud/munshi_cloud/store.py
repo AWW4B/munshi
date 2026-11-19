@@ -334,10 +334,6 @@ class Store:
     def get_agent(self, agent_id: str) -> dict | None:
         return self._one("SELECT id, shop_id, status, version, last_seen FROM agents WHERE id = ?", (agent_id,))
 
-    def agent_ids_for_tenant(self, tenant_id: str) -> list[str]:
-        rows = self._all("SELECT a.id FROM agents a JOIN shops s ON s.id = a.shop_id WHERE s.tenant_id = ?", (tenant_id,))
-        return [r["id"] for r in rows]
-
     def list_agents(self) -> list[dict]:
         return self._all(
             """SELECT a.id, a.shop_id, a.status, a.version, a.last_seen, s.name AS shop_name, t.id AS tenant_id, t.name AS tenant_name
