@@ -27,6 +27,7 @@ from .kms import build_kms
 from .site import add_site_routes
 from . import sync
 from .records import add_record_routes
+from .quicklogin import add_quick_login_routes
 from .support import add_support_routes
 from .observability import ContentVault
 from .devices.service import DeviceService, RedisReplayCache
@@ -156,6 +157,7 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
         add_shop_routes(app)
         add_reminder_routes(app)
     add_account_routes(app)
+    add_quick_login_routes(app)
     add_admin_routes(app)
     devices_service = DeviceService(store, attestation=os.environ.get("MUNSHI_DEVICE_ATTESTATION", "none").strip().lower())
     if redis_client is not None:

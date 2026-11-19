@@ -17,7 +17,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import reads
+from . import quicklogin, reads
 from . import logretention
 from .api import AICONFIG, ASSISTANT, POS, LOGS, MESSAGING, SHOP, STORE, TELEMETRY
 from .posport import AgentError, AgentUnavailable
@@ -81,6 +81,7 @@ async def run_retention(app: web.Application, now: float | None = None) -> dict:
                     c.execute("UPDATE invites SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", (now,)).rowcount)
 
     removed["sessions"], removed["invites"] = _step("sessions", sessions_and_invites, failed=(-1, -1))
+    removed["login_links"] = _step("login_links", lambda: quicklogin.purge_expired(store, now))
     return removed
 
 

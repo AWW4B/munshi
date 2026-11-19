@@ -21,6 +21,7 @@ PUBLIC = {
     "POST /v1/devices/enroll": "owner session plus a signed proof of possession of the key being registered; rate limited",
     "POST /v1/pairing/claim": "single-use pairing code plus a signed proof of possession of the key; rate limited and burns after 5 wrong codes",
     "POST /api/team/join": "redeems a single-use invitation code; rate limited per IP",
+    "POST /api/auth/link/claim": "redeems a single-use, five-minute quick-login code (256 random bits, stored hashed); rate limited per IP",
     "GET /healthz": "returns status only",
     "GET /": "public website home page",
     "GET /ur": "public website, Urdu", "GET /ur/": "public website, Urdu",

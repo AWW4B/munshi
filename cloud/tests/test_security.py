@@ -17,7 +17,7 @@ from test_shopapi import agent
 # Routes that are open on purpose, each with its own protection (login throttling, one-time codes, signed webhooks, static files).
 from munshi_cloud.site import PAGES as SITE_PAGES  # noqa: E402
 
-PUBLIC = {"/", "/healthz", "/api/auth/login", "/api/auth/signup", "/api/agent/enroll", "/api/team/join", "/api/support", "/webhooks/whatsapp", "/app/", "/admin/", "/agent/ws",
+PUBLIC = {"/", "/healthz", "/api/auth/login", "/api/auth/signup", "/api/agent/enroll", "/api/team/join", "/api/auth/link/claim", "/api/support", "/webhooks/whatsapp", "/app/", "/admin/", "/agent/ws",
           "/ur", "/ur/", "/robots.txt", "/downloads/x", "/site/releases.json", "/v1/devices/enroll", "/v1/pairing/claim",
           *{f"/{n}" for n in SITE_PAGES}, *{f"/ur/{n}" for n in SITE_PAGES}}
 STAFF_ONLY_PREFIX = "/api/admin/"
