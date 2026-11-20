@@ -276,3 +276,17 @@ async def test_a_shop_user_on_the_cloud_role_can_log_in_and_load_their_profile(c
         assert r.status == 200, body
     assert body["username"] == "cloudowner" and body["role"] == "owner" and body["server_role"] == "cloud"
     assert body["pin_set"] is False and body["language"] == "auto"
+
+
+async def test_staff_can_read_the_ai_request_log_without_the_questions(make_env):
+    env = await make_env(FakeLLM())
+    assert (await env.ask("sales today"))[0] == 200
+    env.add_user("staff1", "staff")
+    staff = await env.login("staff1")
+    status, out = await env.call("GET", "/api/admin/requests?status=all", token=staff)
+    assert status == 200 and out["count"] >= 1
+    row = out["requests"][0]
+    assert row["tenant"] == "Bilal Medical" and row["status"] and "query" not in row and "output" not in row and "tenant_id" not in row
+    assert (await env.call("GET", "/api/admin/requests?status=problems", token=staff))[0] == 200
+    assert (await env.call("GET", "/api/admin/requests?status=bogus", token=staff))[0] == 400
+    assert (await env.call("GET", "/api/admin/requests"))[0] == 403          # the shop owner is not staff

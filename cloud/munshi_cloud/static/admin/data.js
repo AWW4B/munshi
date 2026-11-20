@@ -5,6 +5,7 @@ export function createAdminData(api) {
     agents: () => api.get("/api/admin/agents"),
     usage: () => api.get("/api/admin/usage"),
     audit: () => api.get("/api/admin/audit"),
+    requests: (status = "problems") => api.get(`/api/admin/requests?status=${status}`),
     overviewExtras: async () => ({ data: await api.get("/api/admin/overview"), preview: false }),
     messaging: async () => ({ data: await api.get("/api/admin/messaging"), preview: false }),
     quality: async () => ({ data: await api.get("/api/admin/quality"), preview: false }),

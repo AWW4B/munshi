@@ -32,6 +32,32 @@ def _p95(values: list[float]) -> float:
 
 
 @requires("staff", "admin")
+async def ai_requests(request: web.Request) -> web.Response:
+    """The AI request log for staff: when, which customer, how it was answered, how long, what it cost, and the error if it failed.
+    Never the question or the answer: what an owner asked is theirs, and staff diagnose from the shape of the request."""
+    store = request.app[STORE]
+    status = request.query.get("status", "all")
+    if status not in {"all", "problems"}:
+        return _error(400, "status must be all or problems.")
+    try:
+        limit = max(1, min(int(request.query.get("limit", "100")), 300))
+    except ValueError:
+        return _error(400, "limit must be a number.")
+    where = " WHERE status NOT IN ('ok', 'chat', 'draft', 'confirm', 'clarify', 'unsupported', 'quota')" if status == "problems" else ""
+    rows = store._all("SELECT id, created_at, tenant_id, channel, route, status, provider, model, input_tokens, output_tokens, total_ms, cost_usd, error, retries "
+                      f"FROM ai_requests{where} ORDER BY created_at DESC LIMIT ?", (limit,))
+    names: dict[str, str] = {}
+    for row in rows:
+        tid = row["tenant_id"]
+        if tid and tid not in names:
+            tenant = store.get_tenant(tid)
+            names[tid] = tenant["name"] if tenant else tid
+        row["tenant"] = names.get(tid, "-")
+        row.pop("tenant_id", None)
+    return web.json_response({"requests": rows, "count": len(rows)})
+
+
+@requires("staff", "admin")
 async def overview(request: web.Request) -> web.Response:
     store = request.app[STORE]
     today = _midnight()
@@ -142,6 +168,7 @@ async def set_staff_active(request: web.Request) -> web.Response:
 
 def add_admin_routes(app: web.Application) -> None:
     r = app.router
+    r.add_get("/api/admin/requests", ai_requests)
     r.add_get("/api/admin/overview", overview)
     r.add_get("/api/admin/messaging", messaging)
     r.add_get("/api/admin/quality", quality)

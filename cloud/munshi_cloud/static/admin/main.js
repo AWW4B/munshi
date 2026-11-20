@@ -17,6 +17,7 @@ const NAV = [
   { id: "agents", label: "Shop computers", icon: "monitor" },
   { id: "usage", label: "Usage and billing", icon: "card" },
   { id: "messaging", label: "Messaging", icon: "whatsapp" },
+  { id: "requests", label: "AI requests", icon: "pulse" },
   { id: "quality", label: "AI quality", icon: "shield" },
   { id: "support", label: "Support", icon: "inbox" },
   { id: "audit", label: "Audit log", icon: "list" },
