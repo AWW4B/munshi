@@ -268,6 +268,11 @@ def refresh(mapping: dict, prof: dict) -> dict:
     if mapping.get("fingerprint") == prof["fingerprint"] and not mapping.get("stale"):
         return mapping
     checked = check(prof, mapping)
+    if mapping.get("template") == "munshi_default" and not checked["problems"]:
+        # Munshi's own tables, all still there: the schema only grew (a table the owner made under Records). Nothing to review, and
+        # nothing may stay disabled over it: with the mapping held for review every answer became the fixed help sentence.
+        checked.update(fingerprint=prof["fingerprint"], stale=False)
+        return checked
     checked["stale"] = True
     checked["fingerprint_was"] = mapping.get("fingerprint")
     checked["fingerprint"] = prof["fingerprint"]

@@ -280,3 +280,24 @@ def test_the_fixed_screens_never_call_a_model(tmp_path, monkeypatch):
 
     monkeypatch.setattr(socket, "create_connection", no_network)
     assert figures("nexopos", tmp_path)["sales_total"] == EXPECTED["sales_total"]
+
+
+def test_a_new_custom_table_does_not_hold_munshis_own_mapping_for_review(tmp_path):
+    """Making a table under Records changes the schema's fingerprint. That held every screen and every answer for review, so Ask only ever
+    printed its help sentence. Munshi's own tables are still all there: nothing to review."""
+    path, prof, mapping = prepared("default", tmp_path)
+    assert mapping["template"] == "munshi_default"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE ct_a77f9285 (_id INTEGER PRIMARY KEY, c_5a3134b4 TEXT)")
+    changed = P.introspect_path(path)
+    refreshed = M.refresh(mapping, changed)
+    assert refreshed["stale"] is False and refreshed["fingerprint"] == changed["fingerprint"]
+    assert "sales" in derive.build(refreshed, TODAY).sql
+
+
+def test_a_renamed_column_still_holds_munshis_own_mapping_for_review(tmp_path):
+    path, prof, mapping = prepared("default", tmp_path)
+    with sqlite3.connect(path) as conn:
+        conn.execute("ALTER TABLE entries RENAME COLUMN amount TO amount_pkr")
+    refreshed = M.refresh(mapping, P.introspect_path(path))
+    assert refreshed["stale"] is True and "sales" not in derive.build(refreshed, TODAY).sql

@@ -125,7 +125,9 @@ class PosAgent:
             prof = P.introspect(conn, row_counts=force or not self.state.get("profile"))
         with self._lock:
             old = self.state.get("profile")
-            if old and old["fingerprint"] == prof["fingerprint"] and not force:
+            current = self.state.get("mapping") or {}
+            held = bool(current.get("stale") and current.get("template") == "munshi_default")     # one that an earlier version left held for review
+            if old and old["fingerprint"] == prof["fingerprint"] and not force and not held:
                 self._checked_at = time.monotonic()
                 return self.mapping_view()
             if old and not force:
@@ -185,6 +187,9 @@ class PosAgent:
 
     def available(self) -> dict[str, list[str]]:
         mapping = self.state.get("mapping")
+        if mapping and mapping.get("stale") and mapping.get("template") == "munshi_default":
+            self.refresh()              # a mapping an earlier version left held for review heals on the first question, not on the next screen
+            mapping = self.state.get("mapping")
         return derive.available(mapping) if mapping else {}
 
     def query(self, spec: dict, today: date | None = None) -> dict:
