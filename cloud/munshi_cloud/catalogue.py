@@ -163,7 +163,7 @@ QUERIES: dict[str, CatalogueQuery] = {
 EXAMPLES = ("Who owes me more than 50,000?", "aaj ki bikri", "Top products", "Low stock", "Expiring soon", "Udhaar ageing")
 
 _OWE = "owe|owes|owed|owing|udhaar|udhar|udaar|dene|baqaya|baqi|receivables?"
-_SALES = "sale|sales|bikri|becha"
+_SALES = r"sale|sales|bikri|becha|earn\w*|income|revenue|takings|turnover|kamai|kamayi|kamaya|kamaye"
 
 # Each rule lists word groups that must all appear as whole words. Order matters:
 # specific shapes come before general ones.

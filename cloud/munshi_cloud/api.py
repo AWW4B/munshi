@@ -452,6 +452,42 @@ async def enroll_agent(request: web.Request) -> web.Response:
     return web.json_response({"agent_id": agent["id"], "token": token, "shop_name": shop["name"]})
 
 
+@requires(*TENANT_ROLES)
+async def conversations(request: web.Request) -> web.Response:
+    """The owner's past chats, newest first (only ones with something in them)."""
+    memory = request.app[ASSISTANT].memory
+    return web.json_response([{"id": t["id"], "title": t["title"] or "", "updated_at": t["updated_at"], "turns": t["turns"]}
+                              for t in memory.threads(request[USER]["id"], 50) if t["turns"]])
+
+
+@requires(*TENANT_ROLES)
+async def conversation(request: web.Request) -> web.Response:
+    memory, thread_id = request.app[ASSISTANT].memory, request.match_info["thread_id"]
+    if not memory.thread_of(request[USER]["id"], thread_id):
+        return _error(404, "That conversation was not found.")
+    return web.json_response({"id": thread_id, "messages": [{"id": m["id"], "role": m["role"], "content": m["content"], "created_at": m["created_at"]}
+                                                          for m in memory.messages(thread_id, include_compacted=True)]})
+
+
+@requires(*TENANT_ROLES)
+async def delete_conversation(request: web.Request) -> web.Response:
+    if not request.app[ASSISTANT].memory.delete_thread(request[USER]["id"], request.match_info["thread_id"]):
+        return _error(404, "That conversation was not found.")
+    request.app[STORE].audit("chat.delete", {"thread": request.match_info["thread_id"]}, actor_id=request[USER]["id"], tenant_id=request[USER]["tenant_id"])
+    return web.json_response({"ok": True})
+
+
+@requires(*TENANT_ROLES)
+async def delete_message(request: web.Request) -> web.Response:
+    try:
+        message_id = int(request.match_info["message_id"])
+    except ValueError:
+        return _error(400, "Choose a message.")
+    if not request.app[ASSISTANT].memory.delete_exchange(request[USER]["id"], request.match_info["thread_id"], message_id):
+        return _error(404, "That message was not found.")
+    return web.json_response({"ok": True})
+
+
 async def health(request: web.Request) -> web.Response:
     return web.json_response({"status": "ok"})
 
@@ -463,6 +499,10 @@ def add_routes(app: web.Application) -> None:
     app.router.add_get("/api/me", me)
     app.router.add_post("/api/ask", ask)
     app.router.add_get("/api/history", history)
+    app.router.add_get("/api/conversations", conversations)
+    app.router.add_get("/api/conversations/{thread_id}", conversation)
+    app.router.add_delete("/api/conversations/{thread_id}", delete_conversation)
+    app.router.add_delete("/api/conversations/{thread_id}/messages/{message_id}", delete_message)
     app.router.add_post("/api/ask/voice", ask_voice)
     app.router.add_post("/api/feedback", feedback)
     app.router.add_get("/api/speech", speech_status)

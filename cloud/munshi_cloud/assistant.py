@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import re
 import secrets
@@ -231,6 +232,7 @@ class Assistant:
                                     "error", error=str(exc)[:300])
             except LLMError as exc:  # rejected, malformed: degrade to help text rather than failing the owner's request
                 return self._finish(turn, {"kind": "message", "answer": _pick(HELP, guess.language, guess.romanized), "language": guess.language}, "error", error=str(exc)[:300])
+            it = await self._repair_spec(it, text, history, package.text, guess, turn, available)
             it.language, it.language_confidence = combine(guess, it.language, it.language_confidence)
         elif matched:
             it = Interpretation(language=guess.language, language_confidence=guess.confidence, intent="query", interpretation=text, interpretation_english=text,
@@ -259,6 +261,26 @@ class Assistant:
                                 "confirm", needed_confirmation=1, confirmation_reason=",".join(verdict.reasons))
 
         return await self._act(turn, it, text)
+
+    async def _repair_spec(self, it: Interpretation, text: str, history: list[dict], context: str, guess: LanguageGuess, turn: Turn,
+                           available: dict | None) -> Interpretation:
+        """A model-written query that names a column the dataset does not have is sent back to the model once, with the reason, instead of
+        ending in the fixed help sentence. A second failure keeps the first answer: the owner then gets the help sentence as before."""
+        if it.intent != "query" or it.action != "spec":
+            return it
+        try:
+            validate_spec(copy.deepcopy(it.spec))
+            return it
+        except SpecError as exc:
+            reason = str(exc)
+        note = (f"\n[Your previous query was rejected: {reason} Write it again using only the datasets and columns listed in the instructions, "
+                f"or answer with intent clarify if they cannot answer it.]")
+        try:
+            retry = await self.interpreter.interpret(text + note, history=history, context=context, hint_language=guess.language, trace=turn.trace,
+                                                     available_datasets=available)
+        except LLMError:
+            return it
+        return retry
 
     # ------------------------------------------------------------------ actions
     async def _act(self, turn: Turn, it: Interpretation, text: str, record_user: bool = True) -> dict:
@@ -297,6 +319,7 @@ class Assistant:
             spec = validate_spec(spec)
         except SpecError as exc:
             self._log_query(turn, text, it.source, model, "rejected", error=str(exc)[:500])
+            turn.log["error"] = str(exc)[:300]          # shown to staff in the request log, so a rejected query is never a silent canned reply
             return reply(_pick(HELP, lang, romanized), "rejected")
         output_types = spec.pop("output_types")
         tool_started = time.perf_counter()

@@ -252,6 +252,37 @@ class MemoryStore:
             c.execute(f"UPDATE threads SET updated_at = ?, language = COALESCE(?, language){title_sql}"
                       f"{', turns = turns + 1, turns_since_manager = turns_since_manager + 1' if role == 'user' else ''} WHERE id = ?", params)
 
+    def thread_of(self, user_id: str, thread_id: str) -> dict | None:
+        """The thread, only when it belongs to the user."""
+        return self.db._one("SELECT * FROM threads WHERE id = ? AND user_id = ?", (thread_id, user_id))
+
+    def delete_thread(self, user_id: str, thread_id: str) -> bool:
+        """The owner removes a whole conversation: its messages, its summaries and the thread itself."""
+        if not self.thread_of(user_id, thread_id):
+            return False
+        with self.db._tx() as c:
+            c.execute("DELETE FROM thread_messages WHERE thread_id = ?", (thread_id,))
+            c.execute("DELETE FROM thread_summaries WHERE thread_id = ?", (thread_id,))
+            c.execute("DELETE FROM threads WHERE id = ?", (thread_id,))
+        return True
+
+    def delete_exchange(self, user_id: str, thread_id: str, message_id: int) -> bool:
+        """Remove one message from a conversation. Removing a question also removes the answer right after it."""
+        if not self.thread_of(user_id, thread_id):
+            return False
+        row = self.db._one("SELECT id, role FROM thread_messages WHERE id = ? AND thread_id = ?", (message_id, thread_id))
+        if not row:
+            return False
+        ids = [row["id"]]
+        if row["role"] == "user":
+            nxt = self.db._one("SELECT id, role FROM thread_messages WHERE thread_id = ? AND id > ? ORDER BY id LIMIT 1", (thread_id, row["id"]))
+            if nxt and nxt["role"] == "assistant":
+                ids.append(nxt["id"])
+        with self.db._tx() as c:
+            for mid in ids:
+                c.execute("DELETE FROM thread_messages WHERE id = ?", (mid,))
+        return True
+
     def messages(self, thread_id: str, include_compacted: bool = False, limit: int | None = None) -> list[dict]:
         q = "SELECT * FROM thread_messages WHERE thread_id = ?" + ("" if include_compacted else " AND compacted = 0") + " ORDER BY id"
         rows = self.db._all(q, (thread_id,))

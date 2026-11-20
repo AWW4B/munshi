@@ -85,6 +85,14 @@ export function createData(api) {
       return { ...res, preview: false };
     },
     feedback(requestId, kind, detail) { return api.post("/api/feedback", { request_id: requestId, kind, detail }); },
+    /* ---------- Chats: kept on the server, listed, reopened and deleted by their owner ---------- */
+    chats: () => api.get("/api/conversations"),
+    chat: (id) => api.get(`/api/conversations/${id}`),
+    deleteChat: (id) => api.delete(`/api/conversations/${id}`),
+    deleteMessage: (chatId, messageId) => api.delete(`/api/conversations/${chatId}/messages/${messageId}`),
+    currentChat: () => threadId,
+    openChat(id) { threadId = id; pendingConfirm = null; },
+    newChat: () => resetConversation(),
     async history() {
       const items = await api.get("/api/history");
       return items.filter((i) => !SYSTEM_QUESTIONS.has(i.question));

@@ -16,6 +16,7 @@ export default async function ask(page, route, ctx) {
   const shop = me.shops?.[0];
   const thread = h("div", { class: "convo", "aria-live": "polite" });
   const recents = h("ul", { class: "list recents" });
+  const newChatBtn = h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => startNewChat() }, icon("plus", 16), t("New chat"));
   let busy = false;
   let session = null;
 
@@ -76,12 +77,80 @@ export default async function ask(page, route, ctx) {
     pageHead({ title: t("Ask"), subtitle: t("Your shop's records, in plain words.") }),
     h("div", { class: "ask-layout" },
       h("div", { class: "ask-main" }, thread, h("div", { class: "composer" }, hero)),
-      h("aside", { class: "ask-side" }, h("h2", null, t("Recent")), recents)));
+      h("aside", { class: "ask-side" }, h("div", { class: "row" }, h("h2", { class: "grow" }, t("Chats")), newChatBtn), recents)));
   thread.append(hello);
 
-  function addRecent(question) {
-    recents.querySelector(".recents-empty")?.remove();
-    recents.prepend(h("li", null, h("button", { class: "recent-btn", type: "button", onclick: () => submit(question), dir: "auto" }, question)));
+  /* ---------- Chats: list, reopen, delete ---------- */
+  const removeButton = (label, onClick) => h("button", { class: "btn btn-quiet btn-icon btn-sm", type: "button", title: label, "aria-label": label, onclick: onClick }, icon("trash", 16));
+
+  async function loadChats() {
+    try {
+      const chats = await data.chats();
+      recents.replaceChildren(...(chats.length ? chats.map((c) => h("li", { class: "row", "data-chat": c.id },
+        h("button", { class: "recent-btn grow", type: "button", dir: "auto", "aria-current": c.id === data.currentChat() ? "true" : null, onclick: () => openChat(c.id) },
+          h("span", null, c.title || t("New chat")), h("small", { class: "faint" }, ago(c.updated_at))),
+        removeButton(t("Delete this chat"), async () => {
+          if (!confirm(t("Delete this whole chat? This cannot be undone."))) return;
+          try { await data.deleteChat(c.id); } catch (error) { toast(actionErrorText(error), { tone: "error" }); return; }
+          if (c.id === data.currentChat()) startNewChat();
+          loadChats();
+        }))) : [h("li", { class: "recents-empty muted" }, t("Your chats will appear here."))]));
+    } catch { /* the list is a convenience: asking still works */ }
+  }
+
+  function startNewChat() {
+    data.newChat();
+    thread.replaceChildren(hello);
+    input.focus();
+    loadChats();
+  }
+
+  /** A saved exchange: the question and the answer's sentence (the tables are looked up again by asking again). */
+  function savedExchange(chatId, question, answer) {
+    const box = h("section", { class: "exchange" });
+    const del = removeButton(t("Delete this question and its answer"), async () => {
+      try { await data.deleteMessage(chatId, question.id); } catch (error) { toast(actionErrorText(error), { tone: "error" }); return; }
+      box.remove();
+      if (!thread.querySelector(".exchange")) startNewChat(); else loadChats();
+    });
+    box.append(h("div", { class: "row" }, h("p", { class: "exchange-q grow", dir: "auto" }, question.content), del),
+      answer && h("div", { class: "exchange-a" }, h("div", { class: "answer" }, h("p", { class: "answer-lead read", dir: "auto" }, answer.content))));
+    return box;
+  }
+
+  async function openChat(id) {
+    try {
+      const chat = await data.chat(id);
+      data.openChat(id);
+      const boxes = [];
+      for (let i = 0; i < chat.messages.length; i++) {
+        const m = chat.messages[i];
+        if (m.role !== "user") continue;
+        const next = chat.messages[i + 1];
+        boxes.push(savedExchange(id, m, next?.role === "assistant" ? next : null));
+      }
+      thread.replaceChildren(...(boxes.length ? boxes : [hello]));
+      loadChats();
+      input.focus();
+    } catch (error) { toast(actionErrorText(error), { tone: "error" }); }
+  }
+
+  /** After a live answer: find its saved question, so it can be deleted without leaving the page. */
+  async function allowDelete(exchange) {
+    const chatId = data.currentChat();
+    if (!chatId) return;
+    try {
+      const chat = await data.chat(chatId);
+      const last = [...chat.messages].reverse().find((m) => m.role === "user");
+      if (!last || exchange.querySelector(".exchange-del")) return;
+      const del = removeButton(t("Delete this question and its answer"), async () => {
+        try { await data.deleteMessage(chatId, last.id); } catch (error) { toast(actionErrorText(error), { tone: "error" }); return; }
+        exchange.remove();
+        if (!thread.querySelector(".exchange")) startNewChat(); else loadChats();
+      });
+      del.classList.add("exchange-del");
+      exchange.querySelector(".exchange-q")?.after(del);
+    } catch { /* deletion is offered only when the chat can be read */ }
   }
 
   /* ---------- Answer pieces ---------- */
@@ -205,7 +274,8 @@ export default async function ask(page, route, ctx) {
     try {
       const msg = await data.ask(question, shop?.id, { sttConfidence });
       slot.replaceChildren(msg.kind === "draft" ? draftBlock(msg) : msg.kind === "confirm" ? confirmBlock(msg, slot) : answerBlock(msg));
-      addRecent(question);
+      allowDelete(exchange);
+      loadChats();
     } catch (error) {
       slot.replaceChildren(problemBlock(error, () => { exchange.remove(); busy = false; submit(question); }));
     }
@@ -228,7 +298,8 @@ export default async function ask(page, route, ctx) {
       input.value = heard;
       exchange.querySelector(".exchange-q").textContent = heard || "…";
       slot.replaceChildren(msg.kind === "draft" ? draftBlock(msg) : msg.kind === "confirm" ? confirmBlock(msg, slot) : answerBlock(msg));
-      if (heard) addRecent(heard);
+      allowDelete(exchange);
+      loadChats();
     } catch (error) {
       slot.replaceChildren(problemBlock(error, () => { exchange.remove(); busy = false; submitVoice(blob); }));
     }
@@ -238,10 +309,7 @@ export default async function ask(page, route, ctx) {
     exchange.scrollIntoView({ block: "nearest", behavior: "auto" });
   }
 
-  recents.append(h("li", { class: "recents-empty muted" }, t("Your questions will appear here.")));
-  data.history().then((items) => {
-    if (items.length) recents.replaceChildren(...items.slice(0, 10).map((i) => h("li", null, h("button", { class: "recent-btn", type: "button", onclick: () => submit(i.question), dir: "auto" }, h("span", null, i.question), h("small", { class: "faint" }, ago(i.created_at))))));
-  }).catch(() => {});
+  loadChats();
 
   if (route.query.q) submit(route.query.q); else input.focus();
   return () => { session?.abort(); stopSpeaking(); };

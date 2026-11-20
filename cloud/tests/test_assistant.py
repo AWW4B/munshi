@@ -425,3 +425,43 @@ async def test_a_shop_computer_has_no_local_question_allowance(make_env):
     with env.app[STORE]._tx() as c:
         c.execute("UPDATE tenants SET plan = 'shop-server' WHERE id = ?", (env.tenant["id"],))
     assert (await env.ask("sales today"))[0] == 200
+
+
+async def test_a_query_with_a_wrong_column_is_sent_back_to_the_model_once(make_env):
+    """gpt-4o-mini wrote {"column": "date"} on sales (the column is sale_date): the owner got the help sentence. Now the model gets one more try."""
+    bad = interp(intent="query", action="spec", spec_json='{"dataset": "sales", "select": [{"column": "*", "agg": "sum", "as": "x"}], "filters": [{"column": "date", "op": "=", "value": {"relative": "today"}}], "limit": 1}')
+    good = interp(intent="query", action="spec", spec_json='{"dataset": "sales", "select": [{"column": "total", "agg": "sum", "as": "total_sales"}], "filters": [{"column": "sale_date", "op": "=", "value": {"relative": "today"}}], "limit": 1}')
+    llm = FakeLLM(interpretation=[bad, good])
+    env = await make_env(llm)
+    status, out = await env.ask("what did my shop bring in over the last twenty four hours")
+    assert status == 200 and "I answer from your shop records" not in out["answer"]
+    assert llm.count("interpretation") == 2
+
+
+def test_earned_and_income_questions_use_the_sales_today_rule():
+    from munshi_cloud import catalogue
+    for q in ("how much did i earned today ?", "aaj ki kamai", "today's income", "aaj ki bikri"):
+        assert catalogue.match(q) == ("sales_today", {}), q
+
+
+async def test_chats_can_be_listed_reopened_and_deleted_by_their_owner_only(make_env):
+    env = await make_env(FakeLLM())
+    env.add_user("owner2", "owner")
+    other = await env.login("owner2")
+    status, first = await env.ask("sales today")
+    assert status == 200
+    thread = first["thread_id"]
+    status, chats = await env.call("GET", "/api/conversations")
+    assert status == 200 and [c["id"] for c in chats] == [thread] and chats[0]["title"] == "sales today"
+    status, chat = await env.call("GET", f"/api/conversations/{thread}")
+    assert [m["role"] for m in chat["messages"]] == ["user", "assistant"]
+    # another account cannot read or delete it
+    assert (await env.call("GET", f"/api/conversations/{thread}", token=other))[0] == 404
+    assert (await env.call("DELETE", f"/api/conversations/{thread}", token=other))[0] == 404
+    # deleting the question removes the answer after it too
+    assert (await env.call("DELETE", f"/api/conversations/{thread}/messages/{chat['messages'][0]['id']}"))[0] == 200
+    assert (await env.call("GET", f"/api/conversations/{thread}"))[1]["messages"] == []
+    assert (await env.call("DELETE", f"/api/conversations/{thread}/messages/999999"))[0] == 404
+    assert (await env.call("DELETE", f"/api/conversations/{thread}"))[0] == 200
+    assert (await env.call("GET", f"/api/conversations/{thread}"))[0] == 404
+    assert (await env.call("GET", "/api/conversations"))[1] == []

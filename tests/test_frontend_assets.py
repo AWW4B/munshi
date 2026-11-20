@@ -179,3 +179,19 @@ def test_translated_sentences_are_never_chosen_inside_the_call():
     pattern = re.compile(r"\b(?:t|phrase)\(\s*[A-Za-z_][\w.]*\s*(?:\?|===|!==|>=|<=|>|<)")
     offenders = [f"{p.relative_to(STATIC)}: {m.group(0)}" for p in JS for m in pattern.finditer(p.read_text(encoding="utf-8"))]
     assert not offenders, "\n".join(offenders)
+
+
+def test_every_method_the_screens_call_on_the_api_client_exists():
+    """posUnlink called api.delete for weeks while the client had no delete: the button did nothing but throw."""
+    import re
+    root = Path(__file__).resolve().parent.parent / "cloud" / "munshi_cloud" / "static"
+    client = (root / "common" / "api.js").read_text(encoding="utf-8")
+    provided = set(re.findall(r"^\s{4}(?:async\s+)?([a-zA-Z]+)\s*(?::|\(|,)", client[client.index("  return {\n    token"):], re.M))
+    used = {}
+    for path in root.rglob("*.js"):
+        if "qrcode" in path.name:
+            continue
+        for name in re.findall(r"(?<![\w.])(?:ctx\.)?api\.([a-zA-Z]+)\(", path.read_text(encoding="utf-8")):
+            used.setdefault(name, path.name)
+    missing = {n: f for n, f in used.items() if n not in provided}
+    assert not missing, f"called on the api client but not defined in common/api.js: {missing}"

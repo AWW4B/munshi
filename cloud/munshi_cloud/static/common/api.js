@@ -155,6 +155,7 @@ export function createClient({ storage, key }) {
     events,
     get: (path) => request("GET", path),
     post: (path, body = {}) => request("POST", path, body),
+    delete: (path) => request("DELETE", path),
     upload,
     blob,
     // allowedRoles: the roles this client is for (the staff console passes ["staff", "admin"]). Any other account is refused with the
