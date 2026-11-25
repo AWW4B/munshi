@@ -1,0 +1,175 @@
+"""UniversaPOS FastAPI application."""
+import logging
+import secrets
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+
+from .db import init_db, connect, get_setting
+from .builder import BuilderError, purge_expired_archived_tables
+from .routers import auth, catalog, people, sales, inventory, expenses, misc
+from .routers import ai as ai_routes
+from .routers import builder as builder_routes
+from .routers import records as records_routes
+from .routers import cfields as cfields_routes
+from .routers import uploads as uploads_routes
+from .routers import reports as reports_routes
+from .routers import templates as templates_routes
+from .routers import public as public_routes
+from .routers import ext as ext_routes
+from .routers import setup as setup_routes
+from .routers import super as super_routes
+from .routers import agents as agents_routes
+from .routers import agentdist as agentdist_routes
+
+app = FastAPI(title="UniversaPOS", version="0.2.0")
+
+logger = logging.getLogger("universapos")
+
+# ---------------------------------------------------------------------------
+# Production HTTP security
+# ---------------------------------------------------------------------------
+MAX_BODY_BYTES = 25 * 1024 * 1024   # 25 MB covers 10 MB uploads with overhead
+
+
+class BodyTooLarge(Exception):
+    pass
+
+# The SPA is served same-origin; no external code origins are used.
+# style-src allows inline styles (React inline style attributes).
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
+       "object-src 'none'; base-uri 'self'; form-action 'self'; "
+       "frame-ancestors 'none'")
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    # request body size guard (413 before the app ever parses it)
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+        return JSONResponse(status_code=413,
+                            content={"detail": "Request is too large."})
+    # Content-Length is not a security boundary: clients may omit it or use
+    # chunked transfer encoding. Count the actual streamed body as well.
+    received = 0
+    original_receive = request.receive
+
+    async def limited_receive():
+        nonlocal received
+        message = await original_receive()
+        received += len(message.get("body", b""))
+        if received > MAX_BODY_BYTES:
+            raise BodyTooLarge()
+        return message
+
+    request._receive = limited_receive
+    # per-request correlation id (also returned to the client on 500s)
+    request_id = secrets.token_hex(8)
+    request.state.request_id = request_id
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy",
+                                "strict-origin-when-cross-origin")
+    response.headers.setdefault("Content-Security-Policy", CSP)
+    if request.url.scheme == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    # don't cache authenticated API responses
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+@app.exception_handler(BodyTooLarge)
+async def body_too_large_handler(request: Request, exc: BodyTooLarge):
+    return JSONResponse(status_code=413,
+                        content={"detail": "Request is too large."})
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Never leak tracebacks or SQL errors to clients; log them privately."""
+    request_id = getattr(request.state, "request_id", "?")
+    logger.exception("Unhandled error [request %s] %s %s",
+                     request_id, request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong on our side. "
+                           f"Reference: {request_id}"},
+    )
+
+
+@app.on_event("startup")
+def startup():
+    init_db()
+    # Retention job: permanently purge lists archived more than N days ago
+    # (setting: archive_retention_days, default 30). One auto-backup is
+    # taken before any purge batch.
+    conn = connect()
+    try:
+        try:
+            days = int(get_setting(conn, "archive_retention_days", "30") or 30)
+        except ValueError:
+            days = 30
+        purge_expired_archived_tables(conn, days)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@app.exception_handler(BuilderError)
+def builder_error_handler(request: Request, exc: BuilderError):
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+app.include_router(auth.router)
+app.include_router(super_routes.router)
+app.include_router(catalog.router)
+app.include_router(people.router)
+app.include_router(sales.router)
+app.include_router(inventory.router)
+app.include_router(expenses.router)
+app.include_router(expenses.users_router)
+app.include_router(misc.router)
+app.include_router(ai_routes.router)
+app.include_router(builder_routes.router)
+app.include_router(records_routes.router)
+app.include_router(cfields_routes.router)
+app.include_router(uploads_routes.router)
+app.include_router(reports_routes.router)
+app.include_router(templates_routes.router)
+app.include_router(public_routes.router)
+app.include_router(ext_routes.router)
+app.include_router(setup_routes.router)
+app.include_router(agents_routes.router)
+app.include_router(agents_routes.super_router)
+app.include_router(agentdist_routes.router)
+
+# --------------------------------------------------------------------------
+# Front-end (React SPA built with Vite into frontend/dist).
+# `npm run dev` in frontend/ serves the app on :5173 and proxies /api here;
+# in production the compiled bundle is served below, including the
+# history-API fallback so client-side routes work on refresh.
+# --------------------------------------------------------------------------
+DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+ASSETS_DIR = DIST_DIR / "assets"
+
+if ASSETS_DIR.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def spa(full_path: str):
+    """Serve the SPA shell; unknown paths fall back to index.html."""
+    if full_path.startswith("api/"):
+        return JSONResponse(status_code=404, content={"detail": "Not found"})
+    candidate = DIST_DIR / full_path
+    if full_path and candidate.is_file():
+        return FileResponse(candidate)
+    return FileResponse(DIST_DIR / "index.html")
+

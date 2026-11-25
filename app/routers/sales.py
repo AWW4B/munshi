@@ -1,0 +1,492 @@
+"""Sales: checkout, receipts, history, voids. All money lives here only."""
+from decimal import Decimal
+
+from fastapi import APIRouter, Body, Depends, Header, HTTPException
+
+from ..db import get_db, utcnow, next_counter
+from .. import audit, cfields
+from ..routers.deps import current_user, biz_id
+from ..security import role_of
+from ..services.money import allocate, db_number, money, number
+from ..services.operations import (begin_idempotent, finish_idempotent,
+                                   request_key, savepoint)
+from ..services.returns import (record_return_item, returned_quantities)
+
+router = APIRouter(prefix="/api/sales", tags=["sales"])
+ZERO = Decimal("0")
+
+
+def _manager(user):
+    role = user.get("role") or role_of(user)
+    if role not in ("owner", "manager", "superadmin"):
+        raise HTTPException(403, "Manager or owner permission is required.")
+
+
+def _sale_permissions(conn, payload, user, biz):
+    sensitive = number(payload.get("discount"), "Order discount", default=0) > 0
+    for raw in payload.get("items") or []:
+        if not isinstance(raw, dict):
+            continue
+        sensitive = sensitive or number(
+            raw.get("discount"), "Line discount", default=0) > 0
+        if raw.get("unit_price") is not None:
+            prod = conn.execute(
+                "SELECT sale_price FROM products WHERE id=? AND business_id=?",
+                (raw.get("product_id"), biz)).fetchone()
+            if prod and number(raw.get("unit_price"), "Unit price", default=0) != number(
+                    prod["sale_price"], "Sale price", default=0):
+                sensitive = True
+    if sensitive:
+        _manager(user)
+
+
+def _sale_totals(conn, payload, biz):
+    items_in = payload.get("items") or []
+    if not isinstance(items_in, list) or not items_in:
+        raise HTTPException(400, "Add at least one item to the sale.")
+    # A product must consume stock once, against its aggregate quantity. Keep
+    # one sale line per product and combine line discounts deterministically.
+    merged = {}
+    for raw in items_in:
+        if not isinstance(raw, dict):
+            raise HTTPException(400, "Each sale item must be an object.")
+        pid = raw.get("product_id")
+        prod = conn.execute(
+            "SELECT * FROM products WHERE id=? AND is_archived=0 "
+            "AND business_id=?", (pid, biz)).fetchone()
+        if not prod:
+            raise HTTPException(400, f"Product #{pid} not found.")
+        qty = number(raw.get("qty"), "Quantity", positive=True, default=0)
+        price = number(raw.get("unit_price") if raw.get("unit_price") is not None
+                       else prod["sale_price"], "Unit price", default=0)
+        disc = number(raw.get("discount"), "Line discount", default=0)
+        taxp = number(prod["tax_percent"], "Tax percent", default=0)
+        if pid in merged:
+            item = merged[pid]
+            if price != item["unit_price"]:
+                raise HTTPException(400, f"Duplicate lines for '{prod['name']}' "
+                                         "must use the same unit price.")
+            item["qty"] += qty
+            item["discount"] += disc
+        else:
+            merged[pid] = {"product": prod, "qty": qty, "unit_price": price,
+                           "discount": disc, "tax_percent": taxp}
+
+    items = list(merged.values())
+    bases = []
+    for item in items:
+        gross = item["qty"] * item["unit_price"]
+        if item["discount"] > gross:
+            raise HTTPException(400, f"Discount exceeds the line total for "
+                                     f"'{item['product']['name']}'.")
+        bases.append(gross - item["discount"])
+    subtotal = money(sum(bases, ZERO))
+    order_disc = money(number(payload.get("discount"), "Order discount", default=0))
+    if order_disc > subtotal:
+        raise HTTPException(400, "Order discount must be between 0 and the "
+                                 "subtotal.")
+
+    order_shares = allocate(order_disc, bases)
+    net_shares = allocate(subtotal - order_disc, bases)
+    raw_taxes = [net * item["tax_percent"] / Decimal("100")
+                 for net, item in zip(net_shares, items)]
+    tax_total = money(sum(raw_taxes, ZERO))
+    tax_shares = allocate(tax_total, raw_taxes)
+    for item, order_share, net, tax in zip(items, order_shares, net_shares, tax_shares):
+        item["order_discount"] = order_share
+        item["tax"] = tax
+        item["total"] = money(net + tax)
+    total = money(subtotal - order_disc + tax_total)
+    return items, subtotal, order_disc, tax_total, total
+
+
+def _customer_for_business(conn, customer_id, biz):
+    if customer_id in (None, ""):
+        return None
+    customer = conn.execute(
+        "SELECT id FROM customers WHERE id=? AND business_id=? AND is_archived=0",
+        (customer_id, biz)).fetchone()
+    if not customer:
+        raise HTTPException(400, "Customer not found for this business.")
+    return customer["id"]
+
+
+def _payment_inputs(payload):
+    payments = payload.get("payments") or []
+    if not isinstance(payments, list):
+        raise HTTPException(400, "Payments must be a list.")
+    result = []
+    for payment in payments:
+        if not isinstance(payment, dict):
+            raise HTTPException(400, "Each payment must be an object.")
+        amount = money(number(payment.get("amount"), "Payment amount",
+                              positive=True, default=0))
+        result.append({"method": payment.get("method") or "cash",
+                       "amount": amount,
+                       "reference": payment.get("reference") or ""})
+    return result
+
+
+@router.post("")
+def create_sale(payload: dict = Body(...), user=Depends(current_user),
+                conn=Depends(get_db), idempotency_key: str = Header(
+                    default="", alias="Idempotency-Key")):
+    biz = biz_id(user)
+    key = request_key(payload, idempotency_key)
+    with savepoint(conn):
+        replay = begin_idempotent(conn, biz, user["id"], "sale", key, payload)
+        if replay is not None:
+            return replay
+        _sale_permissions(conn, payload, user, biz)
+        items, subtotal, order_disc, tax_total, total = _sale_totals(
+            conn, payload, biz)
+        customer_id = _customer_for_business(conn, payload.get("customer_id"), biz)
+        payments = _payment_inputs(payload)
+        paid = money(sum((p["amount"] for p in payments), ZERO))
+        if paid < total and not payload.get("allow_partial"):
+            raise HTTPException(400, "Paid amount is less than the total. "
+                                     "Enable partial payment to leave a balance.")
+        status = "completed" if paid >= total else "partial"
+        change = money(paid - total) if paid >= total else money(0)
+        n = next_counter(conn, "receipt")
+        receipt_no = f"INV-{n:06d}"
+        cur = conn.execute(
+            "INSERT INTO sales(receipt_no, customer_id, user_id, business_id, "
+            "subtotal, discount, tax, total, paid, change_due, status, note, "
+            "created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (receipt_no, customer_id, user["id"], biz, db_number(subtotal),
+             db_number(order_disc), db_number(tax_total), db_number(total),
+             db_number(paid), db_number(change), status,
+             payload.get("note") or "", utcnow()))
+        sale_id = cur.lastrowid
+        for item in items:
+            product = item["product"]
+            qty = item["qty"]
+            conn.execute(
+                "INSERT INTO sale_items(sale_id, product_id, name_snapshot, qty, "
+                "unit_price, discount, tax, total, unit_cost, order_discount) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (sale_id, product["id"], product["name"], db_number(qty),
+                 db_number(item["unit_price"]), db_number(item["discount"]),
+                 db_number(item["tax"]), db_number(item["total"]),
+                 product["cost_price"], db_number(item["order_discount"])))
+            # The conditional delta is the availability check: no stale stock
+            # snapshot can make the quantity negative or oversell duplicates.
+            updated = conn.execute(
+                "UPDATE products SET stock_qty=stock_qty-?, updated_at=? "
+                "WHERE id=? AND business_id=? AND COALESCE(stock_qty,0)>=?",
+                (db_number(qty), utcnow(), product["id"], biz, db_number(qty)))
+            if not updated.rowcount:
+                current = conn.execute(
+                    "SELECT stock_qty FROM products WHERE id=? AND business_id=?",
+                    (product["id"], biz)).fetchone()
+                available = current["stock_qty"] if current else 0
+                raise HTTPException(400, f"Insufficient stock for "
+                                         f"'{product['name']}' (available {available}).")
+            conn.execute(
+                "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
+                "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
+                (product["id"], db_number(-qty), "sale", "sales", sale_id,
+                 user["id"], utcnow()))
+        for payment in payments:
+            conn.execute(
+                "INSERT INTO payments(sale_id, method, amount, reference, "
+                "created_at) VALUES(?,?,?,?,?)",
+                (sale_id, payment["method"], db_number(payment["amount"]),
+                 payment["reference"], utcnow()))
+        if payload.get("custom"):
+            cfields.save_cfield_values(conn, "sales", sale_id,
+                                       payload["custom"], user["id"])
+        audit.log(conn, user["id"], "create", "sale", sale_id,
+                  {"receipt_no": receipt_no, "total": db_number(total)})
+        response = get_sale(sale_id, user, conn)
+        finish_idempotent(conn, biz, user["id"], "sale", key, response)
+        return response
+
+
+@router.get("")
+def list_sales(q: str = "", page: int = 1, page_size: int = 25,
+               date_from: str = "", date_to: str = "",
+               user=Depends(current_user), conn=Depends(get_db)):
+    page_size = min(max(page_size, 1), 200)
+    where, params = ["s.business_id=?"], [biz_id(user)]
+    if q:
+        where.append("(s.receipt_no LIKE ? OR c.name LIKE ?)")
+        params += [f"%{q}%", f"%{q}%"]
+    if date_from:
+        where.append("s.created_at >= ?")
+        params.append(date_from)
+    if date_to:
+        where.append("s.created_at <= ?")
+        params.append(date_to + " 23:59:59")
+    wsql = " AND ".join(where)
+    total = conn.execute(
+        f"SELECT COUNT(*) c FROM sales s LEFT JOIN customers c "
+        f"ON c.id=s.customer_id WHERE {wsql}", params).fetchone()["c"]
+    rows = conn.execute(
+        f"SELECT s.*, c.name AS customer_name, u.display_name AS cashier "
+        f"FROM sales s LEFT JOIN customers c ON c.id=s.customer_id "
+        f"LEFT JOIN users u ON u.id=s.user_id WHERE {wsql} "
+        f"ORDER BY s.id DESC LIMIT ? OFFSET ?",
+        (*params, page_size, (page - 1) * page_size)).fetchall()
+    rows = [dict(r) for r in rows]
+    cfields.merge_cfields(conn, "sales", rows)
+    return {"items": rows, "total": total, "page": page, "page_size": page_size}
+
+
+@router.get("/cfields")
+def sale_cfields(user=Depends(current_user), conn=Depends(get_db)):
+    return {"fields": [cfields.cfield_dict(f)
+                       for f in cfields.cfields_for(conn, "sales")]}
+
+
+@router.get("/{sale_id}")
+def get_sale(sale_id: int, user=Depends(current_user), conn=Depends(get_db)):
+    s = conn.execute(
+        "SELECT s.*, c.name AS customer_name, u.display_name AS cashier "
+        "FROM sales s LEFT JOIN customers c ON c.id=s.customer_id "
+        "LEFT JOIN users u ON u.id=s.user_id "
+        "WHERE s.id=? AND s.business_id=?",
+        (sale_id, biz_id(user))).fetchone()
+    if not s:
+        raise HTTPException(404, "Sale not found")
+    sale = dict(s)
+    sale["items"] = [dict(r) for r in conn.execute(
+        "SELECT si.*, p.sku FROM sale_items si LEFT JOIN products p "
+        "ON p.id=si.product_id WHERE si.sale_id=?", (sale_id,))]
+    sale["payments"] = [dict(r) for r in conn.execute(
+        "SELECT * FROM payments WHERE sale_id=?", (sale_id,))]
+    cfields.merge_cfields(conn, "sales", [sale])
+    return sale
+
+
+@router.post("/{sale_id}/payments")
+def add_payment(sale_id: int, payload: dict = Body(...),
+                user=Depends(current_user), conn=Depends(get_db),
+                idempotency_key: str = Header(default="", alias="Idempotency-Key")):
+    """Record a payment without allowing concurrent requests to overpay."""
+    biz = biz_id(user)
+    key = request_key(payload, idempotency_key)
+    with savepoint(conn):
+        replay = begin_idempotent(conn, biz, user["id"], f"payment:{sale_id}", key, payload)
+        if replay is not None:
+            return replay
+        s = conn.execute("SELECT * FROM sales WHERE id=? AND business_id=?",
+                         (sale_id, biz)).fetchone()
+        if not s:
+            raise HTTPException(404, "Sale not found")
+        if s["returned_for"] is not None or s["status"] not in ("partial", "completed"):
+            raise HTTPException(400, f"A {s['status']} sale cannot take payments.")
+        amount = money(number(payload.get("amount"), "Payment amount",
+                              positive=True, default=0))
+        method = payload.get("method") or "cash"
+        # One conditional update serializes payment allocation. The payment
+        # row is inserted only after this update wins the remaining balance.
+        updated = conn.execute(
+            "UPDATE sales SET paid=ROUND(COALESCE(paid,0)+?,2), "
+            "status=CASE WHEN ROUND(COALESCE(paid,0)+?,2)>=ROUND(total,2) "
+            "THEN 'completed' ELSE 'partial' END "
+            "WHERE id=? AND business_id=? AND returned_for IS NULL "
+            "AND status IN ('partial','completed') "
+            "AND ROUND(COALESCE(paid,0)+?,2)<=ROUND(total,2)",
+            (db_number(amount), db_number(amount), sale_id, biz, db_number(amount)))
+        if not updated.rowcount:
+            current = conn.execute("SELECT * FROM sales WHERE id=? AND business_id=?",
+                                   (sale_id, biz)).fetchone()
+            balance = money(max(ZERO, number(current["total"], "Sale total", default=0)
+                                - number(current["paid"], "Paid amount", default=0)))
+            if balance <= 0:
+                raise HTTPException(400, "This sale is already fully paid.")
+            raise HTTPException(400, f"Payment exceeds the outstanding balance "
+                                     f"({balance}).")
+        conn.execute(
+            "INSERT INTO payments(sale_id, method, amount, reference, created_at) "
+            "VALUES(?,?,?,?,?)",
+            (sale_id, method, db_number(amount), payload.get("reference") or "",
+             utcnow()))
+        current = conn.execute("SELECT total,paid,status FROM sales WHERE id=?",
+                               (sale_id,)).fetchone()
+        new_paid = money(number(current["paid"], "Paid amount", default=0))
+        total = money(number(current["total"], "Sale total", default=0))
+        balance = money(max(ZERO, total - new_paid))
+        audit.log(conn, user["id"], "payment", "sale", sale_id,
+                  {"amount": db_number(amount), "method": method,
+                   "paid": db_number(new_paid), "status": current["status"]})
+        response = {"ok": True, "paid": db_number(new_paid),
+                    "status": current["status"], "balance": db_number(balance)}
+        finish_idempotent(conn, biz, user["id"], f"payment:{sale_id}", key, response)
+        return response
+
+
+@router.post("/{sale_id}/void")
+def void_sale(sale_id: int, user=Depends(current_user), conn=Depends(get_db)):
+    _manager(user)
+    biz = biz_id(user)
+    with savepoint(conn):
+        # Acquire SQLite's write lock before reading returned quantities.
+        conn.execute("UPDATE sales SET status=status WHERE id=? AND business_id=?",
+                     (sale_id, biz))
+        s = conn.execute("SELECT * FROM sales WHERE id=? AND business_id=?",
+                         (sale_id, biz)).fetchone()
+        if not s:
+            raise HTTPException(404, "Sale not found")
+        if s["returned_for"] is not None or s["status"] not in ("completed", "partial"):
+            raise HTTPException(400, f"A {s['status']} sale cannot be voided.")
+        original_items = conn.execute(
+            "SELECT * FROM sale_items WHERE sale_id=? ORDER BY id", (sale_id,)).fetchall()
+        returned = returned_quantities(conn, sale_id, original_items)
+        for item in original_items:
+            if not item["product_id"]:
+                continue
+            original = number(item["qty"], "Sale quantity", default=0)
+            remaining = max(ZERO, original - returned.get(item["id"], ZERO))
+            if remaining <= 0:
+                continue
+            conn.execute(
+                "UPDATE products SET stock_qty=stock_qty+?,updated_at=? "
+                "WHERE id=? AND business_id=?",
+                (db_number(remaining), utcnow(), item["product_id"], biz))
+            conn.execute(
+                "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
+                "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
+                (item["product_id"], db_number(remaining), "void", "sales", sale_id,
+                 user["id"], utcnow()))
+        conn.execute("UPDATE sales SET status='voided' WHERE id=? AND business_id=? "
+                     "AND returned_for IS NULL AND status IN ('completed','partial')",
+                     (sale_id, biz))
+        audit.log(conn, user["id"], "void", "sale", sale_id,
+                  {"receipt_no": s["receipt_no"], "total": s["total"]})
+    return {"ok": True}
+
+
+@router.post("/{sale_id}/return")
+def return_sale(sale_id: int, payload: dict = Body(...),
+                user=Depends(current_user), conn=Depends(get_db),
+                idempotency_key: str = Header(default="", alias="Idempotency-Key")):
+    """Return selected original lines with exact cumulative value allocation."""
+    _manager(user)
+    biz = biz_id(user)
+    key = request_key(payload, idempotency_key)
+    with savepoint(conn):
+        replay = begin_idempotent(conn, biz, user["id"], f"return:{sale_id}", key, payload)
+        if replay is not None:
+            return replay
+        # Serialize concurrent returns before reading cumulative quantities.
+        conn.execute("UPDATE sales SET status=status WHERE id=? AND business_id=?",
+                     (sale_id, biz))
+        s = conn.execute("SELECT * FROM sales WHERE id=? AND business_id=?",
+                         (sale_id, biz)).fetchone()
+        if not s:
+            raise HTTPException(404, "Sale not found")
+        if s["returned_for"] is not None or s["status"] not in ("completed", "partial"):
+            raise HTTPException(400, "Only active completed or partial sales can be returned.")
+        req_items = payload.get("items") or []
+        if not isinstance(req_items, list) or not req_items:
+            raise HTTPException(400, "Select at least one line to return.")
+        original_items = conn.execute("SELECT * FROM sale_items WHERE sale_id=? ORDER BY id",
+                                      (sale_id,)).fetchall()
+        sale_items = {row["id"]: row for row in original_items}
+        requested = {}
+        for raw in req_items:
+            if not isinstance(raw, dict) or raw.get("sale_item_id") not in sale_items:
+                raise HTTPException(400, "That line does not belong to this sale.")
+            item_id = raw["sale_item_id"]
+            qty = number(raw.get("qty"), "Return quantity", positive=True, default=0)
+            requested[item_id] = requested.get(item_id, ZERO) + qty
+
+        returned_by_item = returned_quantities(conn, sale_id, original_items)
+
+        bases = [number(si["qty"], "Sale quantity", default=0)
+                 * number(si["unit_price"], "Unit price", default=0)
+                 - number(si["discount"], "Line discount", default=0)
+                 for si in original_items]
+        order_discount = money(number(s["discount"], "Order discount", default=0))
+        if order_discount > money(sum(bases, ZERO)):
+            raise HTTPException(400, "The original sale has invalid discount totals.")
+        original_subtotal = money(number(s["subtotal"], "Sale subtotal", default=0))
+        net_shares = allocate(original_subtotal - order_discount, bases)
+        net_by_item = {si["id"]: net for si, net in zip(original_items, net_shares)}
+
+        lines, refund_net, refund_tax = [], ZERO, ZERO
+        for item_id, qty in requested.items():
+            si = sale_items[item_id]
+            original_qty = number(si["qty"], "Sale quantity", positive=True)
+            before = returned_by_item.get(si["id"], ZERO)
+            if before + qty > original_qty:
+                remaining = max(ZERO, original_qty - before)
+                raise HTTPException(
+                    400, f"Cannot return {qty} of '{si['name_snapshot']}': only "
+                         f"{remaining} remain un-returned.")
+            line_net = net_by_item[item_id]
+            line_tax = money(number(si["tax"], "Line tax", default=0))
+
+            def allocated(amount, cumulative_qty):
+                return money(amount * cumulative_qty / original_qty)
+
+            net = allocated(line_net, before + qty) - allocated(line_net, before)
+            tax = allocated(line_tax, before + qty) - allocated(line_tax, before)
+            refund_net += net
+            refund_tax += tax
+            lines.append({"si": si, "qty": qty, "refund": money(net),
+                          "tax": money(tax)})
+        refund_net, refund_tax = money(refund_net), money(refund_tax)
+        refund = money(refund_net + refund_tax)
+        if refund <= 0:
+            raise HTTPException(400, "Refund amount must be positive.")
+
+        # Never refund more than the amount actually collected, nor more than
+        # the original sale value when an overpayment was accepted at checkout.
+        previous = conn.execute(
+            "SELECT COALESCE(SUM(total),0) refunded FROM sales "
+            "WHERE returned_for=? AND status='returned'", (sale_id,)).fetchone()
+        refunded_before = money(-Decimal(str(previous["refunded"] or 0)))
+        original_total = money(number(s["total"], "Sale total", default=0))
+        paid = money(number(s["paid"], "Paid amount", default=0))
+        refundable_cap = min(original_total, max(ZERO, paid))
+        refundable = money(max(ZERO, refundable_cap - refunded_before))
+        if refund > refundable:
+            raise HTTPException(400, f"Refund exceeds the remaining paid amount "
+                                     f"({refundable}).")
+
+        n = next_counter(conn, "receipt")
+        receipt_no = f"RET-{n:06d}"
+        restock = payload.get("restock", True)
+        cur = conn.execute(
+            "INSERT INTO sales(receipt_no, customer_id, user_id, business_id, "
+            "subtotal, discount, tax, total, paid, change_due, status, note, "
+            "returned_for, created_at) VALUES(?,?,?,?,?,?,?,?,?,0,'returned',?,?,?)",
+            (receipt_no, s["customer_id"], user["id"], biz,
+             db_number(-refund_net), 0, db_number(-refund_tax), db_number(-refund),
+             db_number(-refund), payload.get("note") or "", sale_id, utcnow()))
+        ret_id = cur.lastrowid
+        for line in lines:
+            si = line["si"]
+            return_item = conn.execute(
+                "INSERT INTO sale_items(sale_id, product_id, name_snapshot, "
+                "qty, unit_price, discount, tax, total, unit_cost, order_discount) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (ret_id, si["product_id"], si["name_snapshot"], db_number(-line["qty"]),
+                 si["unit_price"], 0, db_number(-line["tax"]),
+                 db_number(-(line["refund"] + line["tax"])), si["unit_cost"], 0))
+            record_return_item(conn, return_item.lastrowid, si["id"], line["qty"])
+            if restock and si["product_id"]:
+                conn.execute(
+                    "UPDATE products SET stock_qty=stock_qty+?,updated_at=? "
+                    "WHERE id=? AND business_id=?",
+                    (db_number(line["qty"]), utcnow(), si["product_id"], biz))
+                conn.execute(
+                    "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
+                    "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
+                    (si["product_id"], db_number(line["qty"]), "return", "sales", ret_id,
+                     user["id"], utcnow()))
+        conn.execute(
+            "INSERT INTO payments(sale_id, method, amount, reference, created_at) "
+            "VALUES(?,?,?,?,?)",
+            (ret_id, payload.get("method") or "cash", db_number(-refund),
+             payload.get("reference") or "", utcnow()))
+        audit.log(conn, user["id"], "return", "sale", sale_id,
+                  {"return_sale": ret_id, "receipt_no": receipt_no,
+                   "refund": db_number(refund)})
+        response = get_sale(ret_id, user, conn)
+        finish_idempotent(conn, biz, user["id"], f"return:{sale_id}", key, response)
+        return response

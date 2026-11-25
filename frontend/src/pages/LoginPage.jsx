@@ -1,0 +1,124 @@
+import { useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { Button } from "../components/ui/Button";
+import { Spinner } from "../components/ui/Feedback";
+
+export default function LoginPage() {
+  const { status, signIn } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [shops, setShops] = useState([]); // set when username is ambiguous (409)
+  const [shopId, setShopId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  // 403 + agent_account: the username is an AI-only Agent account, which has
+  // no shop and therefore no POS login — explain where it does sign in.
+  const [agentAccount, setAgentAccount] = useState(false);
+
+  const redirectTo = location.state?.from ?? "/dashboard";
+
+  if (status === "loading") return <Spinner label="Starting…" />;
+  if (status === "authenticated") return <Navigate to={redirectTo} replace />;
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setAgentAccount(false);
+    setSubmitting(true);
+    try {
+      await signIn(username.trim(), password, shopId ? Number(shopId) : null);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      const detail = err?.payload?.detail ?? {};
+      if (detail?.agent_account) {
+        setAgentAccount(true);
+      } else {
+        setError(err.message);
+        if (err?.status === 409 && Array.isArray(detail?.shops)) {
+          setShops(detail.shops);
+        }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="login-screen">
+      <div className="login-card">
+        <div className="login-card__brand">Universa<em>POS</em></div>
+        <p className="muted">Local-first point of sale with a Business Builder</p>
+        {agentAccount && (
+          <div className="login-note" role="status">
+            <b>This account belongs to the AI Agent app, not the POS.</b>
+            <p>
+              AI-only accounts have no shop, so there is nothing to sign in to
+              here. On the computer where your POS database lives, open the
+              agent and sign in under <b>AI engine</b>:
+              {" "}<code>http://127.0.0.1:8765</code>
+            </p>
+            <p className="muted">
+              Running the platform? Supervise agents with the platform
+              administrator login, under <b>Admin → AI Agents</b>.
+            </p>
+            <Link to="/agent/signup" className="login-note__link">
+              Create an AI-only account <span aria-hidden>&#8594;</span>
+            </Link>
+          </div>
+        )}
+        {error && (
+          <div className="error-banner" role="alert">
+            <span>{error}</span>
+          </div>
+        )}
+        <form onSubmit={handleSubmit}>
+          <div className="field-group">
+            <label htmlFor="login-username">Username</label>
+            <input
+              id="login-username"
+              autoComplete="username"
+              autoFocus
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+            />
+          </div>
+          {shops.length > 0 && (
+            <div className="field-group">
+              <label htmlFor="login-shop">Your shop</label>
+              <select id="login-shop" value={shopId}
+                onChange={(event) => setShopId(event.target.value)} required>
+                <option value="">Select your shop…</option>
+                {shops.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="field-group">
+            <label htmlFor="login-password">Password</label>
+            <input
+              id="login-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </div>
+          <Button type="submit" size="lg" loading={submitting} className="login-card__submit">
+            Sign in
+          </Button>
+        </form>
+        <p className="muted login-card__hint">
+          New shop? <Link to="/signup">Register your shop</Link>
+        </p>
+        <p className="muted login-card__hint login-card__hint--tiny">
+          AI Agent customer? Sign in from the agent app on your shop computer —
+          an AI-only account has no POS shop.
+        </p>
+      </div>
+    </div>
+  );
+}
