@@ -1,0 +1,293 @@
+"""NL→SQL→answer pipeline with physical, request-scoped tenant enforcement."""
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import os
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Iterable
+
+from . import config, executor, language, observability, retriever, schema_kb, tenant, validator
+
+_docs_cache: OrderedDict[tuple, list[dict]] = OrderedDict()
+_docs_lock = threading.Lock()
+
+
+def _client(api_key: str | None = None, base_url: str | None = None):
+    key = config.OPENAI_API_KEY if api_key is None else api_key
+    if not key:
+        raise RuntimeError("OPENAI_API_KEY is not set. Export it or pass it from the integration.")
+    from openai import OpenAI
+
+    return OpenAI(api_key=key, base_url=config.OPENAI_BASE_URL if base_url is None else base_url)
+
+
+def database_fingerprint(conn, db_path: str) -> tuple:
+    """Invalidate on schema, main-file and WAL changes (mtime alone misses WAL)."""
+    stats = []
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            st = os.stat(db_path + suffix)
+            stats.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            stats.append(None)
+    try:
+        schema_version = conn.execute("PRAGMA main.schema_version").fetchone()[0]
+    except Exception:  # noqa: BLE001
+        schema_version = 0
+    return str(os.path.realpath(db_path)), schema_version, tuple(stats)
+
+
+def _docs(conn, fingerprint: tuple):
+    """Small bounded cache keyed by real path, tenant, schema and WAL state."""
+    with _docs_lock:
+        if fingerprint in _docs_cache:
+            docs = _docs_cache.pop(fingerprint)
+            _docs_cache[fingerprint] = docs
+            return docs
+    docs = schema_kb.build_docs(conn)
+    with _docs_lock:
+        _docs_cache[fingerprint] = docs
+        _docs_cache.move_to_end(fingerprint)
+        while len(_docs_cache) > config.DOCS_CACHE_MAX_ENTRIES:
+            _docs_cache.popitem(last=False)
+    return docs
+
+
+def llm(messages: list[dict], json_mode: bool = False, temperature: float = 0.0,
+        stage: str = "call", track: list | None = None, *, api_key: str | None = None,
+        base_url: str | None = None, model: str | None = None,
+        business_id: int | None = None, username: str | None = None) -> str:
+    """One tracked call using only request-scoped key/model/base URL settings."""
+    selected_model = model or config.OPENAI_MODEL
+    kwargs = {"model": selected_model, "messages": messages, "temperature": temperature}
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    t0 = time.time()
+    try:
+        res = _client(api_key, base_url).chat.completions.create(**kwargs)
+    except Exception as exc:
+        record = observability.log_llm_call(
+            stage=stage, model=selected_model, tokens_in=0, tokens_out=0,
+            latency_ms=int((time.time() - t0) * 1000), business_id=business_id,
+            username=username, error=str(exc)[:300],
+        )
+        if track is not None:
+            track.append(record)
+        raise
+    latency_ms = int((time.time() - t0) * 1000)
+    usage = getattr(res, "usage", None)
+    record = observability.log_llm_call(
+        stage=stage, model=getattr(res, "model", selected_model),
+        tokens_in=getattr(usage, "prompt_tokens", 0) or 0,
+        tokens_out=getattr(usage, "completion_tokens", 0) or 0,
+        latency_ms=latency_ms, business_id=business_id, username=username,
+    )
+    if track is not None:
+        track.append(record)
+    return res.choices[0].message.content
+
+
+def get_client(api_key: str | None = None, base_url: str | None = None):
+    return _client(api_key, base_url)
+
+
+def _date_block() -> str:
+    now = datetime.date.today()
+    yesterday = now - datetime.timedelta(days=1)
+    month_start = now.replace(day=1)
+    return (
+        f"Today: {now.isoformat()} ({now.strftime('%A')}); Yesterday: {yesterday.isoformat()}; "
+        f"This month: {month_start.isoformat()} to {now.isoformat()}; Current year: {now.year}."
+    )
+
+
+def _system_prompt(schema_block: str, biz: dict) -> str:
+    scope = (
+        f"CURRENT TENANT: '{biz['name']}' (business_id = {biz['id']}). "
+        "Every exposed table name is already a tenant-scoped TEMP view. Do not add or remove "
+        "tenant predicates to bypass it, never use main.<table>, and never query another business."
+    )
+    return f"""You are a senior SQLite data analyst for a multi-tenant point-of-sale (POS) system.
+The user may ask in English, Urdu script (اردو) or Roman Urdu. Use the glossary to understand Urdu terms.
+
+EXACT DATES: {_date_block()}
+
+{scope}
+
+APPROVED SCHEMA (these are the ONLY tenant-scoped views/columns that exist — never invent names):
+{schema_block}
+
+URDU / ROMAN-URDU GLOSSARY (term = english meaning):
+{language.glossary_block()}
+
+RULES:
+1. ONE read-only SELECT statement, SQLite syntax (date functions: date(), strftime()).
+2. Use ONLY unqualified view names and columns listed above. If missing, return {{"sql": null}}.
+3. Resolve IDs to human-readable names with LEFT JOIN where those views are listed.
+4. Wrap money/decimal output in ROUND(col, 2), including inside aggregates.
+5. Summary questions → aggregates; ranking questions → ORDER BY DESC + LIMIT; lists → LIMIT 200.
+6. "sales"/فروخت = sales.total; "stock"/اسٹاک = products.stock_qty; outstanding = customer balance.
+7. Products may have Urdu names — match with LIKE '%...%' where sensible.
+8. If the question cannot be answered, reply {{"sql": null, "reason": "why"}} in the user's language.
+
+OUTPUT: JSON only — {{"sql": "<one sqlite SELECT>", "reason": ""}} or {{"sql": null, "reason": "<why>"}}."""
+
+
+def _answer_prompt(lang: str) -> str:
+    return (
+        "You answer a shopkeeper's question about their POS data. "
+        f"Reply in {language.ANSWER_LANG[lang]} "
+        "Be brief, clear and friendly — no SQL jargon, no table names. "
+        "Format money cleanly. If rows are empty, say no matching data was found."
+    )
+
+
+def _usage(track: list) -> dict:
+    return {
+        "llm_calls": len(track),
+        "tokens_in": sum(r["tokens_in"] for r in track),
+        "tokens_out": sum(r["tokens_out"] for r in track),
+        "cost_usd": round(sum(r["cost_usd"] for r in track), 6),
+    }
+
+
+def ask(question: str, business_id: int | None = None,
+        username: str | None = None, *, db_path: str | None = None,
+        api_key: str | None = None, base_url: str | None = None,
+        model: str | None = None, allowed_tables: Iterable[str] | None = None) -> dict:
+    """Run one isolated request.
+
+    Integrations should pass session-derived business_id/username plus their
+    current DB path/key.  allowed_tables optionally narrows retrieval and the
+    physical authorizer for role permissions; denied system tables cannot be
+    re-enabled by it.
+    """
+    if not question or not question.strip():
+        raise ValueError("Empty question.")
+    if len(question) > config.MAX_QUESTION_CHARS:
+        raise ValueError(f"Question exceeds {config.MAX_QUESTION_CHARS} characters.")
+    if business_id is None:
+        raise ValueError("A business_id is required; cross-tenant queries are disabled.")
+
+    t0 = time.time()
+    lang = language.detect_language(question)
+    q_expanded = language.translate_terms(question)
+    track: list = []
+    conn = None
+    sql, tables, result = None, [], None
+    path = config.resolve_db_path(db_path)
+    role_scope = tuple(sorted({str(t) for t in allowed_tables})) if allowed_tables is not None else None
+
+    try:
+        conn = schema_kb.connect_ro(path)
+        views = tenant.apply_tenant_views(conn, business_id)
+        biz_list = schema_kb.businesses(conn)
+        biz = next((b for b in biz_list if b["id"] == int(business_id)), None)
+        if not biz:
+            raise ValueError("Business not found or not accessible.")
+
+        fingerprint = database_fingerprint(conn, path) + (int(business_id),)
+        role_hash = hashlib.sha256(repr(role_scope).encode()).hexdigest()[:16] if role_scope is not None else "all"
+        namespace = repr(fingerprint) + "|" + role_hash + "|" + (model or config.OPENAI_MODEL)
+        cache_key = observability.QueryCache.key(question, business_id, namespace)
+        cached_value = observability.CACHE.get(cache_key)
+        if cached_value is not None:
+            observability.CACHE.hit()
+            result = dict(cached_value)
+            result["cached"] = True
+            result["elapsed_ms"] = int((time.time() - t0) * 1000)
+            observability.log_request(
+                question=question, language=lang, business_id=business_id,
+                tables=result.get("tables") or [], sql=result.get("sql"),
+                answer_chars=len(result.get("answer") or ""), tokens_in=0,
+                tokens_out=0, cost_usd=0.0, latency_ms=result["elapsed_ms"],
+                cached=True, username=username,
+            )
+            return result
+
+        docs = _docs(conn, fingerprint)
+        if role_scope is not None:
+            permitted = {t for t in role_scope if t in views and not tenant.is_hidden_table(t)}
+            docs = [d for d in docs if d["kind"] == "joins" or d.get("table") in permitted]
+        allowed, selected_docs = retriever.select_tables(q_expanded, docs)
+        if not allowed:
+            raise ValueError("The current role has no tables available for this question.")
+        tables = sorted(allowed)
+        schema_block = "\n\n".join(d["text"] for d in selected_docs)
+        msgs = [
+            {"role": "system", "content": _system_prompt(schema_block, biz)},
+            {"role": "user", "content": f"Question (original): {question}\nQuestion (term-expanded): {q_expanded}"},
+        ]
+
+        cols, rows = [], []
+        for attempt in range(2):
+            out = json.loads(llm(
+                msgs, json_mode=True, stage=f"sql-gen#{attempt + 1}", track=track,
+                api_key=api_key, base_url=base_url, model=model,
+                business_id=business_id, username=username,
+            ))
+            if not out.get("sql"):
+                result = {
+                    "answer": out.get("reason") or "No answer.", "sql": None,
+                    "columns": [], "rows": [], "language": lang, "tables": [],
+                    "elapsed_ms": int((time.time() - t0) * 1000), "usage": _usage(track),
+                }
+                _finish_request(question, lang, business_id, result, track, False, t0, username)
+                observability.CACHE.put(cache_key, result)
+                return {**result, "cached": False}
+            try:
+                sql = validator.validate(out["sql"], allowed)
+                cols, rows = executor.execute(conn, sql, allowed)
+                break
+            except Exception as exc:  # one bounded retry with a sanitized SQL error
+                if attempt == 1:
+                    raise
+                msgs += [
+                    {"role": "assistant", "content": json.dumps(out)},
+                    {"role": "user", "content": f"That SQL failed: {str(exc)[:300]}. Fix it and reply JSON again."},
+                ]
+
+        answer = llm([
+            {"role": "system", "content": _answer_prompt(lang)},
+            {"role": "user", "content": f"Question: {question}\nColumns: {cols}\nRows (first 50): {rows[:50]}"},
+        ], stage="answer", track=track, api_key=api_key, base_url=base_url,
+            model=model, business_id=business_id, username=username)
+        result = {
+            "answer": answer, "sql": sql, "columns": cols, "rows": rows,
+            "language": lang, "tables": tables,
+            "elapsed_ms": int((time.time() - t0) * 1000), "usage": _usage(track),
+        }
+        _finish_request(question, lang, business_id, result, track, False, t0, username)
+        observability.CACHE.put(cache_key, result)
+        return {**result, "cached": False}
+    except Exception as exc:
+        # Covers SQL generation, execution, answer generation and all early failures.
+        usage = _usage(track)
+        observability.log_request(
+            question=question, language=lang, business_id=business_id,
+            tables=tables, sql=sql, answer_chars=len((result or {}).get("answer") or ""),
+            tokens_in=usage["tokens_in"], tokens_out=usage["tokens_out"],
+            cost_usd=usage["cost_usd"], latency_ms=int((time.time() - t0) * 1000),
+            cached=False, error=str(exc)[:300], username=username,
+        )
+        raise
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _finish_request(question, lang, business_id, result, track, cached, t0,
+                    username=None) -> None:
+    usage = result.get("usage") or _usage(track)
+    observability.log_request(
+        question=question, language=lang, business_id=business_id,
+        tables=result.get("tables") or [], sql=result.get("sql"),
+        answer_chars=len(result.get("answer") or ""),
+        tokens_in=usage["tokens_in"], tokens_out=usage["tokens_out"],
+        cost_usd=usage["cost_usd"], latency_ms=result["elapsed_ms"],
+        cached=cached, username=username,
+    )
