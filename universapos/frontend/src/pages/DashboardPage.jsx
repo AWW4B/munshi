@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { endpoints } from "../api/endpoints";
 import { useResource } from "../hooks/useResource";
+import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
 import { ErrorBanner } from "../components/ui/Feedback";
 import { Icon } from "../components/ui/Icon";
@@ -82,6 +83,9 @@ function RevenueChart({ items, money }) {
 export default function DashboardPage() {
   const { money } = useSettings();
   const [rangeDays, setRangeDays] = useState(14);
+  const { user } = useAuth();
+  // Cashiers may not see profit; showing them zeros would read as a real figure.
+  const seesProfit = user?.role !== "cashier";
 
   const dash = useResource(() => endpoints.dashboard());
   const summary = useResource(() =>
@@ -143,6 +147,7 @@ export default function DashboardPage() {
           <div className="kpi__value">{money(data.sales_month)}</div>
           <div className="kpi__hint muted">Sales to date</div>
         </div>
+        {seesProfit && (<>
         <div className="card kpi">
           <div className="kpi__label"><Icon name="stock" size={16} /> Gross profit · 30d</div>
           <div className="kpi__value">
@@ -161,6 +166,7 @@ export default function DashboardPage() {
             Expenses {summary.loading ? "" : money(summaryData?.expenses ?? 0)}
           </div>
         </div>
+        </>)}
       </KpiGrid>
 
       <section className="card">

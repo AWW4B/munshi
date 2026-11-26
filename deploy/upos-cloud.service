@@ -1,0 +1,32 @@
+[Unit]
+Description=Universal POS online service (identity, agent access, model proxy, metadata logs)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=uposcloud
+Group=uposcloud
+WorkingDirectory=/opt/upos-cloud
+EnvironmentFile=/etc/upos-cloud/service.env
+ExecStart=/opt/upos-cloud/venv/bin/python -u service.py
+Restart=on-failure
+RestartSec=5s
+
+MemoryHigh=180M
+MemoryMax=240M
+Environment=MALLOC_ARENA_MAX=2
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
-import { SITE } from "../lib/site";
+import { LOCAL_SHOP, SITE } from "../lib/site";
+import { api } from "../api/client";
 
 export default function LoginPage() {
   const { status, signIn } = useAuth();
@@ -21,8 +22,19 @@ export default function LoginPage() {
 
   const redirectTo = location.state?.from ?? "/dashboard";
 
+  // A new installation has only the built-in business (#1): go to shop creation.
+  const [noShopYet, setNoShopYet] = useState(false);
+  useEffect(() => {
+    if (!LOCAL_SHOP) return;
+    api.get("/api/auth/shops").then(
+      (d) => setNoShopYet((d.shops ?? []).every((shop) => shop.id === 1)),
+      () => {}, // the sign-in form reports an unreachable server itself
+    );
+  }, []);
+
   if (status === "loading") return <Spinner label="Starting…" />;
   if (status === "authenticated") return <Navigate to={redirectTo} replace />;
+  if (noShopYet) return <Navigate to="/signup" replace />;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -50,7 +62,7 @@ export default function LoginPage() {
   return (
     <div className="login-screen">
       <div className="login-card">
-        <div className="login-card__brand">Universa<em>POS</em></div>
+        <div className="login-card__brand">Universal <em>POS</em> System</div>
         <p className="muted">Local-first point of sale with a Business Builder</p>
         {agentAccount && (
           <div className="login-note" role="status">
@@ -112,9 +124,11 @@ export default function LoginPage() {
             Sign in
           </Button>
         </form>
-        <p className="muted login-card__hint">
-          New shop? <a href={`${SITE}/signup`}>Register your shop</a>
-        </p>
+        {!LOCAL_SHOP && (
+          <p className="muted login-card__hint">
+            New shop? <Link to="/signup">Create your shop</Link>
+          </p>
+        )}
         <p className="muted login-card__hint login-card__hint--tiny">
           AI Agent customer? Sign in from the agent app on your shop computer —
           an AI-only account has no POS shop.

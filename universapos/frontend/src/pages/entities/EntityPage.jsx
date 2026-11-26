@@ -9,6 +9,7 @@ import { Button } from "../../components/ui/Button";
 import { formatCell } from "../../lib/format";
 import { ENTITIES, buildEntityPayload } from "./entityConfig";
 import { EntityFormDialog } from "./EntityFormDialog";
+import { CustomerLedger } from "./CustomerLedger";
 
 /** Generic list screen for the fixed core entities (products, people). */
 export default function EntityPage({ entityKey }) {
@@ -37,6 +38,8 @@ export default function EntityPage({ entityKey }) {
   const total = data?.total ?? 0;
   const pageSize = data?.page_size ?? 25;
   const customColumns = Object.keys(records[0]?.custom ?? {});
+
+  const [ledgerFor, setLedgerFor] = useState(null);
 
   const handleArchive = async (record) => {
     const label = record.name ?? `#${record.id}`;
@@ -102,6 +105,9 @@ export default function EntityPage({ entityKey }) {
                   <td key={column}>{formatCell(record.custom?.[column])}</td>
                 ))}
                 <td onClick={(event) => event.stopPropagation()}>
+                  {entityKey === "customers" && (
+                    <Button variant="ghost" size="sm" onClick={() => setLedgerFor(record.id)}>Ledger</Button>
+                  )}
                   <Button variant="ghost" size="sm" onClick={() => setEditing(record.id)}>
                     Edit
                   </Button>
@@ -130,6 +136,13 @@ export default function EntityPage({ entityKey }) {
             toast.success("Saved");
             refetch();
           }}
+        />
+      )}
+      {ledgerFor && (
+        <CustomerLedger
+          customerId={ledgerFor}
+          onClose={() => setLedgerFor(null)}
+          onChanged={refetch}
         />
       )}
     </>

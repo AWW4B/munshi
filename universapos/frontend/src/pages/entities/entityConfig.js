@@ -38,7 +38,6 @@ export const ENTITIES = {
       { key: "email", label: "Email", type: "text" },
       { key: "tax_number", label: "Tax number", type: "text" },
       { key: "address", label: "Address", type: "textarea" },
-      { key: "balance", label: "Balance", type: "number" },
     ],
   },
   suppliers: {
@@ -53,7 +52,6 @@ export const ENTITIES = {
       { key: "phone", label: "Phone", type: "text" },
       { key: "email", label: "Email", type: "text" },
       { key: "address", label: "Address", type: "textarea" },
-      { key: "balance", label: "Balance", type: "number" },
     ],
   },
 };

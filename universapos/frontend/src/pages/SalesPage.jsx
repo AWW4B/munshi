@@ -189,9 +189,9 @@ export default function SalesPage() {
             <strong>Total:</strong> {money(detail.total)} · <strong>Paid:</strong> {money(detail.paid)} ·{" "}
             <strong>Change:</strong> {money(detail.change_due)}
           </p>
-          {detail.status === "partial" && detail.total > detail.paid && (
+          {detail.status === "partial" && detail.balance > 0 && (
             <div className="field-group">
-              <label>Record a payment against the balance ({money(detail.total - detail.paid)})</label>
+              <label>Record a payment against the balance ({money(detail.balance)})</label>
               <div className="row">
                 <input
                   type="number"
@@ -209,7 +209,7 @@ export default function SalesPage() {
             <Button variant="ghost" onClick={() => setPrintingSaleId(detail.id)}>
               Print receipt
             </Button>
-            {detail.status === "completed" && (
+            {["completed", "partial"].includes(detail.status) && (
               <Button variant="ghost" onClick={() => setReturning(!returning)}>
                 {returning ? "Cancel return" : "Return items"}
               </Button>

@@ -1,0 +1,23 @@
+/* The first screen. Same colours as the shop screen the computer serves (universapos/app/mobile/app.css). */
+:root { --ink: #0b0d1f; --ink-2: #4a5266; --blue: #12406a; --paper: #faf7ec; --rule: #c9c2aa; --err: #8a0020; --ok: #1c6b45; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+main { padding: 0 20px 48px; }
+/* The blue band sits under the status bar, whose icons are white. */
+h1 { margin: 0 -20px 16px; padding: calc(40px + env(safe-area-inset-top)) 20px 14px; background: var(--blue); color: #fff; font-size: 20px; }
+p { margin: 8px 0; color: var(--ink-2); }
+.lead { font-size: 18px; color: var(--ink); }
+.hint { font-size: 14px; }
+.error { color: var(--err); }
+.ok { color: var(--ok); }
+ol { padding-inline-start: 20px; } li { margin: 6px 0; }
+button { font: inherit; font-weight: 600; width: 100%; padding: 13px 16px; margin-top: 12px; border: 1px solid var(--blue); border-radius: 10px; background: var(--blue); color: #fff; }
+button.danger { background: transparent; border-color: var(--err); color: var(--err); }
+button:disabled { opacity: .5; }
+.box { border: 1px solid var(--rule); border-radius: 12px; background: #fff; padding: 14px 16px; margin-top: 12px; }
+details { margin-top: 18px; } summary { cursor: pointer; color: var(--ink-2); padding: 8px 0; }
+label { display: block; margin: 10px 0; font-weight: 600; }
+input { display: block; width: 100%; font: inherit; padding: 11px; margin-top: 4px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
+:focus-visible { outline: 3px solid #d08b00; outline-offset: 2px; }
+#message { min-height: 1.5em; margin-top: 14px; }
+[hidden] { display: none !important; }

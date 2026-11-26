@@ -1,6 +1,7 @@
 """Shared FastAPI dependencies: current user, owner gate, table permissions."""
 from contextvars import ContextVar
 import json
+import os
 import re
 
 from fastapi import Depends, HTTPException, Request
@@ -22,10 +23,16 @@ async def current_user(request: Request):
     _acting_biz.set(None)
     if maintenance_active():
         raise HTTPException(503, "Database recovery is in progress.")
-    try:
-        user = get_current_user(request)
-    except AuthError:
-        raise HTTPException(401, "Please sign in.")
+    if "pos_phone" in request.scope:
+        # On the phone listener the certificate is the only identity; cookies mean nothing there.
+        user = request.scope.get("pos_phone_user")
+        if not user:
+            raise HTTPException(401, "This phone is not connected to the shop any more.")
+    else:
+        try:
+            user = get_current_user(request)
+        except AuthError:
+            raise HTTPException(401, "Please sign in.")
     if maintenance_active():
         raise HTTPException(503, "Database recovery is in progress.")
     if role_of(user) == "superadmin":
@@ -58,6 +65,15 @@ def super_only(user=Depends(current_user)):
     """Platform super admin gate (tenant management, cross-tenant overview)."""
     if role_of(user) != "superadmin":
         raise HTTPException(403, "Only the platform super admin can do this.")
+    return user
+
+
+def backup_admin(user=Depends(current_user)):
+    """Who may back up, download and restore. On a Shop PC the database is that
+    one shop's, so its Owner; on a shared server only the platform admin."""
+    allowed = ("owner", "superadmin") if os.environ.get("POS_LOCAL") else ("superadmin",)
+    if role_of(user) not in allowed:
+        raise HTTPException(403, "Only the Owner can manage backups.")
     return user
 
 

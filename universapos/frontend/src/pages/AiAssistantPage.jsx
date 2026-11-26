@@ -1,6 +1,12 @@
+import { useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { endpoints } from "../api/endpoints";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { operate } from "../lib/operator";
+import { readPage } from "../lib/pageContext";
+import { lastPage } from "../components/assistant/AssistantDock";
+import { readHistory, writeHistory } from "../lib/assistantHistory";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
 
@@ -21,11 +27,22 @@ const SAMPLES = [
 ];
 
 
-export default function AiAssistantPage() {
+/** The assistant. `docked` is the small panel available on every screen. */
+export default function AiAssistantPage({ docked = false, autoListen = false }) {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
   const isOwner = user?.role === "owner" || user?.role === "superadmin";
   const [status, setStatus] = useState(null);
-  const [msgs, setMsgs] = useState([]); // {role:'user'|'ai'|'err', text, sql?, meta?}
+  // {role:'user'|'ai'|'err', text, sql?, meta?}; written through to the history, so it
+  // is still there after the assistant has moved to another screen and back.
+  const [msgs, setShown] = useState(() => readHistory(user?.id));
+  const setMsgs = (change) => {
+    const next = change(readHistory(user?.id));
+    writeHistory(user?.id, next);
+    setShown(next);
+  };
+  const voiceRef = useRef(false); // the last question was spoken
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [keyInput, setKeyInput] = useState("");
@@ -36,6 +53,7 @@ export default function AiAssistantPage() {
   const scrollRef = useRef(null);
   const recorderRef = useRef(null);
   const audioRef = useRef(null);
+  const speechRef = useRef(0);
 
   const loadStatus = () => endpoints.aiStatus().then(setStatus).catch(() => setStatus(null));
   useEffect(() => { loadStatus(); }, []);
@@ -52,24 +70,84 @@ export default function AiAssistantPage() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [msgs, busy]);
 
-  async function ask(text) {
+  const [requesting, setRequesting] = useState(false);
+  async function requestAccess() {
+    setRequesting(true);
+    try {
+      await endpoints.aiRequestAccess();
+    } catch (err) {
+      setMsgs((m) => [...m, { role: "err", text: err.message }]);
+    }
+    await loadStatus();
+    setRequesting(false);
+  }
+
+  // A real navigation in this window; the pause lets the reply be read first.
+  function follow(res) {
+    if (res.path) setTimeout(() => navigate(res.path), 1200);
+  }
+
+  async function perform(res) {
+    let ok = true;
+    let reason = "";
+    const finished = [];
+    try {
+      await operate(res.steps, navigate, (note) => finished.push(note));
+    } catch (err) {
+      ok = false;
+      reason = err.message;
+      if (finished.length) reason += ` Already done: ${finished.join("; ")}.`;
+    }
+    endpoints.aiOperated(ok).catch(() => {});
+    const text = ok ? res.done_text : `${res.failed_text} ${reason}`;
+    setMsgs((m) => [...m, { role: ok ? "ai" : "err", text }]);
+    if (ok) toast.success(text);
+    else toast.error(text);
+  }
+
+  async function settle(res) {
+    setMsgs((m) => [...m.filter((x) => x.role !== "pending"),
+      { role: "ai", text: res.answer, sql: res.sql, meta: res.meta, actionId: res.action_id }]);
+    if (voiceRef.current) say(res.answer);
+    if (res.tool === "operate") await perform(res);
+    else follow(res);
+  }
+
+  async function decide(actionId, accept) {
+    if (busy) return;
+    setBusy(true);
+    // Buttons go away at once, so one proposal cannot be sent twice.
+    setMsgs((m) => m.map((x) => (x.actionId === actionId ? { ...x, actionId: null } : x)));
+    try {
+      await settle(await endpoints.aiConfirm(actionId, accept));
+    } catch (err) {
+      setMsgs((m) => [...m, { role: "err", text: err?.message || "Request failed. Check the records before trying again." }]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function ask(text, spoken = false) {
+    voiceRef.current = spoken;
+    stopSpeaking();
     const question = (text ?? q).trim();
-    if (!question || busy || !ready) return;
+    if (!question || busy) return;
     setQ("");
     setMsgs((m) => [...m, { role: "user", text: question }, { role: "pending" }]);
     setBusy(true);
     try {
-      const res = await endpoints.aiAsk(question);
+      // On the assistant's own page, "this screen" means the one the person came from.
+      const page = docked ? readPage() : lastPage();
+      const res = await endpoints.aiAsk(question, page);
       const usage = res.usage || {};
       const meta = [
         res.elapsed_ms ? `${res.elapsed_ms} ms` : null,
         res.cached ? "cached" : null,
         usage.cost_usd != null ? `${usage.tokens_in ?? 0}+${usage.tokens_out ?? 0} tok · $${usage.cost_usd.toFixed(6)}` : null,
       ].filter(Boolean).join(" · ");
-      setMsgs((m) => [...m.slice(0, -1),
-        { role: "ai", text: res.answer, sql: res.sql, meta }]);
+      await settle({ ...res, meta });
     } catch (err) {
-      setMsgs((m) => [...m.slice(0, -1), { role: "err", text: err?.message || "Request failed." }]);
+      setMsgs((m) => [...m.filter((x) => x.role !== "pending"), { role: "err", text: err?.message || "Request failed." }]);
     } finally {
       setBusy(false);
     }
@@ -78,6 +156,7 @@ export default function AiAssistantPage() {
   // ---- voice question (STT): MediaRecorder → /api/ai/transcribe → auto-ask --
   async function toggleMic() {
     if (!ready) return;
+    stopSpeaking(); // speaking over the assistant interrupts it
     if (recorderRef.current && recorderRef.current.state === "recording") {
       recorderRef.current.stop();
       return;
@@ -96,8 +175,18 @@ export default function AiAssistantPage() {
         fd.append("file", blob, "question.webm");
         setTranscribing(true);
         try {
-          const { text } = await endpoints.aiTranscribe(fd);
-          if (text) { setQ(text); ask(text); }
+          const { text, confidence } = await endpoints.aiTranscribe(fd);
+          if (!text) {
+            setMsgs((m) => [...m, { role: "err", text: "I did not catch that. Please say it again." }]);
+          } else if (confidence !== null && confidence < 0.6) {
+            // Unsure speech is read back and waits for the person.
+            setQ(text);
+            const check = `I may have misheard: "${text}". Check it, then press Ask.`;
+            setMsgs((m) => [...m, { role: "ai", text: check }]);
+            say(check);
+          } else {
+            ask(text, true);
+          }
         } catch (err) {
           setMsgs((m) => [...m, { role: "err", text: `🎙 ${err?.message || "Transcription failed."}` }]);
         } finally {
@@ -111,24 +200,46 @@ export default function AiAssistantPage() {
     }
   }
 
-  // ---- spoken answer (TTS): /api/ai/tts → blob → play -----------------------
-  async function speak(idx, text) {
-    if (audioRef.current && !audioRef.current.paused) {
-      audioRef.current.pause();
-      setSpeakingIdx(null);
-      return;
-    }
-    setSpeakingIdx(idx);
-    try {
-      const blob = await endpoints.aiTts(text);
-      audioRef.current = new Audio(URL.createObjectURL(blob));
-      audioRef.current.onended = () => setSpeakingIdx(null);
-      await audioRef.current.play();
-    } catch (err) {
-      setSpeakingIdx(null);
-      setMsgs((m) => [...m, { role: "err", text: `🔊 ${err?.message || "Speech failed."}` }]);
-    }
+  // ---- spoken answer (TTS) -------------------------------------------------
+  // Spoken sentence by sentence: the first starts playing while the rest are made.
+  function stopSpeaking() {
+    speechRef.current += 1;
+    audioRef.current?.pause();
+    audioRef.current = null;
+    setSpeakingIdx(null);
   }
+
+  async function say(text, index = -1) {
+    if (!ready) return;
+    stopSpeaking();
+    const run = speechRef.current;
+    const sentences = (text.match(/[^.!?۔؟\n]+(?:[.!?۔؟]+(?=\s|$)|\n|$)|[^\n]+?(?=\n|$)/g) ?? [text])
+      .map((part) => part.trim()).filter(Boolean).slice(0, 6);
+    setSpeakingIdx(index);
+    try {
+      let upcoming = endpoints.aiTts(sentences[0]);
+      for (let i = 0; i < sentences.length; i += 1) {
+        const blob = await upcoming;
+        if (run !== speechRef.current) return;
+        if (i + 1 < sentences.length) upcoming = endpoints.aiTts(sentences[i + 1]);
+        const audio = new Audio(URL.createObjectURL(blob));
+        audioRef.current = audio;
+        await new Promise((resolve, reject) => {
+          audio.onended = resolve;
+          audio.onpause = resolve;
+          audio.onerror = reject;
+          audio.play().catch(reject);
+        });
+        URL.revokeObjectURL(audio.src);
+        if (run !== speechRef.current) return;
+      }
+    } catch (err) {
+      toast.error(err?.message || "The reply could not be spoken.");
+    }
+    if (run === speechRef.current) setSpeakingIdx(null);
+  }
+
+  const speak = (index, text) => (speakingIdx === index ? stopSpeaking() : say(text, index));
 
   async function saveKey() {
     if (!keyInput.trim()) return;
@@ -145,8 +256,20 @@ export default function AiAssistantPage() {
   }
 
   const ready = Boolean(status?.enabled && status?.key_set);
+
+  // The floating microphone button opens the panel already listening.
+  const listened = useRef(false);
+  useEffect(() => {
+    if (autoListen && ready && !listened.current) {
+      listened.current = true;
+      toggleMic();
+    }
+  }, [autoListen, ready]);
   const badge = !status
     ? { tone: "wait", text: "Checking..." }
+    : status.access && !status.enabled
+      ? { tone: status.access === "pending" ? "warn" : "bad",
+          text: { offline: "Offline", pending: "Waiting for approval" }[status.access] ?? "Access needed" }
     : !status.enabled
       ? { tone: "bad", text: "Engine offline" }
       : !status.key_set
@@ -154,7 +277,8 @@ export default function AiAssistantPage() {
         : { tone: "ok", text: status.model ? "Ready - " + status.model : "Ready" };
 
   return (
-    <div className="ai-shell">
+    <div className={docked ? "ai-shell ai-shell--docked" : "ai-shell"}>
+      {!docked && (
       <header className="page-head ai-head">
         <div className="page-head__main">
           <h2>AI Assistant</h2>
@@ -168,15 +292,22 @@ export default function AiAssistantPage() {
           {badge.text}
         </span>
       </header>
+      )}
+      {docked && <span className={"ai-status ai-status--" + badge.tone} role="status">
+        <span className="ai-status__dot" aria-hidden="true" />{badge.text}</span>}
+      {docked && status && !status.enabled && (
+        <p className="muted" role="status">
+          Voice and data questions need approved online access (see AI Assistant). Typed commands work.
+        </p>
+      )}
 
-      {status && !status.enabled && (
+      {!docked && status && !status.enabled && (
         <div className="ai-banner ai-banner--danger" role="alert">
           <span className="ai-banner__mark" aria-hidden="true">!</span>
           <div className="ai-banner__body">
-            <strong>AI engine not available.</strong>{" "}
+            <strong>Questions are unavailable.</strong>{" "}
             {status.reason || "The optional pos-ai package is missing."}{" "}
-            Check that the optional <code>pos-ai</code> engine is installed next
-            to the POS app and enabled, then restart the server.
+            Commands such as &quot;open stock&quot; or &quot;help&quot; still work.
           </div>
         </div>
       )}
@@ -193,7 +324,20 @@ export default function AiAssistantPage() {
         </div>
       )}
 
-      {usage?.totals && (
+      {!docked && status?.access && !status.enabled && (
+        <div className="ai-setup">
+          <div className="ai-setup__row">
+            {isOwner && ["not_requested", "denied", "revoked"].includes(status.access) && (
+              <Button variant="primary" size="sm" onClick={requestAccess} disabled={requesting}>
+                {requesting ? <Spinner size={14} /> : "Request access"}
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={loadStatus}>Check again</Button>
+          </div>
+        </div>
+      )}
+
+      {!docked && usage?.totals && (
         <div className="ai-usage">
           <strong>
             {user?.role === "superadmin"
@@ -250,7 +394,7 @@ export default function AiAssistantPage() {
           ) : (
             <div key={i} dir="auto"
               className={"ai-msg ai-msg--" + (m.role === "user" ? "user" : m.role === "err" ? "err" : "ai")}>
-              {m.text}
+              <span style={{ whiteSpace: "pre-line" }}>{m.text}</span>
               {m.sql && (
                 <details>
                   <summary>SQL used{m.meta ? " - " + m.meta : ""}</summary>
@@ -260,7 +404,15 @@ export default function AiAssistantPage() {
               {!m.sql && m.role === "ai" && m.meta && (
                 <div className="ai-msg__meta">{m.meta}</div>
               )}
-              {m.role === "ai" && (
+              {m.actionId && i === msgs.length - 1 && (
+                <div className="ai-setup__row" dir="ltr">
+                  <Button variant="primary" size="sm" disabled={busy}
+                    onClick={() => decide(m.actionId, true)}>Confirm</Button>
+                  <Button variant="ghost" size="sm" disabled={busy}
+                    onClick={() => decide(m.actionId, false)}>Cancel</Button>
+                </div>
+              )}
+              {m.role === "ai" && ready && (
                 <button type="button" className="ai-speak" dir="ltr"
                   onClick={() => speak(i, m.text)}>
                   {speakingIdx === i ? "Stop" : "Sunao"}
@@ -272,12 +424,12 @@ export default function AiAssistantPage() {
       </div>
 
       <div className="ai-composer">
-        <div className="ai-chips" aria-label="Sample questions">
+        {!docked && <div className="ai-chips" aria-label="Sample questions">
           {SAMPLES.map((s) => (
             <button key={s} type="button" className="ai-chip" dir="auto"
               disabled={!ready || busy} onClick={() => ask(s)}>{s}</button>
           ))}
-        </div>
+        </div>}
 
         <form className="ai-form" onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <textarea
@@ -285,14 +437,13 @@ export default function AiAssistantPage() {
             value={q}
             placeholder={ready
               ? "Ask here... / یہاں پوچھیں...  (Enter to send)"
-              : "AI unavailable - see the notice above"}
+              : "Type a command, for example: open stock"}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
             }}
             dir="auto"
             rows={1}
-            disabled={!ready}
           />
           <button type="button" className={"ai-mic" + (recording ? " ai-mic--rec" : "")}
             title="Voice question (Urdu/English)" aria-label="Ask by voice"
@@ -300,7 +451,7 @@ export default function AiAssistantPage() {
             {transcribing ? "..." : recording ? "\u25A0" : "\uD83C\uDFA7"}
           </button>
           <Button variant="primary" onClick={() => ask()}
-            disabled={!ready || busy || !q.trim()}>
+            disabled={busy || !q.trim()}>
             {busy ? <Spinner size={14} /> : "Ask"}
           </Button>
         </form>

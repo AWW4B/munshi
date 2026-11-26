@@ -1,12 +1,19 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "UniversaPOS",
-  "version": "0.1.0",
+  "productName": "Universal POS System",
+  "version": "0.2.0",
   "identifier": "com.universapos.desktop",
   "build": {
     "frontendDist": "../../universapos/frontend/dist-desktop",
-    "beforeDevCommand": { "script": "npm run build:desktop", "cwd": "../../universapos/frontend", "wait": true },
-    "beforeBuildCommand": { "script": "npm run build:desktop", "cwd": "../../universapos/frontend" }
+    "beforeDevCommand": {
+      "script": "npm run build:desktop",
+      "cwd": "../../universapos/frontend",
+      "wait": true
+    },
+    "beforeBuildCommand": {
+      "script": "npm run build:desktop",
+      "cwd": "../../universapos/frontend"
+    }
   },
   "app": {
     "windows": [],
@@ -16,7 +23,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -26,6 +35,9 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "resources": {
+      "../../universapos/dist-server/shop-server/": "shop-server/"
     }
   }
 }

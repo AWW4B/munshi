@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 
 from ..db import get_db, utcnow, DATA_DIR, FILES_DIR, BACKEND, connect
 from .. import audit
-from ..routers.deps import current_user, owner_only, super_only, biz_id
+from ..routers.deps import current_user, owner_only, backup_admin, biz_id
 from .backup import (MAX_PACKAGE_UPLOAD_BYTES, extract_package,
                      restore_validated_database, sqlite_online_snapshot)
 
@@ -123,7 +123,7 @@ def load_demo_data(user=Depends(owner_only), conn=Depends(get_db)):
 
 
 @router.get("/package")
-def export_package(user=Depends(super_only), conn=Depends(get_db)):
+def export_package(user=Depends(backup_admin), conn=Depends(get_db)):
     """Platform-only export of the global database, files and settings."""
     if BACKEND != "sqlite":
         raise HTTPException(400, "Package export is only available for SQLite.")
@@ -170,7 +170,7 @@ def export_package(user=Depends(super_only), conn=Depends(get_db)):
 
 @router.post("/package/restore")
 async def restore_package(file: UploadFile = File(...),
-                          user=Depends(super_only)):
+                          user=Depends(backup_admin)):
     """Stream, validate and stage a global package before atomic DB recovery."""
     if BACKEND != "sqlite":
         raise HTTPException(400, "Package restore is only available for SQLite.")

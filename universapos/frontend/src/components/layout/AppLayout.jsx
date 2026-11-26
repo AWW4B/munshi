@@ -9,6 +9,7 @@ import { endpoints } from "../../api/endpoints";
 import { setActingBusiness } from "../../api/client";
 import { Icon } from "../ui/Icon";
 import { PageContainer } from "../ui/Layout";
+import { AssistantDock } from "../assistant/AssistantDock";
 
 const SHOP_COLLAPSE_KEY = "shopNavCollapsed";
 
@@ -61,6 +62,7 @@ const NAV_GROUPS = [
       { to: "/builder", icon: "builder", label: "Business Builder" },
       { to: "/business", icon: "business", label: "Business" },
       { to: "/users", icon: "users", label: "Users" },
+      { to: "/phones", icon: "agent", label: "Phones" },
       { to: "/backups", icon: "backups", label: "Backups" },
       { to: "/audit", icon: "audit", label: "Audit log" },
       { to: "/recycle", icon: "recycle", label: "Recycle bin" },
@@ -165,7 +167,7 @@ export function AppLayout() {
         <div className="brand">
           <span className="brand__mark" aria-hidden="true">U</span>
           <span className="brand__name">
-            UniversaPOS
+            Universal POS System
             <small>{settings?.shop_name || "Shop console"}</small>
           </span>
         </div>
@@ -210,6 +212,7 @@ export function AppLayout() {
         <PageContainer>
           <Outlet />
         </PageContainer>
+        <AssistantDock />
       </div>
     </div>
   );

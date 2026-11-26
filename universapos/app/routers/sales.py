@@ -11,6 +11,7 @@ from ..services.money import allocate, db_number, money, number
 from ..services.operations import (begin_idempotent, finish_idempotent,
                                    request_key, savepoint)
 from ..services.returns import (record_return_item, returned_quantities)
+from ..services import udhaar
 
 router = APIRouter(prefix="/api/sales", tags=["sales"])
 ZERO = Decimal("0")
@@ -121,6 +122,8 @@ def _payment_inputs(payload):
             raise HTTPException(400, "Each payment must be an object.")
         amount = money(number(payment.get("amount"), "Payment amount",
                               positive=True, default=0))
+        if payment.get("method") == "credit":
+            continue  # udhaar is money not received: it is never a payment
         result.append({"method": payment.get("method") or "cash",
                        "amount": amount,
                        "reference": payment.get("reference") or ""})
@@ -146,6 +149,8 @@ def create_sale(payload: dict = Body(...), user=Depends(current_user),
         if paid < total and not payload.get("allow_partial"):
             raise HTTPException(400, "Paid amount is less than the total. "
                                      "Enable partial payment to leave a balance.")
+        if paid < total and not customer_id:
+            raise HTTPException(400, "Choose the customer who owes the balance.")
         status = "completed" if paid >= total else "partial"
         change = money(paid - total) if paid >= total else money(0)
         n = next_counter(conn, "receipt")
@@ -194,6 +199,8 @@ def create_sale(payload: dict = Body(...), user=Depends(current_user),
                 "created_at) VALUES(?,?,?,?,?)",
                 (sale_id, payment["method"], db_number(payment["amount"]),
                  payment["reference"], utcnow()))
+        if paid < total:
+            udhaar.post(conn, biz, customer_id, sale_id, "sale", total - paid, user["id"], receipt_no)
         if payload.get("custom"):
             cfields.save_cfield_values(conn, "sales", sale_id,
                                        payload["custom"], user["id"])
@@ -256,6 +263,8 @@ def get_sale(sale_id: int, user=Depends(current_user), conn=Depends(get_db)):
         "ON p.id=si.product_id WHERE si.sale_id=?", (sale_id,))]
     sale["payments"] = [dict(r) for r in conn.execute(
         "SELECT * FROM payments WHERE sale_id=?", (sale_id,))]
+    sale["balance"] = (db_number(udhaar.sale_due(conn, sale))
+                       if sale["status"] == "partial" and sale["returned_for"] is None else 0)
     cfields.merge_cfields(conn, "sales", [sale])
     return sale
 
@@ -280,35 +289,15 @@ def add_payment(sale_id: int, payload: dict = Body(...),
         amount = money(number(payload.get("amount"), "Payment amount",
                               positive=True, default=0))
         method = payload.get("method") or "cash"
-        # One conditional update serializes payment allocation. The payment
-        # row is inserted only after this update wins the remaining balance.
-        updated = conn.execute(
-            "UPDATE sales SET paid=ROUND(COALESCE(paid,0)+?,2), "
-            "status=CASE WHEN ROUND(COALESCE(paid,0)+?,2)>=ROUND(total,2) "
-            "THEN 'completed' ELSE 'partial' END "
-            "WHERE id=? AND business_id=? AND returned_for IS NULL "
-            "AND status IN ('partial','completed') "
-            "AND ROUND(COALESCE(paid,0)+?,2)<=ROUND(total,2)",
-            (db_number(amount), db_number(amount), sale_id, biz, db_number(amount)))
-        if not updated.rowcount:
-            current = conn.execute("SELECT * FROM sales WHERE id=? AND business_id=?",
-                                   (sale_id, biz)).fetchone()
-            balance = money(max(ZERO, number(current["total"], "Sale total", default=0)
-                                - number(current["paid"], "Paid amount", default=0)))
-            if balance <= 0:
-                raise HTTPException(400, "This sale is already fully paid.")
-            raise HTTPException(400, f"Payment exceeds the outstanding balance "
-                                     f"({balance}).")
-        conn.execute(
-            "INSERT INTO payments(sale_id, method, amount, reference, created_at) "
-            "VALUES(?,?,?,?,?)",
-            (sale_id, method, db_number(amount), payload.get("reference") or "",
-             utcnow()))
-        current = conn.execute("SELECT total,paid,status FROM sales WHERE id=?",
-                               (sale_id,)).fetchone()
+        if method == "credit":
+            raise HTTPException(400, "Udhaar is not a payment.")
+        # Take the write lock, then read what is owed: two payments cannot both fit.
+        conn.execute("UPDATE sales SET status=status WHERE id=? AND business_id=?", (sale_id, biz))
+        s = conn.execute("SELECT * FROM sales WHERE id=? AND business_id=?", (sale_id, biz)).fetchone()
+        udhaar.apply_to_sale(conn, biz, s, amount, method, payload.get("reference") or "", user["id"])
+        current = conn.execute("SELECT * FROM sales WHERE id=?", (sale_id,)).fetchone()
         new_paid = money(number(current["paid"], "Paid amount", default=0))
-        total = money(number(current["total"], "Sale total", default=0))
-        balance = money(max(ZERO, total - new_paid))
+        balance = udhaar.sale_due(conn, current)
         audit.log(conn, user["id"], "payment", "sale", sale_id,
                   {"amount": db_number(amount), "method": method,
                    "paid": db_number(new_paid), "status": current["status"]})
@@ -351,6 +340,9 @@ def void_sale(sale_id: int, user=Depends(current_user), conn=Depends(get_db)):
                 "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                 (item["product_id"], db_number(remaining), "void", "sales", sale_id,
                  user["id"], utcnow()))
+        due = udhaar.sale_due(conn, s)
+        if s["customer_id"] and due > 0:
+            udhaar.post(conn, biz, s["customer_id"], sale_id, "void", -due, user["id"], s["receipt_no"])
         conn.execute("UPDATE sales SET status='voided' WHERE id=? AND business_id=? "
                      "AND returned_for IS NULL AND status IN ('completed','partial')",
                      (sale_id, biz))
@@ -434,17 +426,21 @@ def return_sale(sale_id: int, payload: dict = Body(...),
         if refund <= 0:
             raise HTTPException(400, "Refund amount must be positive.")
 
-        # Never refund more than the amount actually collected, nor more than
-        # the original sale value when an overpayment was accepted at checkout.
+        # What the customer still owes on this sale is reduced first; only the rest
+        # goes back as money, and never more than was actually collected.
         previous = conn.execute(
-            "SELECT COALESCE(SUM(total),0) refunded FROM sales "
+            "SELECT COALESCE(SUM(total),0) refunded, COALESCE(SUM(paid),0) cash FROM sales "
             "WHERE returned_for=? AND status='returned'", (sale_id,)).fetchone()
         refunded_before = money(-Decimal(str(previous["refunded"] or 0)))
+        cash_before = money(-Decimal(str(previous["cash"] or 0)))
         original_total = money(number(s["total"], "Sale total", default=0))
         paid = money(number(s["paid"], "Paid amount", default=0))
-        refundable_cap = min(original_total, max(ZERO, paid))
-        refundable = money(max(ZERO, refundable_cap - refunded_before))
-        if refund > refundable:
+        if refund > money(original_total - refunded_before):
+            raise HTTPException(400, "Refund exceeds the value of the sale.")
+        credit_part = min(refund, udhaar.sale_due(conn, s)) if s["customer_id"] else ZERO
+        cash_part = money(refund - credit_part)
+        refundable = money(max(ZERO, min(original_total, max(ZERO, paid)) - cash_before))
+        if cash_part > refundable:
             raise HTTPException(400, f"Refund exceeds the remaining paid amount "
                                      f"({refundable}).")
 
@@ -457,7 +453,7 @@ def return_sale(sale_id: int, payload: dict = Body(...),
             "returned_for, created_at) VALUES(?,?,?,?,?,?,?,?,?,0,'returned',?,?,?)",
             (receipt_no, s["customer_id"], user["id"], biz,
              db_number(-refund_net), 0, db_number(-refund_tax), db_number(-refund),
-             db_number(-refund), payload.get("note") or "", sale_id, utcnow()))
+             db_number(-cash_part), payload.get("note") or "", sale_id, utcnow()))
         ret_id = cur.lastrowid
         for line in lines:
             si = line["si"]
@@ -479,11 +475,17 @@ def return_sale(sale_id: int, payload: dict = Body(...),
                     "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                     (si["product_id"], db_number(line["qty"]), "return", "sales", ret_id,
                      user["id"], utcnow()))
-        conn.execute(
-            "INSERT INTO payments(sale_id, method, amount, reference, created_at) "
-            "VALUES(?,?,?,?,?)",
-            (ret_id, payload.get("method") or "cash", db_number(-refund),
-             payload.get("reference") or "", utcnow()))
+        if cash_part > 0:
+            conn.execute(
+                "INSERT INTO payments(sale_id, method, amount, reference, "
+                "created_at) VALUES(?,?,?,?,?)",
+                (ret_id, payload.get("method") or "cash", db_number(-cash_part),
+                 payload.get("reference") or "", utcnow()))
+        if credit_part > 0:
+            udhaar.post(conn, biz, s["customer_id"], sale_id, "return", -credit_part,
+                        user["id"], receipt_no)
+            if udhaar.sale_due(conn, s) <= 0:
+                conn.execute("UPDATE sales SET status='completed' WHERE id=?", (sale_id,))
         audit.log(conn, user["id"], "return", "sale", sale_id,
                   {"return_sale": ret_id, "receipt_no": receipt_no,
                    "refund": db_number(refund)})

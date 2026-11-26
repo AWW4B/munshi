@@ -1,0 +1,174 @@
+// The phone's screen, served by the shop computer. Nothing is stored on the phone.
+const $ = (id) => document.getElementById(id);
+let currency = "Rs.";
+let misses = 0;
+// Only on a phone: the app's first screen, which finds the shop computer again.
+const LAUNCHER = "https://localhost/#offline";
+
+function state(text, ok) {
+  $("state").textContent = text;
+  $("state").dataset.ok = ok;
+}
+
+async function call(path, options) {
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    state(navigator.onLine ? "Reconnecting…" : "Phone is offline", false);
+    if (++misses >= 3 && navigator.userAgent.includes("UniversaPOSMobile")) location.href = LAUNCHER;
+    throw new Error("The shop computer cannot be reached. Nothing is confirmed: check before trying again.");
+  }
+  misses = 0;
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    state("Access removed", false);
+    if (navigator.userAgent.includes("UniversaPOSMobile")) setTimeout(() => { location.href = LAUNCHER; }, 2500);
+    throw new Error("Access was removed or paused on the shop computer.");
+  }
+  if (!response.ok) throw new Error(data.detail || "The request failed.");
+  return data;
+}
+
+const post = (path, body) => call(path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+function element(tag, text, className) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+
+const money = (value) => `${currency} ${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
+async function refresh() {
+  try {
+    const s = await call("/api/mobile/summary");
+    currency = s.currency || currency;
+    $("shop").textContent = s.shop;
+    const cards = [
+      ["Sales today", s.sales_today, money], ["Profit today", s.profit_today, money],
+      ["Customers owe", s.receivables, money], ["Receipts today", s.receipts_today, String],
+      ["AI cost (USD)", s.ai_cost, (v) => Number(v).toFixed(4)],
+      ["My sales today", s.my_sales_today, money], ["My receipts", s.my_receipts_today, String],
+    ].filter(([, value]) => value !== undefined);
+    $("cards").replaceChildren(...cards.map(([label, value, show]) => {
+      const card = element("div", undefined, "card");
+      card.append(element("span", label), element("b", show(value)));
+      return card;
+    }));
+    const list = element("ul");
+    list.append(...s.low_stock.map((p) => element("li", `${p.name}: ${p.qty}`)));
+    $("low").replaceChildren(element("h2", "Low stock"), s.low_stock.length ? list : element("p", "Nothing is running low."));
+    state(`Online · ${s.user}`, true);
+  } catch (error) {
+    if ($("state").dataset.ok !== "false") state(error.message, false);
+    return;
+  }
+}
+
+function say(text, className = "") {
+  const message = element("div", text, `msg ${className}`);
+  message.dir = "auto";
+  $("chat").append(message);
+  message.scrollIntoView({ block: "nearest" });
+  return message;
+}
+
+// A report: the rows the shop computer returned.
+function table(columns, rows) {
+  const box = element("div", undefined, "report");
+  const grid = element("table");
+  const line = (cells, tag) => {
+    const tr = element("tr");
+    tr.append(...cells.map((c) => element(tag, c === null ? "" : String(c))));
+    return tr;
+  };
+  grid.append(line(columns, "th"), ...rows.slice(0, 200).map((r) => line(Array.isArray(r) ? r : columns.map((c) => r[c]), "td")));
+  box.append(grid);
+  if (rows.length > 200) box.append(element("p", `First 200 of ${rows.length} rows.`));
+  return box;
+}
+
+function show(reply) {
+  const message = say(reply.answer);
+  if (reply.columns?.length && reply.rows?.length > 1) message.append(table(reply.columns, reply.rows));
+  if (!reply.action_id) return;
+  const buttons = element("div");
+  for (const [label, accept, kind] of [["Confirm", true, ""], ["Cancel", false, "quiet"]]) {
+    const button = element("button", label, kind);
+    button.type = "button";
+    button.onclick = async () => {
+      buttons.remove(); // one proposal is sent once
+      try {
+        show(await post("/api/ai/confirm", { action_id: reply.action_id, accept }));
+        refresh();
+      } catch (error) {
+        say(error.message, "error");
+      }
+    };
+    buttons.append(button, " ");
+  }
+  message.append(element("br"), buttons);
+}
+
+async function ask(text) {
+  say(text, "me");
+  $("send").disabled = true;
+  try {
+    show(await post("/api/ai/ask", { question: text }));
+  } catch (error) {
+    say(error.message, "error");
+  } finally {
+    $("send").disabled = false;
+  }
+}
+
+$("ask").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  $("text").value = "";
+  if (text) ask(text);
+});
+
+let recorder = null;
+$("mic").onclick = async () => {
+  if (recorder?.state === "recording") {
+    recorder.stop();
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((track) => track.stop());
+      $("mic").textContent = "Speak";
+      const form = new FormData();
+      form.append("file", new Blob(chunks, { type: recorder.mimeType }), "request.webm");
+      try {
+        const { text, confidence } = await call("/api/ai/transcribe", { method: "POST", body: form });
+        if (!text) say("I did not catch that. Please say it again.", "error");
+        else if (confidence !== null && confidence < 0.6) {
+          $("text").value = text;
+          say(`I may have misheard: "${text}". Check it, then press Send.`);
+        } else ask(text);
+      } catch (error) {
+        say(error.message, "error");
+      }
+    };
+    recorder.start();
+    $("mic").textContent = "Stop";
+  } catch {
+    say("The microphone is not available.", "error");
+  }
+};
+
+addEventListener("offline", () => state("Phone is offline", false));
+addEventListener("online", refresh);
+document.addEventListener("visibilitychange", () => document.hidden || refresh());
+setInterval(() => document.hidden || refresh(), 15000);
+refresh();

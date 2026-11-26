@@ -30,6 +30,13 @@ export function setActingBusiness(id) {
   actingBusinessId = id;
 }
 
+let agentActing = false;
+
+/** Marks requests made while the assistant drives the screens; the server limits them. */
+export function setAgentActing(on) {
+  agentActing = on;
+}
+
 /** Register the callback invoked when the API rejects the session (401). */
 export function setUnauthorizedHandler(fn) {
   handleUnauthorized = fn;
@@ -51,6 +58,7 @@ export async function request(method, path, { body, signal, raw } = {}) {
   if (body !== undefined && !(body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
   }
+  if (agentActing) headers["X-Agent-Action"] = "1";
   if (actingBusinessId) {
     headers["X-Acting-Business"] = String(actingBusinessId);
   }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Universal POS System</title>
+<link rel="stylesheet" href="app.css">
+<header>
+  <strong id="shop">Universal POS System</strong>
+  <span id="state" role="status">Connecting…</span>
+</header>
+<main>
+  <section id="cards" aria-label="Today"></section>
+  <section id="low" aria-label="Low stock"></section>
+  <section aria-label="Assistant">
+    <h2>Assistant</h2>
+    <div id="chat" aria-live="polite"></div>
+    <form id="ask">
+      <input id="text" aria-label="Request" placeholder="Ask or tell the shop…" autocomplete="off" dir="auto">
+      <button type="button" id="mic">Speak</button>
+      <button type="submit" id="send">Send</button>
+    </form>
+  </section>
+</main>
+<script src="app.js"></script>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Universal POS System: platform</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 24px 16px; color: #0b0d1f; background: #fff; }
+  h1 { font-size: 22px; }
+  label { display: block; margin: 10px 0 4px; }
+  input { padding: 8px; width: 260px; max-width: 100%; }
+  button { padding: 7px 14px; margin: 2px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
+  .scroll { overflow-x: auto; }
+  [role=alert] { color: #a3002f; }
+</style>
+<h1>Universal POS System: platform</h1>
+<p id="message" role="alert"></p>
+<form id="login" hidden>
+  <label for="username">Username</label><input id="username" autocomplete="username" required>
+  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+  <p><button>Sign in</button></p>
+</form>
+<section id="board" hidden>
+  <p><span id="who"></span> <button id="refresh">Refresh</button> <button id="logout">Sign out</button></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Shop</th><th>Assistant access</th><th>AI calls</th><th>Tokens in / out</th><th>Cost (USD)</th><th>Decide</th></tr></thead>
+    <tbody id="shops"></tbody>
+  </table></div>
+  <p id="empty" hidden>No shop has registered yet.</p>
+  <div id="people" hidden>
+    <h2>Developers who may approve</h2>
+    <ul id="developers"></ul>
+  </div>
+</section>
+<script src="platform.js"></script>
+</html>

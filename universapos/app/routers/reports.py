@@ -155,19 +155,20 @@ def stock_report(user=Depends(staff_only), conn=Depends(get_db)):
 def outstanding(user=Depends(staff_only), conn=Depends(get_db)):
     """Sales not fully paid yet (partial payments leave a balance).
     Return sales (negative totals) are excluded."""
-    where = ("FROM sales s WHERE s.business_id=? "
-             "AND s.status IN ('completed','partial') "
-             "AND s.total > 0 AND s.paid < s.total")
+    # The ledger knows about returns against udhaar; walk-in leftovers have no ledger.
+    due = ("CASE WHEN s.customer_id IS NULL THEN s.total-s.paid ELSE "
+           "COALESCE((SELECT SUM(l.amount) FROM customer_ledger l WHERE l.sale_id=s.id),0) END")
+    where = ("FROM sales s WHERE s.business_id=? AND s.status='partial' "
+             f"AND s.returned_for IS NULL AND ({due})>0.004")
     totals = conn.execute(
-        "SELECT COALESCE(SUM(s.total-s.paid),0) total,COUNT(*) count " + where,
+        f"SELECT COALESCE(SUM({due}),0) total,COUNT(*) count " + where,
         (biz_id(user),)).fetchone()
     rows = conn.execute(
         "SELECT s.id, s.receipt_no, s.total, s.paid, s.created_at, "
-        "c.name AS customer_name,(s.total-s.paid) AS balance "
+        f"c.name AS customer_name,({due}) AS balance "
         "FROM sales s LEFT JOIN customers c ON c.id=s.customer_id "
-        "WHERE s.business_id=? AND s.status IN ('completed','partial') "
-        "AND s.total > 0 AND s.paid < s.total "
-        "ORDER BY s.created_at DESC LIMIT 500", (biz_id(user),)).fetchall()
+        + where.removeprefix("FROM sales s ") +
+        " ORDER BY s.created_at DESC LIMIT 500", (biz_id(user),)).fetchall()
     return {"items": [dict(r) for r in rows],
             "total_outstanding": round(totals["total"], 2),
             "count": totals["count"]}

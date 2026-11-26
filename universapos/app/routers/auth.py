@@ -4,6 +4,8 @@ Login identifies a user by (business_id, username): usernames are unique per
 shop, not globally. When a username exists in several shops the API answers
 409 with the candidate shop list and the UI shows a business picker.
 """
+import os
+
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
 from ..security import (verify_password, hash_password, create_session,
@@ -127,9 +129,14 @@ def signup(request: Request, response: Response, payload: dict = Body(...)):
     if len(password) < 8:
         raise HTTPException(400, "Password must be at least 8 characters.")
 
-    from ..db import connect, utcnow
+    from ..db import connect, utcnow, set_setting
     conn = connect()
     try:
+        # A Shop PC holds one shop (business #1 is the built-in placeholder): once it
+        # exists, anyone at the sign-in screen must not be able to add another.
+        if os.environ.get("POS_LOCAL") and conn.execute(
+                "SELECT 1 FROM businesses WHERE id<>1").fetchone():
+            raise HTTPException(403, "This computer already has a shop. Sign in instead.")
         if conn.execute("SELECT 1 FROM businesses WHERE name=? COLLATE NOCASE",
                         (business_name,)).fetchone():
             raise HTTPException(400, "A shop with that name already exists.")
@@ -141,6 +148,8 @@ def signup(request: Request, response: Response, payload: dict = Body(...)):
             "INSERT INTO businesses(name, is_active, created_at) VALUES(?,1,?)",
             (business_name, utcnow()))
         business_id = cur.lastrowid
+        # Receipts and the top bar read this; without it a new shop shows "My Shop".
+        set_setting(conn, f"tenant:{business_id}:shop_name", business_name)
         try:
             user_cur = conn.execute(
                 "INSERT INTO users(username, password_hash, display_name, "

@@ -1,6 +1,6 @@
 # UniversaPOS on the Oracle VM
 
-Live: **https://pos.137-23-39-255.sslip.io** · VM `ubuntu@137.23.39.255` (shared with Munshi)
+Live: **https://universalpos.duckdns.org** · VM `ubuntu@137.23.39.255` (shared with Munshi)
 
 | What | Where on the VM |
 |---|---|
@@ -11,6 +11,32 @@ Live: **https://pos.137-23-39-255.sslip.io** · VM `ubuntu@137.23.39.255` (share
 | Web address | `/etc/caddy/universapos.caddy`, plus one `import` line in the Caddyfile |
 
 It uses no Oracle database. Nothing below touches Munshi.
+
+## Online service for the desktop app
+
+`upos-cloud` (127.0.0.1:8700, code in `/opt/upos-cloud`, settings and Oracle wallets in `/etc/upos-cloud`, copied
+once from the Munshi settings). Public under `/cloud/`; approval page `https://universalpos.duckdns.org/cloud/platform`.
+It uses the two Oracle databases' existing tables and keeps no shop data or text.
+
+Create your platform account once (it asks for a password; PowerShell on the PC):
+
+```powershell
+ssh -t -i "C:\Users\allai\Documents\ssh-key-2026-11-17.key" ubuntu@137.23.39.255 "sudo bash -c 'set -a; . /etc/upos-cloud/service.env; set +a; cd /opt/upos-cloud; venv/bin/python service.py create-account owner dev_admin'"
+```
+
+Update it (Git Bash on the PC):
+
+```bash
+tar --force-local -czf cloud.tar.gz cloud/*.py cloud/platform.* cloud/requirements.txt deploy/cloud-install.sh deploy/web-address.sh deploy/upos-cloud.service
+scp -i "C:/Users/allai/Documents/ssh-key-2026-11-17.key" cloud.tar.gz ubuntu@137.23.39.255:/tmp/
+ssh -i "C:/Users/allai/Documents/ssh-key-2026-11-17.key" ubuntu@137.23.39.255 'rm -rf /tmp/upc && mkdir /tmp/upc && tar -xzf /tmp/cloud.tar.gz -C /tmp/upc && sudo bash /tmp/upc/deploy/cloud-install.sh'
+```
+
+Stop it: `sudo systemctl disable --now upos-cloud` (the assistant then shows offline; shops keep selling).
+**Before removing Munshi:** `caddy` stays; `/etc/upos-cloud` already has its own copies of the settings.
+
+The same service relays paired phones to their shop computer (`/cloud/v1/relay/...`, WebSocket). It passes
+encrypted bytes it cannot read and stores nothing; a restart drops live phone connections, which reconnect.
 
 ## Connect (PowerShell on the PC)
 
@@ -91,6 +117,6 @@ The Download button serves `universapos/frontend/public/downloads/UniversaPOS-se
 Rebuild it only if the address changes (see `desktop-app/README.md`, with `POS_SERVER` set to the new address).
 Set `VITE_SUPPORT_EMAIL` before `npm run build` to show a support contact.
 
-**New address** (for example a DuckDNS name pointing to the VM): run the installer with
-`sudo POS_HOST=name.duckdns.org bash /tmp/up/deploy/install.sh`, and rebuild the desktop installer for it.
-`sslip.io` is a free outside service that turns the IP into a name; if it stops, the address stops resolving.
+**New address** (any name pointing to the VM): run the installer with
+`sudo POS_HOST=your.new.name bash /tmp/up/deploy/install.sh`, and rebuild the desktop installer for it.
+The name is a free DuckDNS record in your account; it must keep pointing at `137.23.39.255`.

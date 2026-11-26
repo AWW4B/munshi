@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 test -f universapos/frontend/dist/index.html || { echo "Build the website first."; exit 1; }
 {
-  git ls-files -co --exclude-standard -- universapos/app universapos/run.py universapos/requirements.txt pos-ai pos-agent deploy
+  git ls-files -co --exclude-standard -- universapos/app universapos/run.py universapos/requirements.txt pos-ai pos-agent cloud deploy
   find universapos/frontend/dist -type f
 } | grep -vE '(^|/)\.claude/|(^|/)\.env$|\.tar\.gz$' > deploy/files.txt
 tar -czf deploy/universapos.tar.gz -T deploy/files.txt

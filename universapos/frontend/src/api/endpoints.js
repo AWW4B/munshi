@@ -149,7 +149,17 @@ export const endpoints = {
 
   // ---- AI assistant ------------------------------------------------------------
   aiStatus: () => api.get("/api/ai/status"),
-  aiAsk: (question) => api.post("/api/ai/ask", { question }),
+  customerLedger: (id) => api.get(`/api/customers/${id}/ledger`),
+  receivePayment: (id, payload) => api.post(`/api/customers/${id}/payments`, payload),
+  phones: () => api.get("/api/phones"),
+  openPairing: (userId) => api.post("/api/phones/pairing", { user_id: userId }),
+  watchPairing: (id) => api.get(`/api/phones/pairing/${id}`),
+  closePairing: (id) => api.delete(`/api/phones/pairing/${id}`),
+  revokePhone: (id) => api.post(`/api/phones/${id}/revoke`),
+  aiRequestAccess: () => api.post("/api/ai/access/request"),
+  aiConfirm: (actionId, accept) => api.post("/api/ai/confirm", { action_id: actionId, accept, screen: true }),
+  aiAsk: (question, page) => api.post("/api/ai/ask", { question, screen: true, page }),
+  aiOperated: (ok) => api.post("/api/ai/operated", { ok }),
   aiSetKey: (key) => api.post("/api/ai/key", { key }),
   aiTranscribe: (formData) => api.post("/api/ai/transcribe", formData),
   aiTts: (text) => api.post("/api/ai/tts", { text }, { raw: true }),
