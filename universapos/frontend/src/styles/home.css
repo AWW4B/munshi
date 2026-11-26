@@ -23,7 +23,9 @@
   min-height: 100vh;
 }
 .lp * { box-sizing: border-box; }
-.lp a { color: inherit; text-decoration: none; }
+/* :where keeps this weak enough that button colours still apply. */
+.lp a:where(:not(.lp-btn)) { color: inherit; text-decoration: none; }
+.lp a.lp-btn:hover { text-decoration: none; }
 .lp h1, .lp h2, .lp h3, .lp h4 { letter-spacing: -0.02em; }
 
 /* ---- header ------------------------------------------------------------- */
@@ -372,3 +374,10 @@
   .lp-btn, .lp-ask__dot { transition: none; animation: none; }
 }
 .lp-brand--dark .lp-brand__mark { background: #ff0055; }
+
+/* ---- docs, download, support --------------------------------------------- */
+.lp-doc { max-width: 760px; min-height: 70vh; line-height: 1.65; }
+.lp-doc h2 { margin: 30px 0 6px; font-size: 19px; color: var(--lp-navy); }
+.lp-doc a:not(.lp-btn) { color: var(--lp-rose); text-decoration: underline; }
+.lp-doc dt { margin-top: 12px; font-weight: 700; }
+.lp-doc dd { margin: 2px 0 0; }

@@ -1,0 +1,40 @@
+[Unit]
+Description=UniversaPOS (POS server and website)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=universapos
+Group=universapos
+WorkingDirectory=/opt/universapos/universapos
+EnvironmentFile=/etc/universapos.env
+# The AI voice endpoint writes its temporary files here (private to this service).
+ExecStartPre=/usr/bin/mkdir -p /tmp/opencode
+ExecStart=/opt/universapos/venv/bin/python -u run.py
+Restart=on-failure
+RestartSec=5s
+
+# This VM is shared with Munshi: slow down at 200M, restart past 250M,
+# and be the first to go if the whole machine runs out of memory.
+MemoryHigh=200M
+MemoryMax=250M
+OOMScoreAdjust=300
+CPUWeight=50
+Environment=MALLOC_ARENA_MAX=2
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+InaccessiblePaths=-/etc/munshi -/opt/munshi -/var/lib/munshi
+ReadWritePaths=/var/lib/universapos
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

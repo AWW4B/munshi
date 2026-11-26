@@ -8,6 +8,7 @@ import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { FieldEditorRow, CORE_RELATION_TARGETS } from "./FieldEditorRow";
 import { serializeField } from "./fieldUtils";
+import { SITE } from "../../lib/site";
 
 const PERM_KEYS = [
   ["view", "View"],
@@ -387,7 +388,7 @@ export default function ListDesignerPage() {
         {currentForm.enabled && (
           <p>
             Share this link:{" "}
-            <code>{`${window.location.origin}/public/${table.tname}`}</code>
+            <code>{`${SITE || window.location.origin}/public/${table.tname}`}</code>
           </p>
         )}
         <Button className="section-actions" loading={savingForm} onClick={savePublicForm}>

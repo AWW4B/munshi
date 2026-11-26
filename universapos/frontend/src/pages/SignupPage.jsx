@@ -1,26 +1,19 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
-import { useToast } from "../context/ToastContext";
+import { Link } from "react-router-dom";
+import { api } from "../api/client";
 import { Button } from "../components/ui/Button";
-import { Spinner } from "../components/ui/Feedback";
 
 /**
- * Public shop registration: creates the tenant and its Owner user, then
- * signs the new owner straight into their (empty) shop.
+ * Public shop registration: creates the tenant and its Owner user. The shop
+ * itself is used in the desktop app.
  */
 export default function SignupPage() {
-  const { status, signUp } = useAuth();
-  const toast = useToast();
-  const navigate = useNavigate();
   const [form, setForm] = useState({
     business_name: "", username: "", display_name: "", password: "",
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  if (status === "loading") return <Spinner label="Starting…" />;
-  if (status === "authenticated") return <Navigate to="/dashboard" replace />;
+  const [created, setCreated] = useState("");
 
   const set = (key) => (event) =>
     setForm((f) => ({ ...f, [key]: event.target.value }));
@@ -30,15 +23,34 @@ export default function SignupPage() {
     setError("");
     setSubmitting(true);
     try {
-      await signUp(form);
-      toast.show("Your shop is ready — welcome aboard!");
-      navigate("/dashboard", { replace: true });
+      await api.post("/api/auth/signup", form);
+      setCreated(form.username.trim());
+      // The API signs the owner in; the website has nothing to be signed in to.
+      await api.post("/api/auth/logout").catch(() => {});
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (created) {
+    return (
+      <div className="login-screen">
+        <div className="login-card" role="status">
+          <div className="login-card__brand">Universa<em>POS</em></div>
+          <p><b>Your shop is ready.</b></p>
+          <p className="muted">
+            Download the desktop app and sign in as <b>{created}</b> with the
+            password you just chose.
+          </p>
+          <Link to="/download" className="btn btn--primary btn--lg login-card__submit">
+            Download the app
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="login-screen">
@@ -80,7 +92,7 @@ export default function SignupPage() {
           </Button>
         </form>
         <p className="muted login-card__hint">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have a shop? <Link to="/download">Download the app</Link>
         </p>
       </div>
     </div>

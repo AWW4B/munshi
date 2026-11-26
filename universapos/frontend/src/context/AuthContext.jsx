@@ -71,19 +71,11 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
-  const signUp = useCallback(async (payload) => {
-    const { user: me } = await api.post("/api/auth/signup", payload);
-    clearActingBusiness();
-    setUser(me);
-    setStatus("authenticated");
-    return me;
-  }, []);
-
   const value = useMemo(
-    () => ({ status, user, signIn, signUp, signOut,
+    () => ({ status, user, signIn, signOut,
              isOwner: user?.role === "owner" || user?.role === "superadmin",
              isSuper: user?.role === "superadmin" }),
-    [status, user, signIn, signUp, signOut],
+    [status, user, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

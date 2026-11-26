@@ -1,3 +1,4 @@
+// The desktop app: the whole POS. The website uses router.web.jsx.
 import { Suspense, lazy } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -9,8 +10,6 @@ import { RequireAuth } from "./RequireAuth";
 // Route-level code splitting keeps the initial bundle small; the POS and
 // Builder are the heaviest screens and are rarely the landing page.
 const LoginPage = lazy(() => import("../pages/LoginPage"));
-const HomePage = lazy(() => import("../pages/HomePage"));
-const SignupPage = lazy(() => import("../pages/SignupPage"));
 const DashboardPage = lazy(() => import("../pages/DashboardPage"));
 const PosPage = lazy(() => import("../pages/pos/PosPage"));
 const ReportsPage = lazy(() => import("../pages/ReportsPage"));
@@ -34,21 +33,14 @@ const AiAssistantPage = lazy(() => import("../pages/AiAssistantPage"));
 const SuperAdminPage = lazy(() => import("../pages/admin/SuperAdminPage"));
 const AdminAgentsPage = lazy(() => import("../pages/admin/AdminAgentsPage"));
 const AdminAiLogPage = lazy(() => import("../pages/admin/AdminAiLogPage"));
-const PublicFormPage = lazy(() => import("../pages/PublicFormPage"));
-const AgentSignupPage = lazy(() => import("../pages/AgentSignupPage"));
-const AgentInstallPage = lazy(() => import("../pages/AgentInstallPage"));
 
 const withSuspense = (element) => (
   <Suspense fallback={<Spinner />}>{element}</Suspense>
 );
 
 export const router = createBrowserRouter([
-  { path: "/", element: withSuspense(<HomePage />) },
+  { path: "/", element: <Navigate to="/dashboard" replace /> },
   { path: "/login", element: withSuspense(<LoginPage />) },
-  { path: "/signup", element: withSuspense(<SignupPage />) },
-  { path: "/agent/signup", element: withSuspense(<AgentSignupPage />) },
-  { path: "/agent/install", element: withSuspense(<AgentInstallPage />) },
-  { path: "/public/:tname", element: withSuspense(<PublicFormPage />)},
   {
     // ---- Shop app (Owner + staff UI) ------------------------------------
     // Super admin passes only while acting as a shop (ShopGate bounces
