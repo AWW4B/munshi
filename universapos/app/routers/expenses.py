@@ -5,36 +5,95 @@ from ..db import get_db, utcnow
 from .. import audit
 from ..security import hash_password, role_of
 from ..routers.deps import current_user, owner_only, biz_id
+from ..services.operations import savepoint
 
 router = APIRouter(tags=["expenses"])
 
 
 @router.get("/api/expenses")
-def list_expenses(page: int = 1, page_size: int = 25,
+def list_expenses(page: int = 1, page_size: int = 25, category: str = "",
+                  date_from: str = "", date_to: str = "",
                   user=Depends(current_user), conn=Depends(get_db)):
+    page, page_size = max(page, 1), min(max(page_size, 1), 200)
+    where, params = ["e.business_id=?"], [biz_id(user)]
+    if category.strip():
+        where.append("e.category LIKE ?")
+        params.append(f"%{category.strip()}%")
+    if date_from:
+        where.append("e.created_at >= ?")
+        params.append(date_from)
+    if date_to:
+        where.append("e.created_at <= ?")
+        params.append(date_to + " 23:59:59")
+    wsql = " AND ".join(where)
+    total = conn.execute(f"SELECT COUNT(*) AS c, COALESCE(SUM(e.amount),0) AS s FROM expenses e WHERE {wsql}",
+                         params).fetchone()
     rows = conn.execute(
-        "SELECT e.*, u.display_name AS user_name FROM expenses e "
-        "LEFT JOIN users u ON u.id=e.user_id WHERE e.business_id=? "
-        "ORDER BY e.id DESC LIMIT ? OFFSET ?",
-        (biz_id(user), page_size, (page - 1) * page_size)).fetchall()
-    return {"items": [dict(r) for r in rows]}
+        "SELECT e.*, u.display_name AS user_name, "
+        "EXISTS(SELECT 1 FROM expenses r WHERE r.reverses_id=e.id) AS reversed "
+        f"FROM expenses e LEFT JOIN users u ON u.id=e.user_id WHERE {wsql} "
+        "ORDER BY e.created_at DESC, e.id DESC LIMIT ? OFFSET ?",
+        (*params, page_size, (page - 1) * page_size)).fetchall()
+    return {"items": [dict(r) for r in rows], "total": total["c"], "sum": total["s"]}
+
+
+def _amount(value) -> float:
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        amount = 0
+    if not 0 < amount < 1e12:
+        raise HTTPException(400, "Amount must be a positive number.")
+    return amount
+
+
+def _insert(conn, user, category, amount, paid_to, note, created_at, reverses=None) -> int:
+    return conn.execute(
+        "INSERT INTO expenses(category, amount, paid_to, note, user_id, "
+        "business_id, created_at, reverses_id) VALUES(?,?,?,?,?,?,?,?)",
+        (category, amount, paid_to, note, user["id"], biz_id(user), created_at, reverses)).lastrowid
 
 
 @router.post("/api/expenses")
 def create_expense(payload: dict = Body(...), user=Depends(current_user),
                    conn=Depends(get_db)):
-    amount = payload.get("amount")
-    if amount is None or float(amount) <= 0:
-        raise HTTPException(400, "Amount must be a positive number.")
-    cur = conn.execute(
-        "INSERT INTO expenses(category, amount, paid_to, note, user_id, "
-        "business_id, created_at) VALUES(?,?,?,?,?,?,?)",
-        ((payload.get("category") or "General"),
-         float(amount), payload.get("paid_to") or "",
-         payload.get("note") or "", user["id"], biz_id(user), utcnow()))
-    audit.log(conn, user["id"], "create", "expense", cur.lastrowid,
-              {"amount": amount})
-    return {"ok": True, "id": cur.lastrowid}
+    amount = _amount(payload.get("amount"))
+    new = _insert(conn, user, payload.get("category") or "General", amount,
+                  payload.get("paid_to") or "", payload.get("note") or "", utcnow())
+    audit.log(conn, user["id"], "create", "expense", new, {"amount": amount})
+    return {"ok": True, "id": new}
+
+
+@router.post("/api/expenses/{expense_id}/reverse")
+def reverse_expense(expense_id: int, payload: dict = Body(default={}),
+                    user=Depends(current_user), conn=Depends(get_db)):
+    """Cancel a wrong entry with an opposite one, optionally adding the corrected entry.
+    Nothing is overwritten. Both are dated as the original, so that day's totals are right."""
+    if role_of(user) not in ("owner", "manager", "superadmin"):
+        raise HTTPException(403, "Manager or owner permission is required.")
+    corrected = payload.get("replacement")
+    amount = _amount(corrected.get("amount")) if corrected else None
+    with savepoint(conn):
+        conn.execute("UPDATE expenses SET amount=amount WHERE id=? AND business_id=?",
+                     (expense_id, biz_id(user)))  # write lock: one reversal only
+        old = conn.execute("SELECT * FROM expenses WHERE id=? AND business_id=?",
+                           (expense_id, biz_id(user))).fetchone()
+        if not old:
+            raise HTTPException(404, "Expense not found")
+        if old["reverses_id"] or conn.execute("SELECT 1 FROM expenses WHERE reverses_id=?",
+                                               (expense_id,)).fetchone():
+            raise HTTPException(409, "This entry has already been reversed.")
+        _insert(conn, user, old["category"], -old["amount"], old["paid_to"],
+                f"Reversal of {old['category']} {old['amount']:g}", old["created_at"], expense_id)
+        new = None
+        if corrected:
+            new = _insert(conn, user, corrected.get("category") or old["category"], amount,
+                          corrected.get("paid_to", old["paid_to"]) or "", corrected.get("note") or "",
+                          old["created_at"])
+        audit.log(conn, user["id"], "reverse", "expense", expense_id,
+                  {"amount": old["amount"], "corrected_to": amount, "new_id": new},
+                  business_id=biz_id(user))
+    return {"ok": True, "id": new}
 
 
 # ---------------- Users (Owner only) ----------------------------------------
@@ -106,6 +165,11 @@ def update_user(user_id: int, payload: dict = Body(...),
     if target["role_name"] == "superadmin" and role_of(user) != "superadmin":
         raise HTTPException(403, "Tenant owners cannot modify a platform "
                                  "super admin.")
+    # Nobody can lock themselves, and so the shop, out.
+    if target["id"] == user["id"] and (
+            payload.get("role") not in (None, "", target["role_name"])
+            or ("is_active" in payload and not payload["is_active"])):
+        raise HTTPException(400, "You cannot change your own role or switch yourself off.")
     if payload.get("password"):
         if len(payload["password"]) < 8:
             raise HTTPException(400, "Password must be at least 8 characters.")

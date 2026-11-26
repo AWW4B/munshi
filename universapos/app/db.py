@@ -468,6 +468,7 @@ MIGRATIONS.append((2, BIZ_DDL))
 # ---------------------------------------------------------------------------
 EXT_DDL = [
     "ALTER TABLE sales ADD COLUMN returned_for INTEGER",
+    "ALTER TABLE expenses ADD COLUMN reverses_id INTEGER",
     """CREATE TABLE IF NOT EXISTS ext_connections (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,

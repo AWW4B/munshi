@@ -31,16 +31,16 @@ Audit by reading code, plus the app click-through done earlier the same day. **P
 ## Priority 2: desktop
 | # | Item | Status | Note |
 |---|---|---|---|
-|1|Shop creation in app; remove web registration|Pa|In-app creation works, one shop per PC. Website sign-up still exists|
-|2|Fix functions (by area below)|Pa/B||
-|3|Offline|P|App runs its own server; it listens on this computer only. Real unplugged-network run unverified|
-|4|Simpler navigation, Settings only settings|M|19 menu entries|
-|5|Installer with local server and database|P|20 MB installer, version 0.2.0. Install, update, uninstall keep data. Not yet published on the website|
+|1|Shop creation in app; remove web registration|P|Website has no sign-up page or links; a non-local server refuses sign-up (`POS_WEB_SIGNUP=1` re-allows). **Website not deployed**: the live site is still the old one|
+|2|Fix functions (by area below)|Pa|Done: past sales search, dates, pages, once-only balance payment; checkout loads every product; expense filter, correct, reverse; staff edit, new password, switch off; cashier dashboard no longer asks for refused reports. Rest open (see Features)|
+|3|Offline|P|Whole click-through done with the online service unreachable; assistant shows Offline, Phones says Wi-Fi only. Unplugged-network run unverified|
+|4|Simpler navigation, Settings only settings|P|Six areas (Home, Sell, Stock, Customers, Money, Manage) with tabs. Demo data and business package moved to Manage, Backup & data|
+|5|Installer with local server and database|Pa|23 MB installer, rebuilt; website build offers it. Windows 10 1809+ or 11, 64-bit (from component requirements; only run on this Windows 11 PC). Website not deployed|
 
 ## Features
 | Ref | Feature | Status | Gap |
 |---|---|---|---|
-|A7.1|Search, barcode|P|Sale screen loads only 200 products|
+|A7.1|Search, barcode|P|All products loaded; 120 tiles drawn at once|
 |A7.2|Cart|P||
 |A7.3|Discounts, tax|Pa|No line-discount UI (API has it)|
 |A7.4|Payments, split|Pa|API splits; UI takes one method|
@@ -65,7 +65,7 @@ Audit by reading code, plus the app click-through done earlier the same day. **P
 |A10.4|Customer returns|Pa|A return reduces the udhaar first, then refunds money. No damaged-goods condition|
 |A11.1|Payment methods setup|M|Fixed list|
 |A11.2/3, A14.3|Shifts, drawer, reconciliation|M|`shifts` table unused|
-|A12.1|Expenses|Pa|No edit, reverse or filter|
+|A12.1|Expenses|Pa|Filter, correct and reverse. No payment method or attached evidence; not tied to a cash balance|
 |A12.2|Other income|M||
 |A12.3|Cash flow, balances|M||
 |A12.4|Profit and loss|Pa|Return treatment unverified|
@@ -75,7 +75,7 @@ Audit by reading code, plus the app click-through done earlier the same day. **P
 |A13.4/5|Payment report, ledgers|M||
 |A13.6|Expense report|P||
 |—|Dashboard totals|P|Today and month now include part-paid sales and returns|
-|A14.1|Staff accounts|Pa|UI creates only; no edit/deactivate; no rank rules|
+|A14.1|Staff accounts|Pa|Create, edit, reset password, switch off. No rank rules|
 |A14.2|Audit log|P||
 |A14.4|Backup, export, restore|Pa|On a Shop PC the owner can back up, restore and download; daily backup at start. No sales export screen; interrupted restore unverified|
 |A15.1/3|Coupons, branches|M|Conditional: not to be built without approval|
@@ -128,8 +128,12 @@ printing on paper.
 - Done since: confirmed agent actions, missing-value and ambiguity questions, deterministic answers.
 - Done: Shop PC pairing and phone listener, relay (deployed), Android app build, desktop Phones screen.
 - Done since: Android app run on the emulator; desktop installer rebuilt with phones.
-- Next: try it on a real phone (APK: `mobile-app/android/app/build/outputs/apk/debug/app-debug.apk`, debug-signed),
-  then Priority 2. Within P1: streamed speech.
+- Done since: commit 681cc49 and the Priority 2 first batch pushed to `abdul/universapos`.
+- Next: Priority 2 item 2 remainder: supplier payments and payables, purchase orders and returns, split payment,
+  line discount, hold/resume, categories screen, credit limit, other income, cash drawer and shifts, payment
+  report. Then try the APK on a real phone. Within P1: streamed speech.
+- Found, not fixed: dates are stored and shown in UTC, so from midnight to 05:00 in Pakistan "today" is the
+  previous day. Fix needs a migration of stored times.
+- Existing pytest suite does not start on Windows (`/tmp/opencode` path in `tests/conftest.py`).
 - Blocked: the owner creates the first platform account (command in `deploy/SERVER.md`).
-- Not committed (no git writes): all of the above and the earlier `deploy/` edits.
 - Do not deploy the current website build to the old server: it has not been updated for this design.

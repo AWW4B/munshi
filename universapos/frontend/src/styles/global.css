@@ -2162,3 +2162,15 @@ html[data-shop-ui] .app-shell .kpi-grid {
 /* while the assistant drives the screen the panel steps aside; the black bar stays */
 body.agent-working .dock-panel { visibility: hidden; }
 .pair-qr svg { display: block; margin: 8px auto; max-width: 100%; height: auto; }
+
+/* room under every shop screen for the floating assistant buttons */
+html[data-shop-ui] .app-shell .page { padding-bottom: 96px; }
+.area-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 1px solid #d8d2bd; }
+.area-tab { padding: 8px 14px; font-weight: 600; font-size: 13.5px; color: #5a5446; text-decoration: none; border-bottom: 3px solid transparent; }
+.area-tab:hover { color: #12406a; }
+.area-tab--active { color: #12406a; border-bottom-color: #12406a; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
+.filters label { display: grid; gap: 3px; font-size: 12px; font-weight: 600; }
+.pager { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+label.btn:focus-within { outline: 3px solid #d08b00; outline-offset: 2px; }

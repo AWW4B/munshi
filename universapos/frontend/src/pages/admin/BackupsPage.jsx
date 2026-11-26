@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { endpoints } from "../../api/endpoints";
 import { useResource } from "../../hooks/useResource";
 import { useToast } from "../../context/ToastContext";
@@ -5,6 +6,81 @@ import { useConfirm } from "../../context/ConfirmContext";
 import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { formatDateTime } from "../../lib/format";
+
+/** Practice data for an empty shop, and moving the whole shop to another computer. */
+function ShopData() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [setup, setSetup] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { endpoints.setupStatus().then(setSetup).catch(() => setSetup(null)); }, []);
+
+  const loadDemo = async () => {
+    if (!(await confirm({
+      title: "Load demo data?",
+      message: "Adds 5 sample products, 3 customers and a few days of sales. Only possible on an empty business.",
+      confirmLabel: "Load demo data",
+    }))) return;
+    setBusy(true);
+    try {
+      const result = await endpoints.loadDemoData();
+      toast.success(`Demo data loaded: ${result.products} products, ${result.sales} sales`);
+      setSetup(await endpoints.setupStatus());
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restorePackage = async (file) => {
+    if (!(await confirm({
+      title: "Restore business package?",
+      message: "This REPLACES the current database and files with the ones in the package. A safety backup of the current data is taken first. Restart the app afterwards.",
+      confirmLabel: "Restore package",
+      danger: true,
+    }))) return;
+    setBusy(true);
+    try {
+      const result = await endpoints.restorePackage(file);
+      toast.success("Package restored. Please restart the application." +
+        (result.files_restored ? ` (${result.files_restored} file(s))` : ""));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="card">
+        <h3>Move this shop to another computer</h3>
+        <p className="muted">
+          Download everything (database, uploaded files and settings) as one file, or restore such a file here.
+        </p>
+        {/* cookie-authenticated download: the session cookie is sent automatically */}
+        <a className="btn btn--ghost" href={endpoints.packageUrl}>Download package (.zip)</a>{" "}
+        <label className="btn btn--ghost">
+          Restore package…
+          <input type="file" accept=".zip" className="visually-hidden" disabled={busy}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) restorePackage(file);
+              event.target.value = "";
+            }} />
+        </label>
+      </div>
+      {setup?.first_run && (
+        <div className="card">
+          <h3>Practice data</h3>
+          <p className="muted">This shop is empty. Sample products, customers and sales let you try it out.</p>
+          <Button loading={busy} onClick={loadDemo}>Load demo data</Button>
+        </div>
+      )}
+    </>
+  );
+}
 
 export default function BackupsPage() {
   const toast = useToast();
@@ -47,9 +123,10 @@ export default function BackupsPage() {
   return (
     <>
       <div className="page-head">
-        <h2 className="grow">Backups</h2>
+        <h2 className="grow">Backup &amp; data</h2>
         <Button onClick={createNow}>Create backup now</Button>
       </div>
+      <div className="table-wrap">
       <table className="data-table">
         <thead>
           <tr><th>File</th><th>Kind</th><th>Created</th><th>Size</th><th /></tr>
@@ -61,7 +138,7 @@ export default function BackupsPage() {
               <td>{backup.kind}</td>
               <td>{formatDateTime(backup.created_at)}</td>
               <td>{Math.round(Number(backup.size ?? backup.size_bytes ?? 0) / 1024).toLocaleString()} KB</td>
-              <td className="table-actions">
+              <td><div className="table-actions">
                 <Button variant="ghost" size="sm" onClick={() => restore(backup)}>
                   Restore
                 </Button>
@@ -72,11 +149,13 @@ export default function BackupsPage() {
                 >
                   download
                 </a>
-              </td>
+              </div></td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
+      <ShopData />
     </>
   );
 }

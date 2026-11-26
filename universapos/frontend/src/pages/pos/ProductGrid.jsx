@@ -55,7 +55,8 @@ export function ProductGrid({ products, categories, onSelect }) {
       </div>
 
       <div className="product-grid">
-        {visible.map((product) => (
+        {/* tiles are capped for slow computers; searching covers every product */}
+        {visible.slice(0, 120).map((product) => (
           <button
             key={product.id}
             className="product-tile"
@@ -69,6 +70,9 @@ export function ProductGrid({ products, categories, onSelect }) {
           </button>
         ))}
         {visible.length === 0 && <p className="muted">No products found.</p>}
+        {visible.length > 120 && (
+          <p className="muted">Showing 120 of {visible.length}. Search or scan to find the rest.</p>
+        )}
       </div>
     </section>
   );
