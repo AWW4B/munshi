@@ -245,10 +245,9 @@ def guided(conversation: list[dict], current: dict | None, existing: list[str]) 
     # Something else: its name (unless the first answer already was one), then what is written for each entry.
     named = answers[1:] if answers[0].strip().lower() == OTHER.lower() else answers
     if not named:
-        return {"say": "", "question": "What should this record be called? For example: Gas cylinders, Rentals, Committee.", "suggestions": [], "source": "guided"}
+        return {"say": "", "question": "What should this record be called?", "suggestions": [], "source": "guided"}
     if len(named) == 1:
-        return {"say": "", "question": "What do you write down each time? Separate them with commas, for example: customer, phone, date, amount.",
-                "suggestions": [], "source": "guided"}
+        return {"say": "", "question": "What do you write down each time? Separate them with commas.", "suggestions": [], "source": "guided"}
     proposal = check_proposal(from_list(named[-1], named[0][:1].upper() + named[0][1:]), existing)
     return {"say": "Here is your table. I guessed what kind of value each column holds; change anything below before you create it.",
             "question": "", "suggestions": [], "proposal": proposal, "advice": ADVICE, "source": "guided"}

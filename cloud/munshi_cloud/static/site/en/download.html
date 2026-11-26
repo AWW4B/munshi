@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0b1f17">
 <title>Download Munshi: Munshi</title>
 <meta name="description" content="Download Munshi Desktop for the shop computer and Munshi Mobile for your phone, then pair them.">
 <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
@@ -24,7 +23,7 @@
 </div></header>
 <main id="main">
 
-<header class="page-head wrap"><h1>Download Munshi</h1><p class="lead">Install Munshi Desktop on the shop computer first, then add your phone.</p></header>
+<header class="page-head" data-enter><div class="wrap"><h1>Download Munshi</h1><p class="lead">Install Munshi Desktop on the shop computer first, then add your phone.</p></div></header>
 <section class="wrap" id="releases"><div class="cards" id="downloads" data-file-label="Download">
   <article class="card" id="windows">
     <p class="status">In testing</p>
@@ -55,12 +54,14 @@
 </div></section>
 <section class="wrap guide" id="install"><h2>Install in three steps</h2><ol class="steps"><li><h3>Install Munshi Desktop and create the shop</h3><p>Open it. It starts the shop server. Enter the business name, the owner&#x27;s username and a password. This happens once.</p></li><li><h3>Write down the recovery key</h3><p>It is shown once on the home page. Backups open only with it, and Munshi never stores it.</p></li><li><h3>Allow Munshi on private networks</h3><p>When Windows asks, choose Private networks. Phones cannot connect otherwise.</p></li></ol></section>
 <section class="wrap guide" id="pair"><h2>Pair a phone</h2><ol class="steps"><li><h3>Add a phone on the desktop</h3><p>Open Phones, then Add a phone. A QR code appears, with a code you can type by hand.</p></li><li><h3>Scan it on the phone</h3><p>Choose Connect to shop computer, then Scan. Use the same Wi-Fi as the shop computer.</p></li><li><h3>Compare three words</h3><p>The phone and the desktop show the same three words. If they match, press Allow on the desktop.</p></li><li><h3>Sign in on the phone</h3><p>Use your usual username. The phone now opens the shop app.</p></li></ol>
-  <p class="note">Phones work on the shop&#x27;s Wi-Fi only for now. Pause or remove a phone any time from the Phones page; a removed phone is locked out at once.</p>
+  <p class="note">Pair on the shop&#x27;s Wi-Fi. After that a paired phone also reaches the shop from anywhere, through Munshi&#x27;s server, while the shop computer is on. Pause or remove a phone any time from the Phones page; a removed phone is locked out at once.</p>
 </section>
 </main>
-<footer class="foot"><div class="wrap foot-row">
-  <span>© Munshi</span>
-  <nav aria-label="Legal"><a href="/help#contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+<footer class="foot"><div class="wrap foot-grid">
+  <div class="foot-brand"><a class="brand" href="/"><img src="/app/icon.svg" alt="" width="28" height="28"><b>Munshi</b></a><p>Ask your shop&#x27;s books in your own language.</p></div>
+  <nav aria-label="Munshi"><a href="/download">Download</a><a href="/help">Help</a><a href="/help#contact">Contact</a></nav>
+  <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+  <p class="foot-note">© Munshi</p>
 </div></footer>
 <script src="/site/assets/site.js" defer></script>
 </body>

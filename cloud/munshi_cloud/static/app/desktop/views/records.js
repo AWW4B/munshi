@@ -50,7 +50,7 @@ async function listPage(page, ctx, { canDesign, isOwner }) {
   page.replaceChildren(pageHead({
     title: t("Records"), subtitle: t("Your own tables, for anything the shop keeps track of."),
     actions: h("div", { class: "row" },
-      ctx.canWrite && h("button", { class: "btn btn-secondary", type: "button", onclick: () => go("records/import") }, icon("upload", 18), t("Bring in a file")),
+      canDesign && h("button", { class: "btn btn-secondary", type: "button", onclick: () => go("records/import") }, icon("upload", 18), t("Bring in a file")),
       canDesign && h("button", { class: "btn btn-primary", type: "button", onclick: () => go("records/new") }, icon("plus", 18), t("New table"))),
   }), body);
   let data;
@@ -67,7 +67,7 @@ async function listPage(page, ctx, { canDesign, isOwner }) {
       h("div", { class: "rec-card-title", dir: "auto" }, tb.label),
       tb.description && h("p", { class: "muted", dir: "auto" }, tb.description),
       h("div", { class: "faint" }, (tb.row_count === 1 ? t("1 row") : t("{n} rows", { n: fmtNumber(tb.row_count ?? 0) })), " · ", t("{n} columns", { n: tb.columns.length }))))),
-    isOwner && h("p", { class: "faint" }, icon("lock", 14), " ", data.encryption === "sqlcipher" ? t("Kept encrypted on the shop computer.") : t("Kept on the shop computer."), " ",
+    isOwner && h("p", { class: "faint inline-note" }, icon("lock", 14), data.encryption === "sqlcipher" ? t("Kept encrypted on the shop computer.") : t("Kept on the shop computer."), " ",
       h("button", { class: "link-btn", type: "button", onclick: () => downloadBackup(ctx) }, t("Download a backup"))),
     isOwner && archivedSection(ctx));
 }
@@ -159,7 +159,6 @@ function adviceBanner(text) {
 function conversation(ctx, { tableId, onResult }) {
   const history = [];
   const log = h("div", { class: "rec-chat", "aria-live": "polite" });
-  const chips = h("div", { class: "row" });
   const input = h("input", { class: "input", dir: "auto", placeholder: t("Type your answer"), "aria-label": t("Your answer") });
   const send = h("button", { class: "btn btn-primary", type: "submit" }, icon("send", 18), t("Send"));
   const form = h("form", { class: "rec-ask", onsubmit: (e) => { e.preventDefault(); answer(input.value); } }, input, send);
@@ -167,14 +166,12 @@ function conversation(ctx, { tableId, onResult }) {
 
   async function turn() {
     setBusy(send, true);
-    chips.replaceChildren();
     try {
       const reply = await api(ctx).post("/api/records/design", { conversation: history, ...(tableId ? { table_id: tableId } : {}) });
       say("munshi", reply.say);
       if (reply.question) {
         say("munshi", reply.question);
         history.push({ role: "munshi", text: reply.question });
-        chips.replaceChildren(...(reply.suggestions || []).map((s) => h("button", { class: "chip", type: "button", onclick: () => answer(s) }, t(s))));
         form.hidden = false;
         input.focus();
       } else {
@@ -194,7 +191,7 @@ function conversation(ctx, { tableId, onResult }) {
     turn();
   }
   turn();
-  return h("div", { class: "stack" }, log, chips, form);
+  return h("div", { class: "stack" }, log, form);
 }
 
 // ------------------------------------------------------------------ making a new table: one screen
@@ -207,31 +204,30 @@ function builder(page, ctx, canDesign) {
   let file = null;                                   // { text, plan } once a file has been read
   const name = h("input", { class: "input", maxlength: 80, dir: "auto", "aria-label": t("Table name"), placeholder: t("Customers who owe me, Suppliers, Staff…") });
   const previewHost = h("div");
-  const editor = columnEditor([], () => paintPreview());
-  const paintPreview = () => previewHost.replaceChildren(preview(editor.columns.filter((c) => c.label.trim()), file?.plan));
+  let editor = null;                                 // the editor reports a change while it is being built, before `editor` exists
+  const paintPreview = () => { if (editor) previewHost.replaceChildren(preview(editor.columns.filter((c) => c.label.trim()), file?.plan)); };
+  editor = columnEditor([], paintPreview);
+  paintPreview();
   const apply = (proposal) => { if (!name.value.trim() && proposal.label) name.value = proposal.label; editor.set(proposal.columns || []); };
 
   /* Describe it: Munshi asks a short question when it needs to, then fills the column list. */
   const history = [];
   const says = h("div", { class: "rec-chat", "aria-live": "polite" });
-  const chips = h("div", { class: "row" });
-  const text = h("textarea", { class: "textarea", rows: 2, dir: "auto", maxlength: 600, "aria-label": t("Describe the table"), placeholder: t("For example: customers who owe me money, with their phone and the date") });
+  const text = h("textarea", { class: "textarea", rows: 2, dir: "auto", maxlength: 600, "aria-label": t("Describe the table"), placeholder: t("Describe the table") });
   const suggest = actionButton(t("Suggest columns"), "ask", async () => {
     const value = text.value.trim();
     if (!value) { text.focus(); return; }
     history.push({ role: "owner", text: value });
     text.value = "";
-    chips.replaceChildren();
     const reply = await api(ctx).post("/api/records/design", { conversation: history });
     says.replaceChildren(reply.say && h("p", { dir: "auto" }, t(reply.say)), reply.question && h("p", { dir: "auto" }, h("b", null, t(reply.question))));
     if (reply.proposal) { file = null; apply(reply.proposal); return; }
     if (reply.question) {
       history.push({ role: "munshi", text: reply.question });
-      chips.replaceChildren(...(reply.suggestions || []).map((x) => h("button", { class: "chip", type: "button", onclick: () => { text.value = x; suggest.click(); } }, t(x))));
       text.focus();
     } else says.replaceChildren(h("p", { class: "muted" }, t("Munshi could not suggest columns. Try again with a few words about what you keep.")));
   }, { variant: "secondary" });
-  const describePane = h("div", { class: "stack" }, text, h("div", null, suggest), says, chips);
+  const describePane = h("div", { class: "stack" }, text, h("div", null, suggest), says);
 
   /* From a file: its headings and first rows become the columns. */
   const picker = h("input", { type: "file", accept: ".csv,text/csv,text/plain", class: "input", "aria-label": t("Choose a CSV file") });
@@ -293,9 +289,10 @@ function preview(columns, plan) {
 // ------------------------------------------------------------------ Bring in a file: a spreadsheet of old records, or a photo of a bill or khata page
 function importPage(page, ctx, startMode, canWrite) {
   const { data } = ctx;
-  let mode = startMode;
+  const canImport = DESIGNERS.includes(ctx.me.role);          // a CSV adds many records at once: owner and accountant. A photo only makes drafts.
+  let mode = canImport ? startMode : "scan";
   const stage = h("div", { class: "import-stage stack-lg" });
-  const modeSeg = seg([{ id: "file", label: t("A CSV file") }, { id: "scan", label: t("A photo of a bill or khata page") }], mode, (id) => { mode = id; choose(); });
+  const modeSeg = seg([canImport && { id: "file", label: t("A CSV file") }, { id: "scan", label: t("A photo of a bill or khata page") }].filter(Boolean), mode, (id) => { mode = id; choose(); });
   page.replaceChildren(pageHead({ title: t("Bring in a file"), subtitle: t("Munshi reads it, tells you what it found, and saves only after you say yes."),
     actions: h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => go("records") }, t("Back to records")) }), modeSeg.el, stage);
   if (!canWrite) { stage.replaceChildren(emptyState({ icon: "lock", title: t("Only the owner, accountant or salesman can bring records in") })); return; }
@@ -400,7 +397,7 @@ async function tablePage(page, ctx, tableId, { canDesign, canWrite, isOwner }) {
     canDesign && { label: t("Improve with Munshi"), icon: "ask", onClick: () => improveDialog(ctx, table, reloadAll) },
     canDesign && { label: t("Change columns"), icon: "edit", onClick: () => columnsDialog(ctx, table, reloadAll) },
     canDesign && { label: t("Bring in rows from a file"), icon: "upload", onClick: () => importDialog(ctx, table, reload) },
-    { label: t("Download as CSV"), icon: "download", onClick: () => downloadCsv(ctx, table) },
+    canDesign && { label: t("Download as CSV"), icon: "download", onClick: () => downloadCsv(ctx, table) },
     isOwner && { label: t("Archive this table"), icon: "trash", onClick: () => archive(ctx, table) },
   ].filter(Boolean)));
   actions.push(menuBtn);

@@ -209,12 +209,20 @@ async def test_high_confidence_is_never_interrupted_and_chat_is_never_gated(make
     assert (await env.ask("السلام علیکم"))[1]["kind"] == "message"
 
 
-async def test_the_model_and_the_text_disagreeing_about_the_language_triggers_the_card(make_env):
-    # Plain Roman Urdu, but the model reads it as Punjabi with low confidence: the disagreement lowers confidence, so Munshi asks.
+async def test_an_unsure_language_never_stops_a_plain_question(make_env):
+    # Plain Roman Urdu read as Punjabi with low confidence: a question is still answered (it only reads), never "did you mean".
     llm = FakeLLM(interpretation=interp(language="pa", language_confidence=0.3, interpretation="کی تسی کل دی گل پچھ رہے او؟"))
     env = await make_env(llm)
     _, out = await env.ask("kal dukaan ka kya haal tha")
-    assert out["kind"] == "confirm" and "language" in out["reasons"] and out["answer"].startswith("Kya aap yeh keh rahe hain")   # unclear language: the reply falls back to Urdu, in the script the owner typed
+    assert out["kind"] == "result" and len(env.queries) == 1
+
+
+async def test_an_unsure_language_still_asks_before_writing_an_entry(make_env):
+    llm = FakeLLM(interpretation=interp(language="pa", language_confidence=0.3, intent="entry", action="none",
+                                        entry={"kind": "sale", "party": "Ahmed", "items": [], "amount": 500, "on_credit": False, "note": ""}))
+    env = await make_env(llm)
+    _, out = await env.ask("Ahmed nu 500 di sale")
+    assert out["kind"] == "confirm" and "language" in out["reasons"]
 
 
 async def test_agreement_between_text_and_model_keeps_a_modest_model_score_from_interrupting(make_env):

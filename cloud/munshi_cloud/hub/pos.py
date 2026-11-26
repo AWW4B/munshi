@@ -234,7 +234,7 @@ async def glossary(request: web.Request) -> web.Response:
     return await _run(save)
 
 
-@requires(*READER_ROLES)
+@requires(*OWNER_ROLES)
 async def feedback(request: web.Request) -> web.Response:
     body = await _json_body(request)
     question, sql = str(body.get("question") or "")[:500], str(body.get("sql") or "")[:4000]

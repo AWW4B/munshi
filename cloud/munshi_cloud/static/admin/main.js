@@ -7,6 +7,9 @@ const OPERATOR_ROLES = ["staff", "admin"];
 const NAV = [
   { id: "overview", label: "Overview", icon: "pulse" },
   { id: "shops", label: "Shops", icon: "customers" },
+  { id: "ai", label: "AI requests", icon: "ask" },
+  { id: "metrics", label: "AI metrics", icon: "trend" },
+  { id: "access", label: "AI access", icon: "key" },
   { id: "support", label: "Support", icon: "inbox" },
   { id: "audit", label: "Audit", icon: "list" },
 ];

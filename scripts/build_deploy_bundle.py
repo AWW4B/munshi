@@ -117,9 +117,12 @@ def main(argv: list[str] | None = None) -> int:
         archive = tmp / "src.tar"
         subprocess.run(["git", "archive", "--format=tar", "-o", str(archive), args.ref, "protocol", "cloud", "deploy/install.sh"], cwd=ROOT, check=True)
         shutil.unpack_archive(archive, source)
-        if dirty:                                   # --allow-dirty: take the working copy of the tracked files instead
-            for rel in git("diff", "--name-only", "HEAD").splitlines():
-                if (ROOT / rel).is_file() and (source / rel).parent.exists():
+        if dirty:                                   # --allow-dirty: ship the working folder as it is (new files in, deleted files out)
+            for package in PACKAGES:
+                shutil.rmtree(source / package)
+            for rel in git("ls-files", "--cached", "--others", "--exclude-standard", *PACKAGES).splitlines():
+                if (ROOT / rel).is_file():
+                    (source / rel).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(ROOT / rel, source / rel)
         wheels_dir = tmp / "wheels"
         wheels_dir.mkdir()

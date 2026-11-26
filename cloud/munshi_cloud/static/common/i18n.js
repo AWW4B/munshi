@@ -34,6 +34,8 @@ export function t(text, vars) {
   return out;
 }
 
-export const speechLang = () => (lang === "ur" ? "ur-PK" : "en-IN");
+const VOICES = { ur: "ur-PK", en: "en-IN", pa: "pa-PK", ps: "ps-AF" };
+/** The voice for reading something aloud: the reply's own language when known (a Roman Urdu answer is Urdu, even in the English app), else the app's. */
+export const speechLang = (language) => VOICES[language] || (lang === "ur" ? "ur-PK" : "en-IN");
 
 applyLang();

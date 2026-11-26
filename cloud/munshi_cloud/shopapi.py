@@ -21,6 +21,7 @@ from aiohttp import web
 from munshi_protocol import validate_spec
 
 from . import catalogue, reads
+from .permissions import can, roles_for
 from .api import AICONFIG, ASSISTANT, POS, MESSAGING, SHOP, STORE, TENANT_ROLES, USER, TOKEN, _error, _json_body, requires
 from .records import RECORDS
 from .posport import AgentError, AgentUnavailable
@@ -54,6 +55,12 @@ def endpoint(*roles: str):
                 return _error(abort.status, abort.message)
         return wrapper
     return decorator
+
+
+def _visible(request: web.Request, rows: list[dict]) -> list[dict]:
+    """The Munshi entries this person may see: all of them, or only the ones they recorded (permissions.entries.view_all)."""
+    user = request[USER]
+    return rows if can(user["role"], "entries.view_all") else [r for r in rows if r.get("user_id") == user["id"]]
 
 
 def _tenant(request: web.Request) -> dict:
@@ -306,7 +313,7 @@ async def undo_entry(request: web.Request) -> web.Response:
 async def list_approvals(request: web.Request) -> web.Response:
     shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]
     limit = shop.settings(tenant_id)["approvalLimit"]
-    return web.json_response({"items": [_approval_item(e, limit) for e in shop.approvals(tenant_id)]})
+    return web.json_response({"items": [_approval_item(e, limit) for e in _visible(request, shop.approvals(tenant_id))]})
 
 
 @endpoint(*OWNER)
@@ -329,12 +336,15 @@ async def list_entries(request: web.Request) -> web.Response:
     kind = request.query.get("kind", "sales")
     if kind not in MONEY_TABS:
         raise Abort(400, "kind must be sales, purchases, payments or expenses.")
+    sees_all = can(request[USER]["role"], "entries.view_all")
+    if kind in {"purchases", "expenses"} and not can(request[USER]["role"], "reports.view"):
+        raise Abort(403, "Not allowed.")
     shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]
     pos, state = None, {"state": "ok", "message": None}
-    if kind in {"sales", "purchases"}:
+    if kind in {"sales", "purchases"} and sees_all:          # POS rows carry no Munshi user, so they cannot be "your own"
         (pos,), state = await pos_reads(request, [reads.spec_sales_list() if kind == "sales" else reads.spec_purchases_list()])
         pos = None if _own_records(request) else pos
-    rows, records = shop.entries(tenant_id, MONEY_TABS[kind]), request.app.get(RECORDS)
+    rows, records = _visible(request, shop.entries(tenant_id, MONEY_TABS[kind], limit=100 if sees_all else 1000)), request.app.get(RECORDS)
     if kind == "sales" and records is not None and _own_records(request):      # payments received settle sales in the shop's own records (_settle)
         with records.db.reader() as c:
             settled = dict(c.execute("SELECT id, paid FROM entries WHERE kind = 'sale'").fetchall())
@@ -401,7 +411,7 @@ async def get_stock(request: web.Request) -> web.Response:
     return web.json_response({**out, "pos": state})
 
 
-@endpoint(*WRITERS)
+@endpoint(*roles_for("stock.adjust"))
 async def adjust_stock(request: web.Request) -> web.Response:
     body = await _json_body(request)
     product, change = body.get("product_id"), body.get("change")
@@ -444,8 +454,13 @@ async def get_today(request: web.Request) -> web.Response:
     limit = shop.settings(tenant_id)["approvalLimit"]
     out = {"pos": state, "sales": None, "receivable": None, "lowStock": None, "expiring": None,
            "customers": _customer_list(request, people),
-           "approvals": {"items": [_approval_item(e, limit) for e in shop.approvals(tenant_id)]},
+           "approvals": {"items": [_approval_item(e, limit) for e in _visible(request, shop.approvals(tenant_id))]},
            "setup": {"steps": await _setup_steps(request, shop_row)}}
+    if not can(request[USER]["role"], "reports.view"):          # a cashier gets the counter's to-dos, never the shop's totals
+        if state["state"] == "ok":
+            out["lowStock"] = {"count": len(low["rows"]), "items": reads.rows_as_dicts(low)[:5]}
+            out["expiring"] = {"count": len(expiring["rows"]), "items": reads.rows_as_dicts(expiring)[:5]}
+        return web.json_response(out)
     if state["state"] == "ok":
         s, r = (reads.rows_as_dicts(sales) or [{}])[0], (reads.rows_as_dicts(receivable) or [{}])[0]
         out.update({"sales": {"total": reads.num(s.get("total_sales")), "count": int(reads.num(s.get("number_of_sales"))), "credit": reads.num(s.get("on_credit"))},
@@ -462,7 +477,7 @@ async def get_status(request: web.Request) -> web.Response:
     devices = request.app.get(DEVICES)
     phones = len(devices.pending_for_shop(shop_row["id"])) if devices is not None and user["role"] == "owner" else None
     return web.json_response({"shopComputer": {"online": await request.app[POS].is_online(shop_row["id"])},
-                              "approvals": len(shop.approvals(user["tenant_id"])), "phonesWaiting": phones, "checkedAt": time.time()})
+                              "approvals": len(_visible(request, shop.approvals(user["tenant_id"]))), "phonesWaiting": phones, "checkedAt": time.time()})
 
 
 def _day(request: web.Request) -> date:
@@ -480,16 +495,16 @@ def _day(request: web.Request) -> date:
 
 @endpoint(*TENANT_ROLES)
 async def get_daybook(request: web.Request) -> web.Response:
-    day = _day(request)
+    day, sees_all = _day(request), can(request[USER]["role"], "entries.view_all")
     (sales, purchases), state = await pos_reads(request, [reads.spec_sales_on(day), reads.spec_purchases_on(day)])
-    if _own_records(request):
+    if _own_records(request) or not sees_all:
         sales = purchases = None
     start = datetime(day.year, day.month, day.day).timestamp()
     cloud_rows = request.app[SHOP].entries_between(request[USER]["tenant_id"], start, (datetime(day.year, day.month, day.day) + timedelta(days=1)).timestamp())
-    return web.json_response({**reads.daybook(day, sales, purchases, cloud_rows), "partial": state["state"] != "ok", "pos": state})
+    return web.json_response({**reads.daybook(day, sales, purchases, _visible(request, cloud_rows)), "partial": state["state"] != "ok", "pos": state, "ownOnly": not sees_all})
 
 
-@endpoint(*TENANT_ROLES)
+@endpoint(*roles_for("reports.view"))
 async def get_reports(request: web.Request) -> web.Response:
     period = "last" if request.query.get("period") == "last" else "this"
     shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]

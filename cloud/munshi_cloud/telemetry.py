@@ -82,6 +82,14 @@ class Telemetry:
         store.extend(observability.SCHEMA)
         observability.ensure_columns(store)
         self._last_purge = 0.0
+        self.on_change = None       # callable(request_id): a shop computer sets it to report each finished request to Munshi (hub/reporter.py)
+
+    def _changed(self, request_id: str) -> None:
+        if self.on_change is not None:
+            try:
+                self.on_change(request_id)
+            except Exception:  # noqa: BLE001 - reporting must never break an answer
+                logging.getLogger("munshi.telemetry").debug("could not queue the request report", exc_info=True)
 
     @property
     def recorder(self) -> observability.Recorder:
@@ -131,6 +139,7 @@ class Telemetry:
             self.recorder.persist(request_id, trace, tenant_id=fields.get("tenant_id"), user_id=fields.get("user_id"))
         except Exception:  # noqa: BLE001
             logging.getLogger("munshi.telemetry").exception("could not write the request's observability record")
+        self._changed(request_id)
 
     def record_background(self, trace: Trace, request_id: str | None = None) -> None:
         """Calls made outside a user request (memory manager, compaction) are logged against their trigger request."""
@@ -158,7 +167,10 @@ class Telemetry:
         with self._write_tx() as c:
             cur = c.execute("UPDATE ai_requests SET feedback = ?, user_corrected = CASE WHEN ? > user_corrected THEN ? ELSE user_corrected END WHERE id = ? AND user_id = ?",
                             (feedback[:40], int(corrected), int(corrected), request_id, user_id))
-            return cur.rowcount > 0
+            done = cur.rowcount > 0
+        if done:
+            self._changed(request_id)
+        return done
 
     def add_call(self, request_id: str, call: CallRecord, timing_column: str | None = None) -> None:
         """Attach a later call (for example text-to-speech, requested after the answer) to its request."""
@@ -173,6 +185,8 @@ class Telemetry:
                 c.execute(f"UPDATE ai_requests SET {timing_column} = ?, cost_usd = cost_usd + ? WHERE id = ?", (call.total_ms, call.cost_usd, request_id))
                 if call.component == "tts":
                     c.execute("UPDATE ai_requests SET tts_chars = COALESCE(tts_chars, 0) + ? WHERE id = ?", (int(call.units), request_id))
+        if timing_column in {"tts_ms", "stt_ms"}:
+            self._changed(request_id)
 
     def request_owner(self, request_id: str) -> str | None:
         row = self.store._one("SELECT user_id FROM ai_requests WHERE id = ?", (request_id,))
@@ -196,13 +210,14 @@ class Telemetry:
                       AVG(stt_confidence) AS stt_confidence, AVG(language_confidence) AS language_confidence,
                       AVG(interpretation_confidence) AS interpretation_confidence, AVG(total_ms) AS avg_ms,
                       SUM(CASE WHEN feedback='up' THEN 1 ELSE 0 END) AS thumbs_up, SUM(CASE WHEN feedback='down' THEN 1 ELSE 0 END) AS thumbs_down
-               FROM ai_requests WHERE created_at >= ?""", (since,))
+               FROM ai_requests WHERE created_at >= ? AND channel <> 'agent'""", (since,))      # the proxy's per-call rows are the same questions counted again
         return {k: (round(v, 3) if isinstance(v, float) else (v or 0)) for k, v in row.items()}
 
     def cost_by_tenant(self, since: float) -> list[dict]:
         return self.store._all(
             """SELECT r.tenant_id, ROUND(CAST(SUM(c.cost_usd) AS NUMERIC), 4) AS cost_usd, SUM(c.input_tokens) AS input_tokens, SUM(c.output_tokens) AS output_tokens
-               FROM ai_calls c JOIN ai_requests r ON r.id = c.request_id WHERE c.created_at >= ? GROUP BY r.tenant_id""", (since,))
+               FROM ai_calls c JOIN ai_requests r ON r.id = c.request_id
+               WHERE c.created_at >= ? AND (r.channel = 'agent' OR r.shop_id IS NULL) GROUP BY r.tenant_id""", (since,))      # what the server paid for; a shop computer's own report of the same calls is left out
 
     def usage_for_plan(self, tenant_id: str, user_id: str, since: float) -> dict:
         """Usage visible to a shop user: their model usage, the shop total, and recent AI activity."""
@@ -219,7 +234,7 @@ class Telemetry:
                           COALESCE(SUM(cost_usd), 0) AS cost_usd,
                           CAST(AVG(CASE WHEN total_ms > 0 THEN total_ms END) AS INTEGER) AS avg_ms,
                           MAX(CASE WHEN route IN ('llm', 'model') OR provider IS NOT NULL OR model IS NOT NULL THEN created_at END) AS last_model_at
-                   FROM ai_requests WHERE created_at >= ? AND {where}""",
+                   FROM ai_requests WHERE created_at >= ? AND channel <> 'agent' AND {where}""",
                 (since, *params),
             ) or {}
             return {
@@ -236,7 +251,7 @@ class Telemetry:
         recent = self.store._all(
             """SELECT id, created_at, query, route, status, provider, model, input_tokens, output_tokens, cost_usd, total_ms
                FROM ai_requests
-               WHERE created_at >= ? AND tenant_id = ? AND user_id = ?
+               WHERE created_at >= ? AND tenant_id = ? AND user_id = ? AND channel <> 'agent'
                ORDER BY created_at DESC LIMIT 8""",
             (since, tenant_id, user_id),
         )

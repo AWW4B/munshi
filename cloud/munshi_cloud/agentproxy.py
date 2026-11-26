@@ -4,6 +4,7 @@ The POS agent runs inside the shop server on the shop's computer and holds no AP
 write SQL for a question, to phrase an answer, or for the assistant's own reasoning -- it calls this server:
 
     POST /api/agent/chat     one model call, made here with the server's key (from /etc/munshi/munshi.env only)
+    POST /api/agent/speak, /api/agent/transcribe    the shop computer's voice: see agentspeech.py
     POST /api/agent/logs     what the agent did (connected a database, built its index, hit an error)
     POST /api/shop/agent-code   an owner asks for a one-time code to link their shop computer (enrollment)
 
@@ -148,8 +149,9 @@ async def chat(request: web.Request) -> web.Response:
     app, store = request.app, request.app[STORE]
     if not await app[LIMITER].allow(f"agent-chat:{agent['id']}", CALLS_PER_MINUTE, 60):
         return _error(429, "Too many questions at once. Wait a minute.")
-    if not entitlements.allowed(store, "ask", agent["tenant_id"], agent["shop_id"]):
-        return entitlements.deny_response("ask")
+    resolved = entitlements.resolve(store, agent["tenant_id"], agent["shop_id"])
+    if not resolved["features"].get("ask"):          # AI is off until an admin approves the shop (accessapi.py)
+        return entitlements.deny_response("ask", resolved["reasons"])
     tenant = store.get_tenant(agent["tenant_id"]) or {}
     allowance = int(tenant.get("monthly_query_quota") or 0)
     used = agent_calls_this_month(app, agent["tenant_id"]) + store.queries_this_month(agent["tenant_id"])
@@ -219,6 +221,83 @@ async def logs(request: web.Request) -> web.Response:
     return web.json_response({"status": "ok"})
 
 
+# ---------------------------------------------------------------------------- requests reported by the shop computer
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_TEXT_FIELDS = {"query": 8_000, "output": 8_000, "transcript": 4_000, "interpretation": 4_000, "confirmation_reason": 500, "error": 500, "language": 12, "route": 40,
+                "status": 24, "model": 80, "provider": 40, "feedback": 40, "user_label": 80, "prompt_version": 40}
+_COUNTS = ("input_tokens", "output_tokens", "cached_tokens", "retries", "needed_confirmation", "user_corrected")      # whole numbers, 0 when absent
+_TIMES = ("ttft_ms", "total_ms", "stt_ms", "tts_ms")                                                                  # milliseconds, empty when not measured
+CHANNELS = {"text", "voice", "form", "explain", "chat", "api"}
+
+
+def _num(value, cast=int, high=10**12):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return cast(min(max(value, 0), high))
+
+
+def request_row(body: dict, agent: dict, now: float) -> tuple[dict, list[dict]]:
+    """A request record from a shop computer, made safe to store: bounded text, whole numbers, and the tenant and shop of the agent that
+    sent it, never what the body says. Raises ValueError for something that is not a record."""
+    from .logsafe import scrub_secrets
+
+    raw = body.get("request") if isinstance(body.get("request"), dict) else body
+    request_id = str(raw.get("id") or "")
+    if not _REQUEST_ID.match(request_id):
+        raise ValueError("A request needs an id of letters, digits, - and _.")
+    created = raw.get("created_at")
+    created = float(created) if isinstance(created, (int, float)) and not isinstance(created, bool) and now - 7 * 86400 < created < now + 120 else now
+    row = {"id": request_id, "created_at": created, "tenant_id": agent["tenant_id"], "shop_id": agent["shop_id"],
+           "user_id": str(raw.get("user_id") or "")[:64] or None}
+    for name, limit in _TEXT_FIELDS.items():
+        value = raw.get(name)
+        row[name] = scrub_secrets(str(value))[:limit] if value not in (None, "") else None
+    row["channel"] = raw.get("channel") if raw.get("channel") in CHANNELS else "text"          # "agent" is the proxy's own rows: a shop cannot claim it
+    row["status"] = row["status"] or "ok"
+    for name in _COUNTS:
+        row[name] = _num(raw.get(name)) or 0
+    for name in _TIMES:
+        row[name] = _num(raw.get(name))
+    row["needed_confirmation"], row["user_corrected"] = int(bool(row["needed_confirmation"])), int(bool(row["user_corrected"]))
+    row["cost_usd"] = round(_num(raw.get("cost_usd"), float, 1000.0) or 0.0, 6)
+    calls = []
+    for call in (body.get("calls") or [])[:30]:
+        if isinstance(call, dict):
+            calls.append({"component": str(call.get("component") or "model")[:40], "provider": str(call.get("provider") or "")[:40] or None, "model": str(call.get("model") or "")[:80] or None,
+                          "status": str(call.get("status") or "ok")[:24], "input_tokens": _num(call.get("input_tokens")) or 0, "output_tokens": _num(call.get("output_tokens")) or 0,
+                          "ttft_ms": _num(call.get("ttft_ms")), "total_ms": _num(call.get("total_ms")), "retries": _num(call.get("retries")) or 0,
+                          "cost_usd": round(_num(call.get("cost_usd"), float, 1000.0) or 0.0, 6), "error": (scrub_secrets(str(call["error"]))[:300] if call.get("error") else None)})
+    return row, calls
+
+
+async def requests_report(request: web.Request) -> web.Response:
+    """POST /api/agent/requests: a shop computer reports one finished assistant request (and again when feedback arrives; the row is replaced).
+    Stored in the Logs database where staff read it. The proxy's own per-call rows (channel 'agent') stay for the monthly allowance."""
+    agent = await _authenticate(request)
+    if isinstance(agent, web.Response):
+        return agent
+    if not await request.app[LIMITER].allow(f"agent-requests:{agent['id']}", 600, 60):
+        return _error(429, "Too many reports. Wait a minute.")
+    try:
+        row, calls = request_row(await _json_body(request), agent, time.time())
+    except ValueError as exc:
+        return _error(400, str(exc))
+    store = _usage_store(request.app)
+    owner = store._one("SELECT tenant_id FROM ai_requests WHERE id = ?", (row["id"],))
+    if owner and owner["tenant_id"] != agent["tenant_id"]:
+        return _error(409, "That request id belongs to another shop.")
+    columns = list(row)
+    with store._tx() as c:         # replaced as a whole: the same report sent twice, or sent again with feedback, leaves one row
+        c.execute("DELETE FROM ai_calls WHERE request_id = ?", (row["id"],))
+        c.execute("DELETE FROM ai_requests WHERE id = ?", (row["id"],))
+        c.execute(f"INSERT INTO ai_requests ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", [row[k] for k in columns])
+        for call in calls:
+            c.execute("INSERT INTO ai_calls (request_id, created_at, component, provider, model, status, input_tokens, output_tokens, ttft_ms, total_ms, retries, cost_usd, error) "
+                      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", (row["id"], row["created_at"], call["component"], call["provider"], call["model"], call["status"], call["input_tokens"],
+                                                           call["output_tokens"], call["ttft_ms"], call["total_ms"], call["retries"], call["cost_usd"], call["error"]))
+    return web.json_response({"status": "ok"})
+
+
 # ---------------------------------------------------------------------------- linking a shop computer
 @requires("owner")
 async def agent_code(request: web.Request) -> web.Response:
@@ -270,5 +349,6 @@ def add_agent_proxy_routes(app: web.Application) -> None:
     r.add_post("/api/agent/enroll", enroll_agent)
     r.add_post("/api/agent/chat", chat)
     r.add_post("/api/agent/logs", logs)
+    r.add_post("/api/agent/requests", requests_report)
     r.add_post("/api/agent/team/member", team_member)
     r.add_post("/api/shop/agent-code", agent_code)

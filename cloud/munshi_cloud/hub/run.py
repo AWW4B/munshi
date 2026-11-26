@@ -13,6 +13,7 @@ from ..aiconfig import for_shop_computer, load_ai_config
 from .. import cloudauth
 from ..app import Settings, create_app
 from .relay_client import RelayClient
+from .reporter import install_reporter
 from .server import DISCOVERY_PORT, Discovery, HubState, install
 from .tls import check_code
 
@@ -50,6 +51,7 @@ async def start(directory: str | Path, *, lan: bool = True, lan_host: str = "0.0
     if auth_url:        # accounts live on the Munshi server: this computer signs people in through it and never keeps a password
         cloudauth.install(app, auth_url)
     install(app, state)
+    install_reporter(app)       # each finished assistant request is also reported to the Munshi server for staff
     relay = RelayClient(directory, state)
     app.middlewares.insert(0, relay.no_pairing_over_relay)      # before the guard: relayed phones may not pair
     runner = web.AppRunner(app, access_log=None)

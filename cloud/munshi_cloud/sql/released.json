@@ -9,8 +9,10 @@
     "core/001_initial.sql": "5f7d990536b9bd39b923a1f523b9e6cc98109b47afc176b68f8a3e611302da88",
     "core/002_users_roles_and_profile.sql": "fd21b6caae0216d1eddba9d6453c1eb655361d616d862568ef2695908a856ddf",
     "core/003_login_links.sql": "aed94b1436e31d6292e11c14d18b6f53824990e94caa44bc1b0dbbf1ad2b08a0",
+    "core/004_ai_access_requests.sql": "66cb282872b9c5b501c49e043a650bb129447f7b4bb08a701a9652824ca3eaf8",
     "logs/001_initial.sql": "2209886c38c1018cb1518f2d466f5d5e69390b992568cb12163375f422ae41da",
     "logs/002_observability_columns.sql": "57d93777ef38a93be7f0c9ab2e064025784c87570eead68d240e45181b22b3d0",
-    "logs/003_agent_events.sql": "db0db865442d4904a0f7c99aada3466a8587a8568842b2f2143ddfa29b2c3cdc"
+    "logs/003_agent_events.sql": "db0db865442d4904a0f7c99aada3466a8587a8568842b2f2143ddfa29b2c3cdc",
+    "logs/004_ai_request_shop.sql": "381e016533369b037f1711b011a5caad2d5840ffcf5b9fe36d2c40c2c73bae3b"
   }
 }

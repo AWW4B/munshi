@@ -1,0 +1,35 @@
+/* The assistant working on screen: highlights, guided clicks, the voice conversation. */
+
+/* The pointer that moves to what Munshi is about to press. */
+.ai-cursor { position: fixed; left: 0; top: 0; z-index: 2600; pointer-events: none; width: 22px; height: 22px; transition: transform 320ms var(--ease-out, ease-out); will-change: transform; }
+.ai-cursor[hidden] { display: none; }
+.ai-cursor i { display: block; width: 18px; height: 18px; background: var(--accent); clip-path: polygon(0 0, 100% 60%, 58% 66%, 40% 100%); filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35)); }
+
+/* "Munshi is doing it..." with Stop. Sits inside an open dialog when there is one, because nothing outside a modal dialog can be pressed. */
+.ai-status { position: fixed; z-index: 2500; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 24px));
+  padding: 10px 12px 10px 16px; background: var(--surface-1); color: var(--text-1); border: 1px solid var(--accent); border-radius: var(--radius, 10px); box-shadow: var(--shadow-pop); }
+.ai-status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ai-status .bars-live { flex: none; }
+
+/* The control Munshi points at when the owner must press it. */
+.ai-guide { position: relative; outline: 3px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm, 6px); animation: ai-pulse 1.4s ease-in-out infinite; }
+@keyframes ai-pulse { 0%, 100% { outline-color: var(--accent); box-shadow: 0 0 0 0 transparent; } 50% { outline-color: var(--accent-hover); box-shadow: 0 0 0 8px var(--accent-soft); } }
+.ai-callout { position: fixed; z-index: 2550; display: grid; gap: 8px; padding: 14px 16px; background: var(--surface-1); color: var(--text-1); border: 1px solid var(--accent); border-radius: var(--radius, 10px);
+  box-shadow: var(--shadow-pop); font-size: 0.95rem; line-height: 1.45; }
+.ai-callout p { margin: 0; }
+.ai-callout-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--accent-text); }
+.ai-callout-name { font-weight: 600; }
+.ai-callout-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Cards in the conversation. */
+.draft .answer-actions button[disabled] { opacity: 0.55; }
+.ai-plan { display: grid; gap: 8px; }
+.ai-plan-head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ai-plan-steps { margin: 0; padding-inline-start: 20px; color: var(--text-2); font-size: 0.9rem; }
+.ai-plan .banner { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-cursor { transition: none; }
+  .ai-guide { animation: none; box-shadow: 0 0 0 5px var(--accent-soft); }
+}
+@media (max-width: 719px) { .ai-status { bottom: 84px; } }

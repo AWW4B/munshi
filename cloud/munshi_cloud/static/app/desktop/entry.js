@@ -6,6 +6,7 @@ import { t, speechLang } from "/common/i18n.js";
 import { canListen, canSpeak, listen, speak, stopSpeaking } from "/common/voice.js";
 import { resultToast } from "/common/data.js";
 import { actionButton } from "./ui.js";
+import { pause, press, typeInto, buttonNamed } from "./screen.js";
 
 const TYPES = [
   { id: "sale", label: "Sale" },
@@ -16,9 +17,13 @@ const TYPES = [
   { id: "stock", label: "Stock change" },
 ];
 
+const KIND_TYPES = { sale: "sale", purchase: "purchase", payment_received: "payment", payment_made: "paid", expense: "expense" };
+
+/** preset.autopilot: a draft the assistant already made. The form is filled and saved on screen, step by step, with that same draft. */
 export function openEntry(ctx, preset = {}) {
   const { data } = ctx;
-  let type = preset.type ?? "sale";
+  let autopilot = preset.autopilot ?? null;
+  let type = preset.autopilot ? (KIND_TYPES[preset.autopilot.kind_id] ?? "sale") : (preset.type ?? "sale");
   let mode = "say";
   const host = h("div", { class: "stack-lg" });
   const dlg = openDialog({ title: t("New sale, payment or expense"), subtitle: t("Nothing is saved until you press Save."), body: host, wide: true, onClose: () => stopSpeaking() });
@@ -33,12 +38,12 @@ export function openEntry(ctx, preset = {}) {
       session = listen({ lang: speechLang(), onInterim: (x) => { area.value = x; }, onResult: (x) => { area.value = x; }, onEnd: () => { session = null; mic.classList.remove("is-live"); }, onError: () => toast(t("Voice did not work. You can type instead."), { tone: "error" }) });
     } }, icon("mic", 18), t("Speak"));
 
-    const sayPane = h("div", { class: "stack" }, field({ label: t("Say it the way you would to your munshi"), control: area, hint: t("For example: a sale on credit, a payment you received, or an expense.") }), mic && h("div", null, mic));
+    const sayPane = h("div", { class: "stack" }, field({ label: t("Say it the way you would to your munshi"), control: area }), mic && h("div", null, mic));
 
     const f = { type, party: preset.party ?? "", item: "", quantity: "", unit: "", price: "", amount: "", note: "", method: "Cash" };
     const customerList = h("datalist", { id: "entry-parties" });
     data.customers().then((r) => customerList.replaceChildren(...r.data.list.map((c) => h("option", { value: c.name })))).catch(() => {});
-    const bind = (key, control) => { control.addEventListener("input", () => { f[key] = ["quantity", "price", "amount"].includes(key) ? toWesternDigits(control.value).replace(/[,\s]/g, "") : control.value; }); return control; };
+    const bind = (key, control) => { control.name = key; control.addEventListener("input", () => { f[key] = ["quantity", "price", "amount"].includes(key) ? toWesternDigits(control.value).replace(/[,\s]/g, "") : control.value; }); return control; };
     const text = (key, props) => bind(key, h("input", { class: "input", ...props, value: f[key] }));
     const num = (key, label) => { const m = moneyInput({ value: f[key], label }); m.input.type = "text"; m.input.inputMode = "decimal"; bind(key, m.input); return m.el; };
     const fillPane = h("div", { class: "stack" });
@@ -70,7 +75,38 @@ export function openEntry(ctx, preset = {}) {
           const r = await data.draftEntry(input);
           review(r.data, r.preview);
         }, { variant: "primary" })));
-    setTimeout(() => (mode === "say" ? area : fillPane.querySelector("input"))?.focus(), 40);
+    if (autopilot) {
+      const d = autopilot;
+      autopilot = null;
+      drive(d);
+    } else setTimeout(() => (mode === "say" ? area : fillPane.querySelector("input"))?.focus(), 40);
+
+    async function drive(d) {
+      await pause(300);
+      const kind = TYPES.find((x) => x.id === type);
+      const segBtn = buttonNamed(typeSeg.el, t(kind.label));
+      await press(segBtn);
+      segBtn?.click();
+      const fillTab = buttonNamed(modeTabs.el, t("Fill in"));
+      await press(fillTab);
+      fillTab?.click();
+      const line = d.lines?.[0] ?? {};
+      const at = (key) => fillPane.querySelector(`[name="${key}"]`);
+      if (type === "expense") await typeInto(at("note"), d.party || line.product || d.heard);
+      else await typeInto(at("party"), d.party);
+      if (type === "sale" || type === "purchase") {
+        await typeInto(at("item"), line.product);
+        await typeInto(at("quantity"), line.quantity);
+        await typeInto(at("unit"), line.unit);
+        await typeInto(at("price"), line.price);
+      } else await typeInto(at("amount"), d.total);
+      await press(buttonNamed(host, t("Review")));
+      review(d);                                       // the assistant's draft: reviewing it again would make a second one
+      await pause(500);
+      const save = buttonNamed(host, t("Save"));
+      await press(save);
+      save?.click();
+    }
   }
 
   /* ---------- Step 2: read it back and confirm ---------- */
@@ -87,6 +123,7 @@ export function openEntry(ctx, preset = {}) {
         actionButton(t("Save"), "check", async () => {
           const r = await data.confirmDraft(draft.id);
           dlg.close();
+          window.dispatchEvent(new CustomEvent("munshi:changed"));       // the page under the form shows the new entry at once
           if (r.preview) { toast(t("Demo: nothing was saved.")); return; }
           toast(t("Saved"), { action: t("Undo"), duration: 8000, onAction: async () => { const u = await data.undoEntry(draft.id); resultToast(u, t("Undone")); } });
         }, { variant: "primary" })));

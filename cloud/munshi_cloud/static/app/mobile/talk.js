@@ -4,6 +4,8 @@ import { t, getLang, setLang, speechLang } from "/common/i18n.js";
 import { getTheme, setTheme } from "/common/theme.js";
 import { canListenAny, canRecord, listen, recordAudio, speak, stopSpeaking } from "/common/voice.js";
 import { actionErrorText, cellText, label, spokenText, friendlyError } from "/common/answer.js";
+import { polarity } from "/common/agentrules.js";
+import { run as runOnApi } from "/common/agentphone.js";
 
 const bars = () => h("span", { class: "bars-live" }, [1, 2, 3, 4, 5].map(() => h("i")));
 const sheetOf = (title, ...kids) => openDialog({ variant: "sheet", title, body: h("div", { class: "mxs" }, kids) });
@@ -12,7 +14,9 @@ export function startMobile(root, ctx) {
   const { me, data } = ctx;
   const shop = () => me.shops?.[0];
   const isOwner = me.role === "owner";
-  const state = { listening: null, busy: false, waiting: 0, micBlocked: false };
+  const state = { listening: null, busy: false, waiting: 0, micBlocked: false, conversing: false, yesNo: null };
+  // Hands-free: after a spoken answer is read out, listen again, until the owner cancels or says nothing.
+  const keepTalking = () => { if (state.conversing && !state.busy && !state.listening) startListening(); };
 
   const statusBtn = h("button", { class: "mx-status", type: "button", onclick: () => toast(shop()?.online ? t("Your shop computer is connected") : t("Your shop computer is offline")) });
   const notes = h("div", { class: "mx-notes" });
@@ -21,7 +25,7 @@ export function startMobile(root, ctx) {
   const chips = h("div", { class: "mx-chips" });
   const input = h("input", { class: "mx-input", type: "text", dir: "auto", maxlength: 500, autocomplete: "off", enterkeyhint: "send", "aria-label": t("Your question"), placeholder: t("Type your question") });
   const sendBtn = h("button", { class: "mx-send", hidden: true, type: "button", "aria-label": t("Send"), onclick: () => send() }, icon("send", 22));
-  const micBtn = h("button", { class: "mx-mic", type: "button", "aria-label": t("Tap to speak"), onclick: () => startListening() }, icon("mic", 32));
+  const micBtn = h("button", { class: "mx-mic", type: "button", "aria-label": t("Tap to speak"), onclick: () => { state.conversing = true; startListening(); } }, icon("mic", 32));
   const dock = h("footer", { class: "mx-dock" });
   root.replaceChildren(h("div", { class: "mx" },
     h("header", { class: "mx-bar" }, h("div", { class: "brand" }, brandMark(), h("span", null, shop()?.name ?? "Munshi")), statusBtn,
@@ -57,12 +61,25 @@ export function startMobile(root, ctx) {
       isOwner && state.waiting > 0 && h("button", { class: "mx-chip alert", type: "button", onclick: openApprovals }, icon("bell", 20), `${t("Waiting")} ${state.waiting}`));
   }
 
+  /* ---------- What the phone is showing, for "what does this mean" ---------- */
+  const words = (el) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  function snapshotPhone() {
+    const sheet = document.querySelector("dialog[open] .mx-records");
+    return {
+      surface: "phone", route: "talk", page: "Talk", title: shop()?.name ?? "Munshi", headings: [],
+      sentences: [words(stage.querySelector(".mx-q")), words(stage.querySelector(".answer, .mx-draft h3"))].filter(Boolean).slice(0, 4),
+      kpis: [...stage.querySelectorAll(".mx-figures > div")].map((d) => ({ label: words(d.querySelector("dt")), value: words(d.querySelector("dd")) })).slice(0, 10),
+      tables: sheet ? [{ caption: "Records", headers: [], rows: [...sheet.querySelectorAll(".mx-record")].slice(0, 8).map((r) => [...r.querySelectorAll("dt, dd, .mx-record-title")].map(words)) }] : [],
+      charts: [], controls: [...chips.querySelectorAll("button")].map((b) => ({ kind: "button", label: words(b) })),
+    };
+  }
+  async function sendScreen() {
+    try { await ctx.api.post("/api/ask/screen", { screen: snapshotPhone() }); } catch { /* asking works without it */ }
+  }
+
   /* ---------- The stage: one exchange at a time ---------- */
   function hello() {
-    const ideas = (me.examples?.length ? me.examples : ["aaj ki bikri", "Low stock"]).slice(0, 4);
-    stage.replaceChildren(h("section", { class: "mx-hello" },
-      h("h1", null, t("What would you like to know?")),
-      h("div", { class: "mx-ideas" }, ideas.map((q) => h("button", { class: "mx-idea", type: "button", onclick: () => submit(q) }, h("span", { dir: "auto" }, q), icon("arrow-right", 18))))));
+    stage.replaceChildren(h("section", { class: "mx-hello" }, h("h1", null, t("What would you like to know?"))));
   }
 
   const thinking = (text) => h("div", { class: "mx-thinking" }, bars(), text ?? t("Checking your shop records…"));
@@ -89,10 +106,8 @@ export function startMobile(root, ctx) {
     const card = h("section", { class: "mx-a" },
       single && h("dl", { class: "mx-figures" }, rows[0].flatMap((v, i) => [h("div", null, h("dt", null, label(msg.columns[i])), h("dd", { class: "num" }, cellText(v, msg.column_types?.[i])))])),
       h("p", { class: `answer${msg.kind === "message" || single ? " plain" : ""}`, dir: "auto" }, msg.answer),
-      msg.kind === "message" && h("p", { class: "mx-source" }, t("Try asking in different words, for example:")),
-      msg.kind === "message" && h("div", { class: "mx-ideas" }, (me.examples ?? []).slice(0, 3).map((q) => h("button", { class: "mx-idea", type: "button", onclick: () => submit(q) }, h("span", { dir: "auto" }, q), icon("arrow-right", 18)))),
       rows.length > 0 && h("button", { class: "btn btn-secondary btn-lg", type: "button", onclick: () => recordsSheet(msg) }, icon("list", 20), t("Show records")));
-    if (spoken && msg.kind !== "message") speak(spokenText(msg), speechLang(), { requestId: msg.request_id });
+    if (spoken && !speak(spokenText(msg), speechLang(msg.language), { requestId: msg.request_id, onEnd: keepTalking })) setTimeout(keepTalking, 400);
     return card;
   }
 
@@ -105,7 +120,45 @@ export function startMobile(root, ctx) {
           try { card.replaceWith(render(await data.confirmAsk(msg.confirm_token, shop()?.id), true)); } catch (e) { card.replaceWith(problem(e, () => card.replaceWith(confirmCard(msg)))); }
         } }, t("Haan, yehi")),
         h("button", { class: "btn btn-secondary", type: "button", onclick: () => { stopSpeaking(); stage.replaceChildren(); change(msg.heard); } }, t("Badlein"))));
-    speak(msg.answer, speechLang(), { requestId: msg.request_id });
+    speak(msg.answer, speechLang(msg.language), { requestId: msg.request_id, onEnd: keepTalking });       // then listens: "haan" answers it
+    return card;
+  }
+
+  /** What the assistant decided to do. The phone has no pages to drive, so this is done through the API and the card says what changed. */
+  function actionCard(msg, spoken) {
+    const a = msg.action;
+    const card = h("section", { class: "mx-draft" }, h("header", null, icon(a.guided ? "lock" : "check", 18), msg.answer));
+    const rows = { Before: t("Before"), Now: t("Now"), Columns: t("Columns"), "New column": t("New column"), "Deleted row": t("Deleted row"), Archived: t("Archived"), Restored: t("Restored") };
+    const problems = {
+      no_product: (n) => t("I could not find the product \"{name}\" in your stock.", { name: n }), many: (n) => t("More than one matches: {name}. Say which one.", { name: n }),
+      no_table: (n) => t("I could not find the table \"{name}\".", { name: n }), no_row: (n) => t("I could not find row {name} in that table.", { name: n }),
+      no_column: (n) => t("That table has no column \"{name}\".", { name: n }), bad_number: () => t("That is not a number I can use."), missing: () => t("I need a little more detail to do that."),
+      records_on_shop_computer: () => t("Records live on the shop computer. Open Munshi there."), failed: (n) => t("It could not be done: {name}", { name: n }),
+    };
+    const say = (text) => speak(text, speechLang(msg.language), { onEnd: keepTalking });
+    if (a.guided) {                                       // security-related: pointed at on the shop computer, never done from here
+      const note = a.steps.find((x) => x.op === "guide")?.note || t("This is a security setting.");
+      card.append(h("p", { dir: "auto" }, note), h("p", { class: "mx-source" }, t("Press it yourself on the shop computer's screen. I do not touch security settings.")));
+      if (spoken) say(note);
+      return card;
+    }
+    const work = h("p", { class: "mx-source" }, t("Working…"));
+    card.append(work);
+    runOnApi(a.act, { api: ctx.api, data }).then((r) => {
+      if (r.status === "done") {
+        work.replaceWith(h("div", { class: "done" }, icon("check", 22), t("Done")), h("h3", { dir: "auto" }, r.title),
+          h("dl", null, r.rows.flatMap(([k, v]) => [h("dt", null, rows[k] ?? k), h("dd", { dir: "auto" }, v)])));
+        window.dispatchEvent(new CustomEvent("munshi:changed"));
+        if (spoken) say(t("Done"));
+      } else if (r.status === "desktop") {
+        work.replaceWith(h("p", { dir: "auto" }, t("This one is done on the shop computer's screen. Open Munshi there and ask again.")));
+        if (spoken) say(t("This one is done on the shop computer's screen."));
+      } else {
+        const text = (problems[r.code] ?? problems.failed)(r.name);
+        work.replaceWith(h("p", { class: "mx-source", dir: "auto", role: "alert" }, text));
+        if (spoken) say(text);
+      }
+    });
     return card;
   }
 
@@ -120,22 +173,24 @@ export function startMobile(root, ctx) {
         try { await data.undoEntry(d.id); card.replaceChildren(head, h("div", { class: "done" }, icon("undo", 22), t("Undone"))); toast(t("Undone")); }
         catch (error) { e.currentTarget.disabled = false; toast(actionErrorText(error), { tone: "error" }); }
       } }, icon("undo", 18), t("Undo")));
+    const yes = h("button", { class: "btn btn-primary", type: "button", onclick: async (e) => {
+      if (done) return;
+      done = true; e.currentTarget.disabled = true; state.yesNo = null;
+      try { const r = await data.confirmDraft(d.id); finish(r.data.status === "awaiting_approval" ? t("Sent to the owner for approval") : t("Saved"), r.data.status !== "awaiting_approval"); poll(); }
+      catch (error) { done = false; e.currentTarget.disabled = false; toast(actionErrorText(error), { tone: "error" }); }
+    } }, t("Haan, yehi"));
+    const no = h("button", { class: "btn btn-secondary", type: "button", onclick: () => { done = true; state.yesNo = null; stopSpeaking(); stage.replaceChildren(); change(d.heard); } }, t("Badlein"));
     card.append(head, h("h3", { dir: "auto" }, d.party || d.kind),
       d.lines.length > 0 && h("ul", null, d.lines.map((l) => h("li", { class: "num" }, `${l.quantity} ${l.unit} ${l.product} · ${fmtMoney(l.price)} ${t("each")}`))),
       h("div", { class: "total" }, h("span", null, t("Total")), h("span", { class: "num" }, fmtMoney(d.total))),
-      h("div", { class: "mx-confirm" },
-        h("button", { class: "btn btn-primary", type: "button", onclick: async (e) => {
-          if (done) return;
-          done = true; e.currentTarget.disabled = true;
-          try { const r = await data.confirmDraft(d.id); finish(r.data.status === "awaiting_approval" ? t("Sent to the owner for approval") : t("Saved"), r.data.status !== "awaiting_approval"); poll(); }
-          catch (error) { done = false; e.currentTarget.disabled = false; toast(actionErrorText(error), { tone: "error" }); }
-        } }, t("Haan, yehi")),
-        h("button", { class: "btn btn-secondary", type: "button", onclick: () => { done = true; stopSpeaking(); stage.replaceChildren(); change(d.heard); } }, t("Badlein"))));
-    speak(d.spoken, speechLang());
+      msg.notes?.includes("phone_not_stored") && h("p", { class: "mx-source" }, t("Phone numbers are not kept by Munshi yet: they come from your POS.")),
+      h("div", { class: "mx-confirm" }, yes, no));
+    state.yesNo = { yes: () => yes.click(), no: () => no.click() };                    // a spoken or typed "haan" / "nahin" answers this card
+    speak(d.spoken, speechLang(d.language), { onEnd: keepTalking });
     return card;
   }
 
-  const render = (msg, spoken) => (msg.kind === "draft" ? draftCard(msg) : msg.kind === "confirm" ? confirmCard(msg) : answerCard(msg, spoken));
+  const render = (msg, spoken) => (msg.kind === "draft" ? draftCard(msg) : msg.kind === "confirm" ? confirmCard(msg) : msg.kind === "action" ? actionCard(msg, spoken) : answerCard(msg, spoken));
   const change = (text = "") => { input.value = text; input.focus(); sendBtn.hidden = !text; };
 
   async function run(question, work, spoken) {
@@ -143,17 +198,34 @@ export function startMobile(root, ctx) {
     state.busy = true;
     stopSpeaking();
     const wait = thinking();
+    const prior = [...stage.childNodes];
     stage.replaceChildren(h("div", { class: "mx-q", dir: "auto" }, question), wait);
     scrollTop();
     try {
+      await sendScreen();
       const msg = await work();
       if (shop() && !shop().online) { shop().online = true; paintNotes(); }
+      if (msg.ack && state.yesNo) {                  // a spoken "haan" / "nahin" for the entry card on screen: that card answers, nothing new is shown
+        const w = state.yesNo;
+        state.yesNo = null;
+        stage.replaceChildren(...prior);
+        state.busy = false;
+        if (msg.ack === "yes") w.yes(); else w.no();
+        return;
+      }
+      state.yesNo = null;
       if (msg.heard) stage.querySelector(".mx-q").textContent = msg.heard;
       wait.replaceWith(render(msg, spoken));
     } catch (e) { wait.replaceWith(problem(e, () => { state.busy = false; run(question, work, spoken); })); }
     state.busy = false;
   }
-  const submit = (q, { spoken = false, conf = 0 } = {}) => { q = q.trim(); if (q) run(q, () => data.ask(q, shop()?.id, { sttConfidence: conf }), spoken); };
+  const submit = (q, { spoken = false, conf = 0 } = {}) => {
+    q = q.trim();
+    if (!q) return;
+    const answer = polarity(q);
+    if (answer && state.yesNo) { const w = state.yesNo; state.yesNo = null; if (answer === "yes") w.yes(); else w.no(); return; }     // typed "haan" to the card on screen
+    run(q, () => data.ask(q, shop()?.id, { sttConfidence: conf }), spoken);
+  };
   const submitVoice = (blob) => run("…", () => data.askVoice(blob), true);
   function send() { const q = input.value; if (!q.trim()) return; input.value = ""; sendBtn.hidden = true; input.blur(); submit(q); }
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
@@ -171,7 +243,10 @@ export function startMobile(root, ctx) {
     let session;
     const done = () => { state.listening = null; idleDock(); };
     const onError = (code) => {
+      const looping = state.conversing && code === "no-speech";
+      state.conversing = false;
       done();
+      if (looping) return;                             // the owner went quiet: hands-free ends without a complaint
       if (code === "not-allowed" || code === "service-not-allowed") { state.micBlocked = true; paintNotes(); input.focus(); }
       else if (code === "no-speech") toast(t("I did not hear anything. Try again."));
       else if (code !== "aborted") toast(t("Voice did not work. You can type instead."), { tone: "error" });
@@ -182,7 +257,7 @@ export function startMobile(root, ctx) {
     state.listening = session;
     dock.replaceChildren(h("div", { class: "mx-listening" }, bars(), transcript,
       h("div", { class: "mx-listen-actions" },
-        h("button", { class: "mx-icon", type: "button", "aria-label": t("Cancel"), onclick: () => { session.abort(); done(); } }, icon("x", 24)),
+        h("button", { class: "mx-icon", type: "button", "aria-label": t("Cancel"), onclick: () => { state.conversing = false; session.abort(); done(); } }, icon("x", 24)),
         h("button", { class: "mx-mic is-live", type: "button", "aria-label": t("Done speaking"), onclick: () => session.stop() }, icon("stop", 30)),
         h("span", { class: "mx-spacer" }))));
   }

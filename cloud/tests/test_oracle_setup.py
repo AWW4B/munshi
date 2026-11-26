@@ -111,8 +111,8 @@ def test_a_file_with_a_rejected_statement_is_not_recorded_as_applied():
     cursor = FakeCursor(fail={"CREATE TABLE tenants": 3076})
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert applied == [2, 3]                     # 001 is NOT recorded, so a re-run retries it; 002 and 003 are independent of it
-    assert sum(1 for statement in cursor.statements if statement.startswith("INSERT INTO schema_migrations")) == 2
+    assert applied == [2, 3, 4]                  # 001 is NOT recorded, so a re-run retries it; 002, 003 and 004 are independent of it
+    assert sum(1 for statement in cursor.statements if statement.startswith("INSERT INTO schema_migrations")) == 3
     assert any("NOT recorded" in step.detail for step in steps)
 
 
@@ -120,7 +120,7 @@ def test_a_file_that_went_in_completely_is_recorded():
     cursor = FakeCursor()
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert applied == [1, 2, 3] and version == 3
+    assert applied == [1, 2, 3, 4] and version == 4
     assert any(statement.startswith("INSERT INTO schema_migrations") for statement in cursor.statements)
     assert all(step.ok for step in steps)
 
@@ -130,15 +130,15 @@ def test_statements_that_already_exist_do_not_count_as_failures():
     cursor = FakeCursor(fail={"CREATE ": 955})
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert applied == [1, 2, 3]
+    assert applied == [1, 2, 3, 4]
     assert all(step.ok for step in steps)
 
 
 def test_a_version_already_recorded_is_skipped_entirely():
-    cursor = FakeCursor(rows=[(1,), (2,), (3,)])
+    cursor = FakeCursor(rows=[(1,), (2,), (3,), (4,)])
     steps: list[Step] = []
     version, applied = setup._apply(cursor, "core", steps)
-    assert (version, applied) == (3, [])
+    assert (version, applied) == (4, [])
     assert not any("CREATE TABLE tenants" in statement for statement in cursor.statements)
 
 
@@ -149,8 +149,8 @@ def test_a_reported_statement_carries_no_values_from_the_schema():
 
 
 def test_both_databases_ddl_can_be_applied_against_the_stand_in():
-    """A fresh database runs every migration in order: Core has two, Logs has three."""
-    for target, expected in (("core", [1, 2, 3]), ("logs", [1, 2, 3])):
+    """A fresh database runs every migration in order: four each."""
+    for target, expected in (("core", [1, 2, 3, 4]), ("logs", [1, 2, 3, 4])):
         steps: list[Step] = []
         _, applied = setup._apply(FakeCursor(), target, steps)
         assert applied == expected, target
@@ -191,7 +191,7 @@ def test_a_migration_that_adds_a_table_also_grants_it_to_the_application_user(mo
 
 
 def test_migrate_with_nothing_pending_still_re_grants_and_is_clean(monkeypatch):
-    steps, _ = _migrate(monkeypatch, FakeCursor(rows=[(1,), (2,), (3,)]))
+    steps, _ = _migrate(monkeypatch, FakeCursor(rows=[(1,), (2,), (3,), (4,)]))
     assert all(step.ok for step in steps) and any("nothing to do" in step.detail for step in steps)
 
 

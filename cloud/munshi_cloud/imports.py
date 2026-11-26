@@ -9,6 +9,7 @@ import uuid
 from aiohttp import web
 
 from . import prompts
+from .permissions import roles_for
 from .api import ASSISTANT, SHOP, TELEMETRY, USER, _json_body
 from .llm import LLMError, LLMNotConfigured, LLMRejected, LLMUnavailable, Trace
 from .shopapi import WRITERS, Abort, _audit, _shop, endpoint
@@ -61,7 +62,7 @@ async def read_upload(request: web.Request, names: tuple[str, ...], limit: int) 
     raise Abort(400, "No file was sent.")
 
 
-@endpoint(*WRITERS)
+@endpoint(*roles_for("records.import"))
 async def import_preview(request: web.Request) -> web.Response:
     name, content = await read_upload(request, ("file",), MAX_CSV_BYTES)
     if name.lower().endswith((".xlsx", ".xls", ".xlsm")):
@@ -73,7 +74,7 @@ async def import_preview(request: web.Request) -> web.Response:
     return web.json_response(staged)
 
 
-@endpoint(*WRITERS)
+@endpoint(*roles_for("records.import"))
 async def import_commit(request: web.Request) -> web.Response:
     body = await _json_body(request)
     done = request.app[SHOP].commit_import(request[USER]["tenant_id"], body.get("id") if isinstance(body.get("id"), str) else None, request[USER]["id"])

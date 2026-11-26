@@ -210,6 +210,12 @@ async def test_a_new_owner_is_linked_to_the_ai_proxy_by_the_signup_itself(world)
     # and the server accepts this computer at the AI proxy (the model itself is not configured in the tests, so that is the answer; it is not a refusal)
     headers = {"X-Munshi-Agent": link.data["agent_id"], "Authorization": f"Bearer {link.data['token']}"}
     async with world.http.post(world.cloud_url + "/api/agent/chat", json={"messages": [{"role": "user", "content": "hello"}]}, headers=headers) as r:
+        assert r.status == 403 and (await r.json())["code"] == "ai_not_approved"        # recognised, but AI is off until an admin approves the shop
+    from munshi_cloud import entitlements
+
+    tenant = world.cloud_store._one("SELECT s.tenant_id FROM agents a JOIN shops s ON s.id = a.shop_id WHERE a.id = ?", (link.data["agent_id"],))["tenant_id"]
+    entitlements.approve_ai(world.cloud_store, tenant, "test-admin")
+    async with world.http.post(world.cloud_url + "/api/agent/chat", json={"messages": [{"role": "user", "content": "hello"}]}, headers=headers) as r:
         assert r.status not in (401, 403), await r.text()
 
 

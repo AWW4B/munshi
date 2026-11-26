@@ -1,3 +1,26 @@
 {
-  "releases": []
+  "releases": [
+    {
+      "platform": "windows",
+      "version": "0.1.0",
+      "date": "2026-11-24",
+      "url": "/downloads/Munshi-Setup-0.1.0.exe",
+      "sha256": "5ee2d84f423a703945ba1ceb308b97e4f1c0af750b387027383dc60a4f3d02d7",
+      "notes": [
+        "The shop server is inside the installer: no Python needed.",
+        "The assistant can open pages, fill forms and save entries on screen."
+      ]
+    },
+    {
+      "platform": "android",
+      "version": "0.1.0",
+      "date": "2026-11-24",
+      "url": "/downloads/Munshi-0.1.0.apk",
+      "sha256": "596c41e1b2cfc77eebf0eb9b35c99ef35c2ff2d8936cee3a3d699c65aa7f46d2",
+      "notes": [
+        "Test build. Allow installs from your browser when Android asks.",
+        "Pairs on the shop Wi-Fi; away from the shop it connects through Munshi's server."
+      ]
+    }
+  ]
 }

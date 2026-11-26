@@ -356,3 +356,9 @@ kbd { padding: 1px 6px; border-radius: var(--radius-sm); background: var(--surfa
   .btn.is-loading::after { animation-duration: 1.4s; }
 }
 :lang(ur) .state-text .state-title { line-height: var(--lh-ui); }
+
+/* Mixed-language text in a cell: an Urdu name inside an English page keeps the cell's start edge instead of jumping to the far side. */
+:root:not([dir="rtl"]) .table .cell-main[dir="auto"], :root:not([dir="rtl"]) .table .cell-sub[dir="auto"] { text-align: left; }
+:root[dir="rtl"] .table .cell-main[dir="auto"], :root[dir="rtl"] .table .cell-sub[dir="auto"] { text-align: right; }
+:root:not([dir="rtl"]) .table :is(td, th)[dir="auto"]:not(.num) { text-align: left; }
+:root[dir="rtl"] .table :is(td, th)[dir="auto"]:not(.num) { text-align: right; }

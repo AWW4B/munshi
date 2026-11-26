@@ -1,9 +1,9 @@
-// Munshi Desktop: the shop computer. By default it IS the shop's server: it starts the Munshi service on this computer, shows the
-// shop app from it, and lets the owner connect the shop's phones (docs/DESKTOP_HUB.md). It can instead be pointed at a Munshi
-// service elsewhere ("remote" mode, the earlier behaviour).
+// Munshi Desktop: the shop computer. It IS the shop's server: it starts the Munshi service on this computer, shows the shop app from
+// it, and lets the owner connect the shop's phones (docs/DESKTOP_HUB.md). Accounts live on the Munshi server (BUILD_CLOUD_URL below).
 //
-//  * The shop server is a child process (python -m munshi_cloud.hub). It prints one JSON line (ports, a per-start secret, the
-//    certificate fingerprint) and stops when its standard input closes. A supervisor thread restarts it if it dies.
+//  * The shop server is a child process: munshi-hub.exe, which the installer puts next to this app (in a development build,
+//    python -m munshi_cloud.hub). It prints one JSON line (ports, a per-start secret, the certificate fingerprint) and stops when its
+//    standard input closes. A supervisor thread restarts it if it dies.
 //  * Everything else (Records, Phones, Settings) is a page of the shop app itself; the shell only starts, shows and stops it.
 //  * Closing the window keeps Munshi running in the tray (the computer serves the phones while it is on); Quit is in the tray menu.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -25,36 +25,13 @@ use tauri::{
     AppHandle, Manager, RunEvent, WindowEvent,
 };
 
+/// settings.json, read by development builds only (scripts/dev-desktop.ps1 writes it). An installed Munshi runs the program it ships.
 #[derive(Serialize, Deserialize, Clone, Default)]
 struct Settings {
-    /// "server" (this computer runs the shop's server; the default) or "remote" (use the Munshi service at cloud_url)
-    #[serde(default)]
-    mode: String,
-    /// Remote mode: where the Munshi service runs, for example https://munshi.example.com
-    cloud_url: String,
-    /// The Python that runs the shop server and the shop database (empty: `python` from PATH)
+    /// The Python that runs the shop server (empty: `python` from PATH)
     python: String,
-    /// Development: the repository folder that holds `cloud`, `agent` and `protocol` (empty when Munshi is installed)
+    /// The repository folder that holds `cloud`, `agent` and `protocol`
     agent_path: String,
-}
-
-impl Settings {
-    /// A developer chose to run the shop server from a Python or a Munshi folder. Nobody else can reach these settings any more.
-    fn developer_server(&self) -> bool {
-        self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty())
-    }
-
-    fn mode(&self) -> &str {
-        // "server" (this computer runs the shop server from a Python it can find) only when a developer chose it AND pointed at a Python or a
-        // Munshi folder. A shop owner never sees these settings any more, so an old saved "server" with neither is ignored.
-        if self.developer_server() {
-            "server"
-        } else if !self.cloud_url.is_empty() {
-            "remote"
-        } else {
-            "server"
-        }
-    }
 }
 
 /// The shop server's first output line. Only the address of its local listener is needed here: phones are managed in the shop app.
@@ -89,7 +66,7 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// The address a shipped build points at when the owner has not set one. It is baked in at compile time:
+/// The Munshi server that holds the accounts (the shop server signs people in through it). It is baked in at compile time:
 ///
 ///     MUNSHI_CLOUD_URL=https://munshi-api-fast.duckdns.org cargo tauri build
 ///
@@ -100,26 +77,19 @@ const BUILD_CLOUD_URL: Option<&str> = option_env!("MUNSHI_CLOUD_URL");
 const DEFAULT_CLOUD_URL: &str = "https://munshi-api-fast.duckdns.org";
 
 fn load_settings(app: &AppHandle) -> Settings {
-    let mut settings: Settings = data_dir(app)
+    data_dir(app)
         .ok()
         .and_then(|d| fs::read_to_string(d.join("settings.json")).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
-    // Where Munshi lives is part of the app, not a setting. An address saved by the old launcher (a developer's PC, an SSH tunnel that is
-    // gone) must not override it: the window would show a cached copy of an old page instead of the service. Only a developer who set up
-    // a local shop server keeps their own. A developer can still point a run at another service with the MUNSHI_CLOUD_URL environment variable.
-    if !settings.developer_server() {
-        let candidate = built_in_cloud_url();
-        if valid_cloud_url(&candidate) {
-            settings.cloud_url = candidate;
-        }
-    }
-    settings
+        .unwrap_or_default()
 }
 
+/// Where accounts live is part of the app, not a setting. A developer can point a run at another service with the MUNSHI_CLOUD_URL
+/// environment variable; an address that would carry passwords in the clear is refused.
 fn built_in_cloud_url() -> String {
     let chosen = std::env::var("MUNSHI_CLOUD_URL").ok().filter(|v| !v.trim().is_empty()).or_else(|| BUILD_CLOUD_URL.map(str::to_string));
-    chosen.unwrap_or_else(|| DEFAULT_CLOUD_URL.to_string()).trim().trim_end_matches('/').to_string()
+    let url = chosen.unwrap_or_else(|| DEFAULT_CLOUD_URL.to_string()).trim().trim_end_matches('/').to_string();
+    if valid_cloud_url(&url) { url } else { DEFAULT_CLOUD_URL.to_string() }
 }
 
 /// Plain http is allowed only to this computer -- a developer's own service, or an SSH tunnel to the VM. Anywhere
@@ -170,28 +140,47 @@ fn munshi_folder(saved: &str) -> String {
     found.unwrap_or_else(|| saved.to_string())
 }
 
-/// A Python child that speaks the "one JSON line, stop when stdin closes" protocol.
-fn spawn_python(app: &AppHandle, module: &str, args: &[String], log_name: &str) -> Result<(Service, serde_json::Value), String> {
-    let settings = load_settings(app);
-    let python = if settings.python.trim().is_empty() { "python".to_string() } else { settings.python.clone() };
-    let mut command = Command::new(&python);
-    let source_tree = munshi_folder(settings.agent_path.trim());
-    if source_tree.is_empty() {
-        command.arg("-m").arg(module).args(args);
+/// Starts the shop server, which speaks the "one JSON line, stop when stdin closes" protocol: the program the installer put next to
+/// this app, or in a development build a Python running the Munshi source folder.
+fn spawn_hub(app: &AppHandle, args: &[String], log_name: &str) -> Result<(Service, serde_json::Value), String> {
+    let module = "munshi_cloud.hub";
+    let (mut command, program, source_tree) = if cfg!(debug_assertions) {
+        let settings = load_settings(app);
+        let python = if settings.python.trim().is_empty() { "python".to_string() } else { settings.python.clone() };
+        let mut command = Command::new(&python);
+        let source_tree = munshi_folder(settings.agent_path.trim());
+        if source_tree.is_empty() {
+            command.arg("-m").arg(module).args(args);
+        } else {
+            // Run from a Munshi folder: the program puts that folder's three source directories on its own search path, so it does not depend
+            // on the environment the app was started from (a terminal can carry a PYTHONPATH or a Python setting of its own).
+            let boot = "import sys, runpy; root = sys.argv.pop(1); sys.path[:0] = [root + '/cloud', root + '/protocol', root + '/agent'];                     name = sys.argv.pop(1); sys.argv[0] = name; runpy.run_module(name, run_name='__main__', alter_sys=True)";
+            command.arg("-c").arg(boot).arg(&source_tree).arg(module).args(args);
+            let root = PathBuf::from(&source_tree);
+            let joined = std::env::join_paths([root.join("cloud"), root.join("protocol"), root.join("agent")]).map_err(|e| e.to_string())?;
+            command.env("PYTHONPATH", joined);
+        }
+        (command, python, source_tree)
     } else {
-        // Run from a Munshi folder: the program puts that folder's three source directories on its own search path, so it does not depend
-        // on the environment the app was started from (a terminal can carry a PYTHONPATH or a Python setting of its own).
-        let boot = "import sys, runpy; root = sys.argv.pop(1); sys.path[:0] = [root + '/cloud', root + '/protocol', root + '/agent'];                     name = sys.argv.pop(1); sys.argv[0] = name; runpy.run_module(name, run_name='__main__', alter_sys=True)";
-        command.arg("-c").arg(boot).arg(&source_tree).arg(module).args(args);
-        let root = PathBuf::from(&source_tree);
-        let joined = std::env::join_paths([root.join("cloud"), root.join("protocol"), root.join("agent")]).map_err(|e| e.to_string())?;
-        command.env("PYTHONPATH", joined);
-    }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("munshi-hub.exe");
+        let mut command = Command::new(&exe);
+        command.args(args);
+        // Khata scan reads photos with the Tesseract the installer carries (a bundled resource folder, "tesseract"). The shop server finds it through
+        // this variable; development builds use the one on PATH or in X:\IDES	esseract.
+        let mut places = vec![exe.with_file_name("tesseract")];
+        if let Ok(resources) = app.path().resource_dir() {
+            places.push(resources.join("tesseract"));
+        }
+        if let Some(found) = places.into_iter().find(|p| p.join("tesseract.exe").is_file()) {
+            command.env("MUNSHI_TESSERACT_DIR", found);
+        }
+        (command, exe.display().to_string(), String::new())
+    };
     // Diagnostics go to a log file the owner can send to support; the JSON line comes on standard output.
     let mut log_file = fs::File::create(data_dir(app)?.join(log_name)).ok();
     if let Some(file) = log_file.as_mut() {
         use std::io::Write;
-        let _ = writeln!(file, "starting {module} with {python} (Munshi folder: {})", if source_tree.is_empty() { "none" } else { &source_tree });
+        let _ = writeln!(file, "starting the shop server with {program} (Munshi folder: {})", if source_tree.is_empty() { "none" } else { &source_tree });
     }
     let log = log_file.map(Stdio::from).unwrap_or_else(Stdio::null);
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);
@@ -200,7 +189,7 @@ fn spawn_python(app: &AppHandle, module: &str, args: &[String], log_name: &str) 
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = command.spawn().map_err(|e| format!("Could not start Python ({python}): {e}. Set the Python program in Settings, Advanced."))?;
+    let mut child = command.spawn().map_err(|e| format!("Could not start the shop server ({program}): {e}."))?;
     let stdout = child.stdout.take().ok_or("No output from the service.")?;
     let stdin = child.stdin.take();
     let (sender, receiver) = mpsc::channel();
@@ -214,7 +203,7 @@ fn spawn_python(app: &AppHandle, module: &str, args: &[String], log_name: &str) 
         _ => {
             let _ = child.kill();
             note_incident(app, "hub_start_failed", "The shop server did not start.", log_name);
-            return Err(format!("The service did not start. Check the Python program and the Munshi folder in Settings, Advanced (details in {log_name})."));
+            return Err(format!("The shop server did not start (details in {log_name})."));
         }
     };
     let value: serde_json::Value = serde_json::from_str(line.trim()).map_err(|_| "The service answered something unexpected.".to_string())?;
@@ -255,7 +244,7 @@ fn launch_hub(app: &AppHandle) -> Result<HubInfo, String> {
         hub.wanted = true;
     }
     let dir = data_dir(app).map(|d| d.join("hub"));
-    let result = dir.and_then(|d| spawn_python(app, "munshi_cloud.hub", &["--dir".to_string(), d.display().to_string(), "--auth-url".to_string(), built_in_cloud_url()], "shop-server.log"));
+    let result = dir.and_then(|d| spawn_hub(app, &["--dir".to_string(), d.display().to_string(), "--auth-url".to_string(), built_in_cloud_url()], "shop-server.log"));
     let state = app.state::<AppState>();
     let mut hub = state.hub.lock().unwrap();
     hub.starting = false;
@@ -302,17 +291,12 @@ fn supervise(app: AppHandle) {
 }
 
 // ------------------------------------------------------------------ windows
-/// Show the shop app: from this computer's server, or from the remote service. `page` is an app route such as "records".
+/// Show the shop app from this computer's server. `page` is an app route such as "records".
 #[tauri::command]
 fn open_shop(app: AppHandle, page: Option<String>) -> Result<(), String> {
-    let settings = load_settings(&app);
     let route = page.filter(|p| p.chars().all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '-')).map(|p| format!("#/{p}")).unwrap_or_default();
-    let url = if settings.mode() == "remote" {
-        format!("{}/app/{}", settings.cloud_url, route)
-    } else {
-        let info = launch_hub(&app)?;
-        format!("http://127.0.0.1:{}/app/{}", info.local_port, route)
-    };
+    let info = launch_hub(&app)?;
+    let url = format!("http://127.0.0.1:{}/app/{}", info.local_port, route);
     let window = app.get_webview_window("main").ok_or("The main window is not available.")?;
     window.navigate(url.parse().map_err(|_| "The address is not valid.".to_string())?).map_err(|e| e.to_string())
 }
@@ -365,12 +349,10 @@ fn main() {
                 }
             }
             // The shop server starts with the app (the window shows its progress), and is watched from then on.
-            if load_settings(app.handle()).mode() == "server" {
-                let handle = app.handle().clone();
-                thread::spawn(move || {
-                    let _ = launch_hub(&handle);
-                });
-            }
+            let handle = app.handle().clone();
+            thread::spawn(move || {
+                let _ = launch_hub(&handle);
+            });
             supervise(app.handle().clone());
             let open = MenuItem::with_id(app, "open", "Open Munshi", true, None::<&str>)?;
             let phones = MenuItem::with_id(app, "phones", "Phones", true, None::<&str>)?;

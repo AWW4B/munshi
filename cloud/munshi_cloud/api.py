@@ -10,7 +10,8 @@ from collections import defaultdict, deque
 from functools import wraps
 
 from aiohttp import web
-from . import catalogue
+from .agent_actions import clean_screen
+from .permissions import capabilities
 from .aiconfig import AIConfig
 from .assistant import Assistant
 from .entitlements import requires_feature
@@ -182,7 +183,7 @@ async def me(request: web.Request) -> web.Response:
     shops = []
     if user["tenant_id"]:
         shops = [{"id": s["id"], "name": s["name"], "online": await pos.is_online(s["id"])} for s in store.shops_for_tenant(user["tenant_id"])]
-    out = {"username": user["username"], "role": user["role"], "shops": shops, "examples": list(catalogue.EXAMPLES),
+    out = {"username": user["username"], "role": user["role"], "can": capabilities(user["role"]), "shops": shops,
            "server_role": request.app[SHOP].role,
            "speech": request.app[SPEECH].capabilities(), "languages": list(request.app[AICONFIG].languages)}
     if user["tenant_id"] and request.app[SHOP].role == "cloud":
@@ -233,8 +234,20 @@ async def ask(request: web.Request) -> web.Response:
         client_stt_confidence=float(stt) if isinstance(stt, (int, float)) and not isinstance(stt, bool) else None,
         client_language=body.get("language") if body.get("language") in request.app[AICONFIG].languages else None,
         thread_id=body.get("thread_id") if isinstance(body.get("thread_id"), str) else None,
-        confirm_token=confirm_token if answering_confirmation else None, confirm=body.get("confirm") is True)
+        confirm_token=confirm_token if answering_confirmation else None, confirm=body.get("confirm") is True,
+        screen=clean_screen(body.get("screen")))
     return _respond(out)
+
+
+@requires(*TENANT_ROLES)
+async def ask_screen(request: web.Request) -> web.Response:
+    """The app tells the server what is on screen before a spoken question (audio cannot carry it). Kept for a few minutes, in memory only."""
+    body = await _json_body(request)
+    screen = clean_screen(body.get("screen"))
+    if screen is None:
+        return _error(400, "Send screen as an object.")
+    request.app[ASSISTANT].remember_screen(request[USER]["id"], screen)
+    return web.json_response({"ok": True})
 
 
 @requires(*TENANT_ROLES)
@@ -299,13 +312,14 @@ async def speech_status(request: web.Request) -> web.Response:
 
 
 @requires(*TENANT_ROLES)
-async def speech_synthesize(request: web.Request) -> web.Response:
-    """Text to speech for one answer. Optional request_id attaches the cost and timing to that request in the log."""
+async def speech_synthesize(request: web.Request) -> web.StreamResponse:
+    """Text to speech for one sentence, sent on as the voice service produces it so playback can start at once.
+    Optional request_id attaches the time to the first byte (tts_ms) and the cost to that request in the log."""
     from .llm import Trace
     from .speech import SpeechError, SpeechNotConfigured
 
     user = request[USER]
-    if not await request.app[LIMITER].allow(f"tts:{user['id']}", 30, 60):
+    if not await request.app[LIMITER].allow(f"tts:{user['id']}", 120, 60):      # a reply is read a sentence at a time
         return _error(429, "Too many requests. Wait a minute.")
     body = await _json_body(request)
     text, language = str(body.get("text", "")).strip(), body.get("language")
@@ -313,15 +327,26 @@ async def speech_synthesize(request: web.Request) -> web.Response:
         return _error(400, "Send text (up to 2000 characters) and a language (ur, en, pa or ps).")
     trace = Trace()
     try:
-        speech = await request.app[SPEECH].synthesize(text, language, trace=trace)
+        stream = await request.app[SPEECH].open_stream(text, language, trace=trace)
     except SpeechNotConfigured:
         return _error(501, "Text to speech is not configured.")
     except SpeechError as exc:
         return _error(502, str(exc))
     request_id = body.get("request_id")
-    if isinstance(request_id, str) and request.app[TELEMETRY].request_owner(request_id) == user["id"]:
+    if isinstance(request_id, str) and trace.calls and request.app[TELEMETRY].request_owner(request_id) == user["id"]:
         request.app[TELEMETRY].add_call(request_id, trace.calls[0], "tts_ms")
-    return web.Response(body=speech.audio, content_type=speech.content_type, headers={"Cache-Control": "no-store"})
+    resp = web.StreamResponse(headers={"Content-Type": stream.content_type, "Cache-Control": "no-store",
+                                       "X-Munshi-Tts-First-Byte-Ms": str(stream.first_byte_ms)})
+    await resp.prepare(request)
+    try:
+        async for chunk in stream.chunks():
+            await resp.write(chunk)
+        await resp.write_eof()
+    except (ConnectionResetError, ConnectionError):
+        pass        # the app stopped listening (the owner interrupted the voice)
+    finally:
+        await stream.close()
+    return resp
 
 
 # Systoso administration
@@ -463,10 +488,18 @@ async def conversations(request: web.Request) -> web.Response:
 @requires(*TENANT_ROLES)
 async def conversation(request: web.Request) -> web.Response:
     memory, thread_id = request.app[ASSISTANT].memory, request.match_info["thread_id"]
-    if not memory.thread_of(request[USER]["id"], thread_id):
+    thread = memory.thread_of(request[USER]["id"], thread_id)
+    if not thread:
         return _error(404, "That conversation was not found.")
-    return web.json_response({"id": thread_id, "messages": [{"id": m["id"], "role": m["role"], "content": m["content"], "created_at": m["created_at"]}
-                                                          for m in memory.messages(thread_id, include_compacted=True)]})
+    messages = memory.messages(thread_id, include_compacted=True)
+    out = {"id": thread_id, "messages": [{"id": m["id"], "role": m["role"], "content": m["content"], "created_at": m["created_at"]} for m in messages]}
+    # A "did you mean ...?" card still waiting for its answer: handed back so reopening the chat shows its Yes / Change buttons again.
+    pending = (memory.working(thread) or {}).get("pending")
+    if pending and messages and messages[-1]["role"] == "assistant":
+        saved = pending.get("interpretation") or {}
+        out["pending"] = {"confirm_token": pending["token"], "answer": messages[-1]["content"], "heard": pending.get("text", ""), "language": saved.get("language", "ur"),
+                          "confirm_kind": "action" if saved.get("intent") == "action" else "question"}
+    return web.json_response(out)
 
 
 @requires(*TENANT_ROLES)
@@ -498,6 +531,7 @@ def add_routes(app: web.Application) -> None:
     app.router.add_post("/api/auth/logout", logout)
     app.router.add_get("/api/me", me)
     app.router.add_post("/api/ask", ask)
+    app.router.add_post("/api/ask/screen", ask_screen)
     app.router.add_get("/api/history", history)
     app.router.add_get("/api/conversations", conversations)
     app.router.add_get("/api/conversations/{thread_id}", conversation)

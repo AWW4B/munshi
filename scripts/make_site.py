@@ -57,9 +57,8 @@ def page_shell(lang: int, name: str, body: str, script: bool) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0b1f17">
 <title>{e(title)}</title>
 <meta name="description" content="{e(DESC[name][lang])}">
 <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
@@ -79,9 +78,11 @@ def page_shell(lang: int, name: str, body: str, script: bool) -> str:
 <main id="main">
 {body}
 </main>
-<footer class="foot"><div class="wrap foot-row">
-  <span>© Munshi</span>
-  <nav aria-label="{"قانونی" if ur else "Legal"}"><a href="{prefix}/help#contact">{e(("Contact", "رابطہ")[lang])}</a><a href="{prefix}/privacy">{e(TITLE["privacy"][lang])}</a><a href="{prefix}/terms">{e(("Terms", "شرائط")[lang])}</a></nav>
+<footer class="foot"><div class="wrap foot-grid">
+  <div class="foot-brand"><a class="brand" href="{prefix or "/"}{"" if not ur else "/"}"><img src="/app/icon.svg" alt="" width="28" height="28"><b>{"منشی" if ur else "Munshi"}</b></a><p>{e(TAGLINE[lang])}</p></div>
+  <nav aria-label="{"منشی" if ur else "Munshi"}"><a href="{prefix}/download">{e(NAV[0][1][lang])}</a><a href="{prefix}/help">{e(NAV[1][1][lang])}</a><a href="{prefix}/help#contact">{e(("Contact", "رابطہ")[lang])}</a></nav>
+  <nav aria-label="{"قانونی" if ur else "Legal"}"><a href="{prefix}/privacy">{e(TITLE["privacy"][lang])}</a><a href="{prefix}/terms">{e(("Terms", "شرائط")[lang])}</a></nav>
+  <p class="foot-note">© Munshi</p>
 </div></footer>
 {'<script src="/site/assets/site.js" defer></script>' if script else ""}
 </body>
@@ -94,77 +95,123 @@ def steps(items, lang):
 
 
 def head(h, lead, lang):
-    return f'<header class="page-head wrap"><h1>{e(h[lang])}</h1><p class="lead">{e(lead[lang])}</p></header>'
+    return f'<header class="page-head" data-enter><div class="wrap"><h1>{e(h[lang])}</h1><p class="lead">{e(lead[lang])}</p></div></header>'
 
 
 # ------------------------------------------------------------------ index
 def index(lang: int) -> str:
     p = "/ur" if lang else ""
     L = lambda en, ur: (en, ur)[lang]  # noqa: E731
-    ask = [("Ali ka hisab?", "ltr"), ("آج کی بکری کتنی ہوئی؟", "rtl"), ("Which medicines expire this month?", "ltr"), ("کون سا مال ختم ہو رہا ہے؟", "rtl")]
-    chips = "".join(f'<li dir="{d}"{URLANG if d == "rtl" else ""}>{e(t)}</li>' for t, d in ask)
+    # The statement of the languages moment: each word lights in turn as the section passes (site.js); with JavaScript off all of it reads.
+    phrases = [("آج کی بکری؟", "ur"), ("Ali ka hisab?", "en"), ("Low stock dikhao.", "en"), ("اج دی وکری؟", "ur"), ("د نن خرڅلاو؟", "ur"), ("Who owes me?", "en")]
+    words = lambda text: " ".join(f"<span data-word>{e(w)}</span>" for w in text.split())  # noqa: E731
+    wall = " ".join(f'<span class="phrase" lang="ur" dir="rtl">{words(t)}</span>' if l == "ur" else f'<span class="phrase" lang="en" dir="ltr">{words(t)}</span>' for t, l in phrases)
+    langs = L("Urdu · Roman Urdu · Punjabi · Pashto · English", "اردو · رومن اردو · پنجابی · پشتو · انگریزی")
+    bars = "".join(f'<i class="b{i}"></i>' for i in range(7))
+    wave = "".join("<i></i>" for _ in range(9))
     return f"""
-<section class="hero wrap">
-  <div class="hero-text" data-enter>
-    <h1>{e(L("Ask your shop's books in your own language.", "اپنی دکان کے کھاتے اپنی زبان میں پوچھیں۔"))}</h1>
-    <div>
-      <p class="lead">{e(L("Ask who owes you, what sold today, what is running low. Munshi answers in Urdu, Roman Urdu, Punjabi, Pashto or English.",
-                           "پوچھیں کس کے ذمے کتنا ہے، آج کیا بکا، کیا ختم ہو رہا ہے۔ منشی اردو، رومن اردو، پنجابی، پشتو یا انگریزی میں جواب دیتا ہے۔"))}</p>
-      <p class="fact">{e(L("Your shop's records stay on the shop computer.", "آپ کا ریکارڈ دکان کے کمپیوٹر پر رہتا ہے۔"))}</p>
-      <p class="cta"><a class="btn primary" href="{p}/download">{e(L("Download for Windows", "ونڈوز کے لیے ڈاؤن لوڈ کریں"))}</a><a class="link" href="{p}/help">{e(L("Read the help", "مدد پڑھیں"))}</a></p>
+<section class="hero" data-enter>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot"></span>{e(langs)}</p>
+      <h1>{e(L("Your shop's books, answered in your language.", "دکان کے کھاتے، آپ کی اپنی زبان میں جواب۔"))}</h1>
+      <p class="lead">{e(L("Ask who owes you, what sold today and what is running low, by voice or by typing. Munshi reads the answer from your own records and shows the rows behind it.",
+                           "پوچھیں کس کے ذمے کتنا ہے، آج کیا بکا، کیا ختم ہو رہا ہے، بول کر یا لکھ کر۔ منشی جواب آپ کے اپنے ریکارڈ سے پڑھتا ہے اور ساتھ وہ قطاریں بھی دکھاتا ہے جن سے جواب بنا۔"))}</p>
+      <p class="cta"><a class="btn primary" href="{p}/download">{e(L("Download for Windows", "ونڈوز کے لیے ڈاؤن لوڈ کریں"))}</a><a class="btn ghost" href="#how">{e(L("See how it answers", "دیکھیں جواب کیسے بنتا ہے"))}</a></p>
+      <ul class="hero-facts">
+        <li>{e(L("Records stay on the shop computer", "ریکارڈ دکان کے کمپیوٹر پر رہتا ہے"))}</li>
+        <li>{e(L("Every figure read from your books", "ہر عدد آپ کے کھاتوں سے پڑھا جاتا ہے"))}</li>
+        <li>{e(L("Phones pair over the shop Wi-Fi", "فون دکان کے وائی فائی پر جڑتے ہیں"))}</li>
+      </ul>
+    </div>
+    <div class="stage" role="img" aria-label="{e(L("Munshi on the shop computer answering a question about today's sales in Urdu, with a chart, and on a phone listening to a question.", "دکان کے کمپیوٹر پر منشی آج کی بکری کے سوال کا اردو میں جواب دیتا ہوا، چارٹ کے ساتھ، اور فون پر سوال سنتا ہوا۔"))}">
+      <div class="app">
+        <div class="app-bar"><i></i><i></i><i></i><span>Munshi</span></div>
+        <div class="app-body">
+          <div class="app-side"><b></b><span class="on"></span><span></span><span></span><span></span><span></span></div>
+          <div class="app-chat">
+            <p class="bubble q" dir="rtl" lang="ur">آج کی بکری کتنی ہوئی؟</p>
+            <div class="typing"><i></i><i></i><i></i></div>
+            <div class="answer">
+              <p class="answer-k">{e(L("Sales today", "آج کی بکری"))}</p>
+              <p class="answer-v">Rs 48,250</p>
+              <div class="bars">{bars}</div>
+              <ul class="rows"><li><span>Panadol 500</span><b>Rs 9,600</b></li><li><span>Surf Excel 1kg</span><b>Rs 7,150</b></li><li><span>Tapal Danedar</span><b>Rs 5,400</b></li></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="phone"><div class="phone-in"><p class="phone-k">{e(L("Listening…", "سن رہا ہے…"))}</p><div class="wave">{wave}</div><p class="phone-q" dir="rtl" lang="ur">علی کا حساب؟</p><span class="mic"></span></div></div>
     </div>
   </div>
-  <div class="shots" data-enter>
-    <picture><source srcset="/site/assets/shots/console-dark.png" media="(prefers-color-scheme: dark)"><img class="shot-console" src="/site/assets/shots/console.png" width="1440" height="900" fetchpriority="high" alt="{e(L("The Munshi console on the shop computer, showing today's shop.", "دکان کے کمپیوٹر پر منشی کنسول، جس میں آج کی دکان نظر آ رہی ہے۔"))}"></picture>
-    <picture><source srcset="/site/assets/shots/phone-dark.png" media="(prefers-color-scheme: dark)"><img class="shot-phone" src="/site/assets/shots/phone.png" width="390" height="844" alt="{e(L("The Munshi talk screen on a phone.", "فون پر منشی کی بات چیت کی اسکرین۔"))}"></picture>
-  </div>
-  <p class="shots-note wrap">{e(L("Screens show demo data.", "اسکرینوں پر نمونے کا ڈیٹا ہے۔"))}</p>
 </section>
 
-<section class="idea wrap" id="voice">
-  <h2>{e(L("Speak the way you speak.", "جیسے بولتے ہیں، ویسے بولیں۔"))}</h2>
-  <div>
-    <p>{e(L("Mix Urdu and English in one sentence if you like. Munshi answers in the language and script you used, and asks when it is not sure.",
-            "ایک ہی جملے میں اردو اور انگریزی ملا لیں۔ منشی اسی زبان اور رسم الخط میں جواب دیتا ہے جو آپ نے استعمال کیا، اور پکا نہ ہو تو پوچھ لیتا ہے۔"))}</p>
-    <ul class="asks">{chips}</ul>
+<section class="say" id="voice">
+  <div class="wrap">
+    <h2>{e(L("Speak the way your shop speaks.", "جیسے دکان پر بولتے ہیں، ویسے ہی بولیں۔"))}</h2>
+    <p class="say-wall" dir="ltr">{wall}</p>
+    <p class="say-note">{e(L("Mix Urdu and English in one sentence. Munshi answers in the language and script you used, and asks back when it is not sure.",
+                           "ایک ہی جملے میں اردو اور انگریزی ملا لیں۔ منشی اسی زبان اور رسم الخط میں جواب دیتا ہے جو آپ نے استعمال کیا، اور پکا نہ ہو تو پوچھ لیتا ہے۔"))}</p>
   </div>
 </section>
 
-<section class="idea wrap" id="data">
-  <h2>{e(L("The books stay on your shop computer.", "کھاتے آپ کی دکان کے کمپیوٹر پر رہتے ہیں۔"))}</h2>
-  <div>
-    <p>{e(L("Munshi Desktop keeps your records in an encrypted database on the shop computer, and Munshi's online service keeps no copy. Phones reach the shop through that computer, so when it is off your phone says so.",
-            "منشی ڈیسک ٹاپ آپ کا ریکارڈ دکان کے کمپیوٹر پر ایک خفیہ ڈیٹا بیس میں رکھتا ہے، اور منشی کی آن لائن سروس اس کی کوئی کاپی نہیں رکھتی۔ فون اسی کمپیوٹر کے ذریعے دکان تک پہنچتے ہیں، اس لیے کمپیوٹر بند ہو تو فون صاف بتا دیتا ہے۔"))}</p>
-    <ul class="flow" aria-label="{e(L("How the pieces connect", "کون کس سے جڑتا ہے"))}">
-      <li>{e(L("Your phone", "آپ کا فون"))}</li>
-      <li class="hub"><b>{e(L("Shop computer", "دکان کا کمپیوٹر"))}</b><span>{e(L("Records live here", "ریکارڈ یہاں رہتا ہے"))}</span></li>
-      <li>{e(L("Your POS", "آپ کا POS"))}</li>
-    </ul>
+<section class="how" id="how">
+  <div class="wrap">
+    <h2>{e(L("Four things Munshi does for the shop.", "منشی دکان کے لیے چار کام کرتا ہے۔"))}</h2>
+    <div class="bento">
+      <article class="tile t-wide" id="numbers">
+        <div class="tile-art pipe" aria-hidden="true"><span>{e(L("Your question", "آپ کا سوال"))}</span><i></i><span class="core">{e(L("Munshi understands", "منشی سمجھتا ہے"))}</span><i></i><span>{e(L("Your records", "آپ کا ریکارڈ"))}</span><i></i><span class="out">{e(L("Answer + rows", "جواب + قطاریں"))}</span></div>
+        <h3>{e(L("Numbers are never invented", "اعداد کبھی گھڑے نہیں جاتے"))}</h3>
+        <p>{e(L("The AI only works out what you asked. Code reads your records and writes every figure, and the rows behind it are one tap away.", "AI صرف یہ سمجھتا ہے کہ آپ نے کیا پوچھا۔ ہر عدد کوڈ آپ کے ریکارڈ سے پڑھ کر لکھتا ہے، اور جن قطاروں سے عدد بنا وہ ایک ٹیپ پر کھل جاتی ہیں۔"))}</p>
+      </article>
+      <article class="tile" id="data">
+        <div class="tile-art hub" aria-hidden="true"><span class="n n1">{e(L("Phone", "فون"))}</span><span class="n n2">POS</span><span class="center">{e(L("Shop computer", "دکان کا کمپیوٹر"))}</span><i class="l l1"></i><i class="l l2"></i></div>
+        <h3>{e(L("The books stay in your shop", "کھاتے آپ کی دکان میں رہتے ہیں"))}</h3>
+        <p>{e(L("Records live in an encrypted database on the shop computer. Phones reach the shop through it, and Munshi's online service keeps no copy.", "ریکارڈ دکان کے کمپیوٹر پر ایک خفیہ ڈیٹا بیس میں رہتا ہے۔ فون اسی کے ذریعے دکان تک پہنچتے ہیں، اور منشی کی آن لائن سروس اس کی کوئی کاپی نہیں رکھتی۔"))}</p>
+      </article>
+      <article class="tile" id="hands">
+        <div class="tile-art form-art" aria-hidden="true"><span class="f f1"><em>Ahmed</em></span><span class="f f2"><em>{e(L("Sugar · 2 kg", "چینی · 2 کلو"))}</em></span><span class="f f3"><em>Rs 320</em></span><span class="save">{e(L("Save", "محفوظ کریں"))}</span></div>
+        <h3>{e(L("It fills the form in front of you", "فارم آپ کے سامنے بھرتا ہے"))}</h3>
+        <p>{e(L("Say “2 kg sugar sold to Ahmed” and Munshi opens the right page on the shop computer, fills each field and saves, while you watch.", "کہیں “احمد کو 2 کلو چینی بیچی” اور منشی دکان کے کمپیوٹر پر صحیح صفحہ کھول کر ہر خانہ بھرتا اور محفوظ کرتا ہے، آپ کی آنکھوں کے سامنے۔"))}</p>
+      </article>
+      <article class="tile t-wide" id="pos">
+        <div class="tile-art chips" aria-hidden="true"><span>NexoPOS</span><span>{e(L("Records you build", "آپ کے اپنے ٹیبل"))}</span><span>CSV</span><span>{e(L("Read-only", "صرف پڑھنا"))}</span></div>
+        <h3>{e(L("Works with the POS you already have", "جو POS آپ کے پاس ہے، اسی کے ساتھ"))}</h3>
+        <p>{e(L("Munshi reads NexoPOS today, read-only, and only after you allow each step. No POS? Start with Munshi's own Records, tables you build yourself.", "منشی آج NexoPOS صرف پڑھ سکتا ہے، اور ہر قدم پر آپ کی اجازت کے بعد۔ POS نہیں ہے؟ منشی کے اپنے ریکارڈ سے شروع کریں، جو ٹیبل آپ خود بناتے ہیں۔"))} <a class="link" href="{p}/help#pos">{e(L("Connect a POS", "POS جوڑیں"))}</a></p>
+      </article>
+    </div>
   </div>
 </section>
 
-<section class="idea wrap" id="numbers">
-  <h2>{e(L("Numbers are never invented.", "اعداد کبھی گھڑے نہیں جاتے۔"))}</h2>
-  <div>
-    <p>{e(L("The AI works out what you asked. Code reads your records and writes every figure into the answer, and the rows behind it are one tap away.",
-            "AI صرف یہ سمجھتا ہے کہ آپ نے کیا پوچھا۔ آپ کے ریکارڈ سے ہر عدد کوڈ پڑھ کر جواب میں لکھتا ہے، اور جن قطاروں سے عدد بنا وہ ایک ٹیپ پر کھل جاتی ہیں۔"))}</p>
+<section class="real">
+  <div class="wrap real-grid">
+    <div class="real-copy">
+      <h2>{e(L("One shop, on the counter and in your pocket.", "ایک دکان، کاؤنٹر پر بھی اور جیب میں بھی۔"))}</h2>
+      <p>{e(L("The shop computer keeps the books and serves every phone you allow. On the phone you ask, record a sale and approve your staff's entries.", "دکان کا کمپیوٹر کھاتے رکھتا ہے اور آپ کے اجازت دیے ہر فون کو چلاتا ہے۔ فون پر آپ پوچھتے ہیں، فروخت لکھتے ہیں اور عملے کے اندراج منظور کرتے ہیں۔"))}</p>
+    </div>
+    <div class="devices">
+      <img class="shot-console" src="/site/assets/shots/console.png" width="1440" height="900" loading="lazy" alt="{e(L("The Munshi console on the shop computer, showing today's shop.", "دکان کے کمپیوٹر پر منشی کنسول، جس میں آج کی دکان نظر آ رہی ہے۔"))}">
+      <img class="shot-phone" src="/site/assets/shots/phone.png" width="390" height="844" loading="lazy" alt="{e(L("The Munshi talk screen on a phone.", "فون پر منشی کی بات چیت کی اسکرین۔"))}">
+    </div>
   </div>
 </section>
 
-<section class="idea wrap" id="pos">
-  <h2>{e(L("Works with the POS you already have.", "جو POS آپ کے پاس ہے، اسی کے ساتھ چلتا ہے۔"))}</h2>
-  <div>
-    <p>{e(L("Munshi reads NexoPOS today, read-only, and only after you allow each step. Other POS systems go through discovery. No POS? Start with Munshi's own Records, tables you build yourself.",
-            "منشی آج NexoPOS صرف پڑھ سکتا ہے، اور ہر قدم پر آپ کی اجازت کے بعد۔ دوسرے POS ڈھونڈنے کے عمل سے جڑتے ہیں۔ POS نہیں ہے؟ منشی کے اپنے ریکارڈ سے شروع کریں، جو ٹیبل آپ خود بناتے ہیں۔"))}</p>
-    <p><a class="link" href="{p}/help#pos">{e(L("How to connect a POS", "POS کیسے جوڑیں"))}</a></p>
+<section class="start">
+  <div class="wrap">
+    <h2>{e(L("Up and running in three steps.", "تین قدم میں تیار۔"))}</h2>
+    <ol class="big-steps">
+      <li><b>01</b><h3>{e(L("Install on the shop computer", "دکان کے کمپیوٹر پر لگائیں"))}</h3><p>{e(L("One installer for Windows. It starts the shop's own server.", "ونڈوز کے لیے ایک انسٹالر۔ یہ دکان کا اپنا سرور شروع کرتا ہے۔"))}</p></li>
+      <li><b>02</b><h3>{e(L("Pair your phone with a QR code", "QR کوڈ سے فون جوڑیں"))}</h3><p>{e(L("Scan it on the shop Wi-Fi and allow the phone on the computer.", "دکان کے وائی فائی پر اسکین کریں اور کمپیوٹر پر فون کو اجازت دیں۔"))}</p></li>
+      <li><b>03</b><h3>{e(L("Ask, by voice or text", "پوچھیں، بول کر یا لکھ کر"))}</h3><p>{e(L("Balances, sales, stock and expiry, in the language you speak.", "بقایا، فروخت، اسٹاک اور ایکسپائری، اپنی زبان میں۔"))}</p></li>
+    </ol>
   </div>
 </section>
 
-<section class="idea close wrap">
-  <h2>{e(L("Try it on your shop computer.", "اپنی دکان کے کمپیوٹر پر آزما کر دیکھیں۔"))}</h2>
-  <div>
-    <p>{e(L("Munshi is in testing. Pilot shops get a build from the Munshi team and help shape it.", "منشی ابھی آزمائش میں ہے۔ پائلٹ دکانوں کو منشی ٹیم سے بلڈ ملتی ہے، اور وہ اسے بہتر بنانے میں مدد کرتی ہیں۔"))}</p>
-    <p class="cta"><a class="btn primary" href="{p}/download">{e(L("Go to downloads", "ڈاؤن لوڈ کے صفحے پر جائیں"))}</a><a class="link" href="{p}/help#contact">{e(L("Ask us a question", "ہم سے پوچھیں"))}</a></p>
+<section class="close">
+  <div class="wrap close-in">
+    <h2>{e(L("Try Munshi in your shop.", "منشی اپنی دکان میں آزمائیں۔"))}</h2>
+    <p>{e(L("Munshi is in testing with pilot shops. Download it, or write to us and we will help you set it up.", "منشی ابھی پائلٹ دکانوں کے ساتھ آزمائش میں ہے۔ ڈاؤن لوڈ کریں، یا ہمیں لکھیں اور ہم لگانے میں مدد کریں گے۔"))}</p>
+    <p class="cta"><a class="btn dark" href="{p}/download">{e(L("Go to downloads", "ڈاؤن لوڈ کے صفحے پر جائیں"))}</a><a class="btn ghost-dark" href="{p}/help#contact">{e(L("Ask us a question", "ہم سے پوچھیں"))}</a></p>
   </div>
 </section>"""
 
@@ -214,8 +261,8 @@ def download(lang: int) -> str:
 </div></section>
 <section class="wrap guide" id="install"><h2>{e(L("Install in three steps", "تین قدم میں لگائیں"))}</h2>{steps(INSTALL, lang)}</section>
 <section class="wrap guide" id="pair"><h2>{e(L("Pair a phone", "فون جوڑیں"))}</h2>{steps(PAIR, lang)}
-  <p class="note">{e(L("Phones work on the shop's Wi-Fi only for now. Pause or remove a phone any time from the Phones page; a removed phone is locked out at once.",
-                       "فی الحال فون صرف دکان کے وائی فائی پر چلتے ہیں۔ فون کے صفحے سے کسی بھی وقت فون روکیں یا ہٹائیں؛ ہٹایا گیا فون فوراً بند ہو جاتا ہے۔"))}</p>
+  <p class="note">{e(L("Pair on the shop's Wi-Fi. After that a paired phone also reaches the shop from anywhere, through Munshi's server, while the shop computer is on. Pause or remove a phone any time from the Phones page; a removed phone is locked out at once.",
+                       "فون دکان کے وائی فائی پر جوڑیں۔ اس کے بعد جڑا ہوا فون کہیں سے بھی منشی کے سرور کے ذریعے دکان تک پہنچ جاتا ہے، جب تک دکان کا کمپیوٹر چالو ہو۔ فون کے صفحے سے کسی بھی وقت فون روکیں یا ہٹائیں؛ ہٹایا گیا فون فوراً بند ہو جاتا ہے۔"))}</p>
 </section>"""
 
 
@@ -272,19 +319,21 @@ def help_page(lang: int) -> str:
 
 # ------------------------------------------------------------------ legal
 PRIVACY = [
-    (("What we keep", "ہم کیا رکھتے ہیں"), ("Your account (name, username, a hashed password), the shops and team you set up, and a record of each question you ask Munshi: the text with phone numbers and ID numbers masked, the answer, timing and cost. Raw text is kept only if the service is set to keep it, and then only encrypted.",
-                                          "آپ کا اکاؤنٹ (نام، یوزر نیم، محفوظ طریقے سے بدلا ہوا پاس ورڈ)، آپ کی بنائی ہوئی دکانیں اور ٹیم، اور منشی سے پوچھے ہر سوال کا ریکارڈ: فون اور شناختی کارڈ نمبر چھپا کر متن، جواب، وقت اور لاگت۔ اصل متن صرف تب رکھا جاتا ہے جب سروس اسے رکھنے کے لیے ترتیب دی گئی ہو، اور تب بھی صرف خفیہ کر کے۔")),
-    (("What we do not keep", "ہم کیا نہیں رکھتے"), ("Your shop's own records (sales, customers, stock, ledgers). Those live on your shop computer. Voice recordings are not stored.",
-                                                  "آپ کی دکان کے اپنے ریکارڈ (بکری، گاہک، اسٹاک، کھاتے)۔ وہ آپ کی دکان کے کمپیوٹر پر رہتے ہیں۔ آواز کی ریکارڈنگ محفوظ نہیں کی جاتی۔")),
-    (("Who can see it", "کون دیکھ سکتا ہے"), ("Munshi staff and developers sign in separately. Developers see numbers by default. Reading the original text needs an administrator, a written reason, and leaves a record that cannot be changed.",
-                                              "منشی کا عملہ اور ڈیولپرز الگ الگ لاگ اِن کرتے ہیں۔ ڈیولپرز عام طور پر صرف اعداد دیکھتے ہیں۔ اصل متن پڑھنے کے لیے ایڈمنسٹریٹر اور تحریری وجہ ضروری ہے، اور اس کا ایسا ریکارڈ بنتا ہے جو بدلا نہیں جا سکتا۔")),
+    (("What we keep", "ہم کیا رکھتے ہیں"), ("Your account (name, username, a hashed password), the shops and team you set up, and a record of each request you make to Munshi's assistant: the question you asked and the reply you were given, with phone numbers and ID numbers masked, plus timing, model, tokens, cost and any correction you made.",
+                                          "آپ کا اکاؤنٹ (نام، یوزر نیم، محفوظ طریقے سے بدلا ہوا پاس ورڈ)، آپ کی بنائی ہوئی دکانیں اور ٹیم، اور منشی کے اسسٹنٹ سے کی گئی ہر درخواست کا ریکارڈ: آپ کا پوچھا ہوا سوال اور آپ کو دیا گیا جواب (فون اور شناختی کارڈ نمبر چھپا کر)، اور وقت، ماڈل، ٹوکن، لاگت اور آپ کی کوئی درستی۔")),
+    (("Questions and replies", "سوال اور جواب"), ("What you ask the assistant, and what it answers, is stored on Munshi's server so we can give support and check the quality of the answers. Munshi staff can read it in the staff console. It is kept for 30 days (the retention period, which Munshi sets) and then deleted automatically, and it is deleted with your account. Voice recordings are not stored.",
+                                                  "آپ اسسٹنٹ سے جو پوچھتے ہیں اور وہ جو جواب دیتا ہے وہ منشی کے سرور پر محفوظ ہوتا ہے تاکہ ہم مدد دے سکیں اور جوابات کا معیار جانچ سکیں۔ منشی کا عملہ اسے اسٹاف کنسول میں پڑھ سکتا ہے۔ یہ 30 دن (مدتِ محفوظ، جو منشی طے کرتا ہے) تک رکھا جاتا ہے، پھر خود بخود حذف ہو جاتا ہے، اور آپ کا اکاؤنٹ حذف ہونے پر بھی حذف کر دیا جاتا ہے۔ آواز کی ریکارڈنگ محفوظ نہیں کی جاتی۔")),
+    (("What we do not keep", "ہم کیا نہیں رکھتے"), ("Your shop's own records (sales, customers, stock, ledgers). Those live on your shop computer.",
+                                                  "آپ کی دکان کے اپنے ریکارڈ (بکری، گاہک، اسٹاک، کھاتے)۔ وہ آپ کی دکان کے کمپیوٹر پر رہتے ہیں۔")),
+    (("Who can see it", "کون دیکھ سکتا ہے"), ("Munshi staff and developers sign in separately. Developers see numbers by default; reading the original text needs an administrator, a written reason, and leaves a record that cannot be changed. Support staff can read the questions and replies described above.",
+                                              "منشی کا عملہ اور ڈیولپرز الگ الگ لاگ اِن کرتے ہیں۔ ڈیولپرز عام طور پر صرف اعداد دیکھتے ہیں؛ اصل متن پڑھنے کے لیے ایڈمنسٹریٹر اور تحریری وجہ ضروری ہے، اور اس کا ایسا ریکارڈ بنتا ہے جو بدلا نہیں جا سکتا۔ سپورٹ کا عملہ اوپر بیان کیے گئے سوال اور جواب پڑھ سکتا ہے۔")),
     (("Your choices", "آپ کے اختیارات"), ("You can export or delete your shop's records on your computer, ask us to delete your account, and turn Munshi's access to your database on or off at any time.",
                                          "آپ اپنے کمپیوٹر پر دکان کا ریکارڈ ایکسپورٹ یا حذف کر سکتے ہیں، ہم سے اپنا اکاؤنٹ حذف کروا سکتے ہیں، اور منشی کی ڈیٹا بیس تک رسائی جب چاہیں آن یا آف کر سکتے ہیں۔")),
 ]
 TERMS = [
     (("Using Munshi", "منشی کا استعمال"), ("Munshi helps you read and record your shop's business. You are responsible for the records you keep and for who you give access to.", "منشی آپ کو اپنے کاروبار کا ریکارڈ پڑھنے اور لکھنے میں مدد دیتا ہے۔ آپ اپنے ریکارڈ اور اس تک رسائی کے ذمہ دار ہیں۔")),
     (("Accuracy", "درستی"), ("Munshi uses artificial intelligence to understand speech and questions. Figures come from your database, and it asks you to confirm before it records anything, but check important amounts.", "منشی تقریر اور سوال سمجھنے کے لیے مصنوعی ذہانت استعمال کرتا ہے۔ اعداد آپ کے ڈیٹا بیس سے آتے ہیں، اور کچھ لکھنے سے پہلے یہ تصدیق مانگتا ہے، لیکن اہم رقوم آپ خود بھی دیکھ لیں۔")),
-    (("Availability", "دستیابی"), ("Phones need the shop computer to be on and on the same Wi-Fi.", "فون کے لیے دکان کا کمپیوٹر چالو اور اسی وائی فائی پر ہونا ضروری ہے۔")),
+    (("Availability", "دستیابی"), ("Phones need the shop computer to be on. They pair on its Wi-Fi and then also reach it through Munshi's server.", "فون کے لیے دکان کا کمپیوٹر چالو ہونا ضروری ہے۔ فون اس کے وائی فائی پر جڑتے ہیں اور پھر منشی کے سرور کے ذریعے بھی اس تک پہنچتے ہیں۔")),
 ]
 
 
@@ -298,7 +347,7 @@ def legal(name: str, items, draft, lang: int) -> str:
 
 def build(lang: int, name: str) -> str:
     if name == "index":
-        body, script = index(lang), False
+        body, script = index(lang), True
     elif name == "download":
         body, script = download(lang), True
     elif name == "help":

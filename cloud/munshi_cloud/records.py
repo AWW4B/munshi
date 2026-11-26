@@ -25,6 +25,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from .permissions import roles_for
 from .api import ASSISTANT, SHOP, TENANT_ROLES, USER, _error, _json_body, requires
 
 RECORDS = web.AppKey("records", object)
@@ -214,7 +215,7 @@ async def import_rows(request, tables, records):
     return web.json_response(tables.import_csv(request.match_info["table_id"], text, mapping=body.get("mapping") or None, dry_run=body.get("dry_run") is True))
 
 
-@route(*TENANT_ROLES)
+@route(*roles_for("records.export"))
 async def export_rows(request, tables, records):
     table = tables.get_table(request.match_info["table_id"])
     name = re.sub(r"[^A-Za-z0-9_-]+", "-", table["label"]).strip("-") or "table"

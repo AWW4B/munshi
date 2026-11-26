@@ -1,6 +1,7 @@
 """What a shop (or one of its devices) is allowed to do, and the limits it runs under (product plan M3.1, 04 section 2.2).
 
-Billing does not exist yet, and every current shop keeps full access: the default plan enables everything. Operators restrict a
+Billing does not exist yet, so the default plan enables everything except the AI assistant (ask, voice), which an admin switches on per tenant
+(accessapi.py). Operators restrict a
 tenant, a shop or a single device with *overrides* (a feature turned off, or a limit changed), each with a reason, an author and an
 optional end time, and every change is written to the audit log. When billing arrives it only has to set a tenant's plan or add
 overrides; no code that checks a feature changes.
@@ -19,7 +20,11 @@ from aiohttp import web
 
 FEATURES = ("ask", "voice", "whatsapp", "reports", "entries", "import", "custom_tables", "byo_db", "trusted_grant", "desktop", "mobile")
 DEFAULT_LIMITS = {"max_mobile_devices": 5, "monthly_questions": None}      # None = the tenant's own quota decides
-PLANS = {"pilot": {"features": {f: True for f in FEATURES}, "limits": dict(DEFAULT_LIMITS)}}
+# The assistant (typing and voice) costs Munshi real money per question, so it is a paid feature: OFF for every tenant until an admin
+# approves it (accessapi.py writes the allow override). Everything else stays on by default.
+AI_FEATURES = ("ask", "voice")
+APPROVED_REASON = "Approved AI access"
+PLANS = {"pilot": {"features": {f: f not in AI_FEATURES for f in FEATURES}, "limits": dict(DEFAULT_LIMITS)}}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS entitlement_overrides (
@@ -42,11 +47,15 @@ def _level(row: dict) -> int:
     return 2 if row["device_id"] else 1 if row["shop_id"] else 0
 
 
-def resolve(store, tenant_id: str, shop_id: str | None = None, device_id: str | None = None, now: float | None = None) -> dict:
+def resolve(store, tenant_id: str, shop_id: str | None = None, device_id: str | None = None, now: float | None = None, hub: bool = False) -> dict:
+    """`hub=True` is for a shop computer's own server: approval for the assistant lives on the Munshi server, which enforces it on every
+    model call, so here the plan's default "AI off" is not applied; only an explicit deny override stops the shop's own screens."""
     now = time.time() if now is None else now
     tenant = store.get_tenant(tenant_id) or {}
     plan = PLANS.get(tenant.get("plan", "pilot"), PLANS["pilot"])
     features, limits, reasons = dict(plan["features"]), dict(plan["limits"]), {}
+    if hub:
+        features.update({f: True for f in AI_FEATURES})
     rows = store._all(
         "SELECT * FROM entitlement_overrides WHERE tenant_id = ? AND revoked_at IS NULL AND starts_at <= ? AND (ends_at IS NULL OR ends_at > ?)", (tenant_id, now, now))
     rows = [r for r in rows if (not r["shop_id"] or r["shop_id"] == shop_id) and (not r["device_id"] or r["device_id"] == device_id)]
@@ -63,8 +72,8 @@ def resolve(store, tenant_id: str, shop_id: str | None = None, device_id: str | 
     return {"features": features, "limits": limits, "reasons": {k: v for k, v in reasons.items() if v}}
 
 
-def allowed(store, feature: str, tenant_id: str, shop_id: str | None = None, device_id: str | None = None) -> bool:
-    return bool(resolve(store, tenant_id, shop_id, device_id)["features"].get(feature, False))
+def allowed(store, feature: str, tenant_id: str, shop_id: str | None = None, device_id: str | None = None, hub: bool = False) -> bool:
+    return bool(resolve(store, tenant_id, shop_id, device_id, hub=hub)["features"].get(feature, False))
 
 
 def limit(store, name: str, tenant_id: str, shop_id: str | None = None, device_id: str | None = None):
@@ -114,6 +123,8 @@ def list_overrides(store, tenant_id: str) -> list[dict]:
 
 def deny_response(feature: str, reasons: dict | None = None) -> web.Response:
     why = (reasons or {}).get(feature)
+    if feature in AI_FEATURES and not why:          # not switched off by an operator: simply never approved
+        return web.json_response({"error": "The AI assistant needs approval from Munshi. Request AI access from the Ask page.", "code": "ai_not_approved", "feature": feature}, status=403)
     message = f"{feature.replace('_', ' ').capitalize()} is turned off for this shop. Please contact Munshi support."
     return web.json_response({"error": message, "code": "feature_disabled", "feature": feature, **({"reason": why} if why else {})}, status=403)
 
@@ -123,11 +134,11 @@ def requires_feature(feature: str):
     def decorator(handler):
         @wraps(handler)
         async def wrapper(request: web.Request):
-            from .api import STORE, USER
+            from .api import SHOP, STORE, USER
 
             user = request[USER]
             if user.get("tenant_id"):
-                resolved = resolve(request.app[STORE], user["tenant_id"])
+                resolved = resolve(request.app[STORE], user["tenant_id"], hub=request.app[SHOP].role != "cloud")
                 if not resolved["features"].get(feature, False):
                     return deny_response(feature, resolved["reasons"])
             return await handler(request)
@@ -136,3 +147,19 @@ def requires_feature(feature: str):
                 setattr(wrapper, attr, getattr(handler, attr))
         return wrapper
     return decorator
+
+
+def approve_ai(store, tenant_id: str, by: str) -> list[dict]:
+    """Turn the assistant on for a tenant: a tenant-level allow override for each AI feature that is not already allowed this way."""
+    have = {(o["feature"]) for o in active_ai_overrides(store, tenant_id)}
+    return [set_override(store, tenant_id=tenant_id, feature=f, effect="allow", reason=APPROVED_REASON, set_by=by) for f in AI_FEATURES if f not in have]
+
+
+def active_ai_overrides(store, tenant_id: str) -> list[dict]:
+    return [o for o in list_overrides(store, tenant_id)
+            if o["feature"] in AI_FEATURES and o["effect"] == "allow" and not o["shop_id"] and not o["device_id"] and o["reason"] == APPROVED_REASON]
+
+
+def revoke_ai(store, tenant_id: str, by: str) -> int:
+    """Take the approval back: revoke the allow overrides approve_ai wrote. Returns how many were revoked."""
+    return sum(1 for o in active_ai_overrides(store, tenant_id) if clear_override(store, o["id"], tenant_id, by))

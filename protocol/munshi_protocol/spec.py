@@ -96,8 +96,8 @@ def validate_spec(raw: Any) -> dict:
     if has_aggregate:
         if not {s["column"] for s in out_select if s["agg"] is None} <= set(out_group):
             raise SpecError("Non-aggregated columns must be grouped.")
-    elif out_group:
-        raise SpecError("group_by needs at least one aggregate.")
+    else:
+        out_group = []          # grouping plain columns is just a list ("what is in stock"): run it as one instead of refusing it
 
     out_filters = [_filter(f, column) for f in _list(obj.get("filters", []), "filters", 0, MAX_FILTERS)]
 

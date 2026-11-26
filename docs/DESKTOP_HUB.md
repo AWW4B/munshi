@@ -7,7 +7,7 @@ server over the shop's Wi-Fi after a short pairing. No phone needs its own setup
                      shop Wi-Fi (private addresses only)
  Phone 1 ─┐  HTTPS: pinned server certificate + this phone's client certificate
  Phone 2 ─┼──────────────────────────────►  Munshi Desktop
- Phone 3 ─┘                                   └─ shop server (python -m munshi_cloud.hub)
+ Phone 3 ─┘                                   └─ shop server (munshi-hub.exe; python -m munshi_cloud.hub in development)
                                                    ├─ 127.0.0.1:<random>   desktop window + /local device management (per-start secret)
                                                    ├─ 0.0.0.0:47843 (TLS)  phones
                                                    ├─ UDP 47844            "where are you now?" for phones that know this computer's id
@@ -67,7 +67,7 @@ when it was added. It can rename, pause, resume or remove each phone. There is n
 | Port in use | The server takes the next free port and remembers it; discovery reports it. |
 | Wi-Fi drops | Writes retry with the same idempotency key. The phone's first screen explains "Cannot reach your shop computer" with Try again. The live stream reconnects with backoff. |
 | Computer off, app closed or server crashed | The desktop restarts a crashed server (up to 5 times in 10 minutes, then it asks the owner). Closing the window keeps it running in the tray. |
-| Windows firewall | On first start Windows asks whether Munshi (Python, during development) may use the network. Choose Private networks. The Phones page says so. |
+| Windows firewall | On first start Windows asks whether munshi-hub (the shop server; Python during development) may use the network. Choose Private networks. The Phones page says so. |
 | Away from the shop | Not supported yet (see below). |
 
 ## Acceptance test
@@ -99,10 +99,20 @@ device check apply unchanged, and the cloud sees only ciphertext (it never logs 
   The computer must be on and linked, and the cloud reachable. Throughput is bounded by the cloud server.
 - The reverse proxy must pass WebSocket upgrades for `/v1/relay/` (Caddy does by default).
 
+## The installer carries the shop server
+
+An installed Munshi needs no Python. `npx tauri build` (in `apps/desktop`) first runs `scripts/build-hub.ps1`, which freezes the shop server
+with PyInstaller into one program, `munshi-hub.exe` (about 19 MB: Python, aiohttp, cryptography, SQLCipher, the time-zone data and the app's
+pages, prompts and SQL), and the NSIS installer puts it next to `Munshi.exe` (Tauri's `externalBin`). A release build always starts that
+program; only a development build (`scripts/dev-desktop.ps1`, which runs `tauri dev`) runs Python from the source folder. There is no
+"remote" mode any more: every installed desktop is a shop server and signs people in through the Munshi server.
+
+Left out of the program: fastembed (the POS agent then uses its built-in hashing embedder, as in development) and the PostgreSQL, Redis, AWS
+and Oracle drivers, which only the cloud server uses. Building needs a Python with PyInstaller and the shop server's packages (the
+repository's `.venv`; `build-hub.ps1` finds the main checkout's from a git worktree).
+
 ## Not built yet
 
-- **Installers that include Python.** During development the desktop runs the server with the Python and repository folder set in Settings,
-  Advanced. A release must bundle the service (for example a frozen executable as a Tauri sidecar) so owners never see these fields.
 - **The POS link in this mode.** The shop agent (POS reads) still connects to the cloud. Pointing it at the shop server on the same
   computer is the next step. Until then the shop app shows "shop computer offline" for POS figures, while entries, payments, stock
   corrections, team and settings work.

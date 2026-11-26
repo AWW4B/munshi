@@ -1,6 +1,6 @@
 // Stock: what to reorder, what to sell first, and everything on the shelf.
 // Products are counted in different units, so the shared scale is "times the reorder level": the notch is the reorder level.
-import { h, icon, go, tabs, openDialog, field, debounce } from "/common/lib.js";
+import { h, icon, go, tabs, openDialog, field, debounce, may } from "/common/lib.js";
 import { t, getLang } from "/common/i18n.js";
 import { resultToast } from "/common/data.js";
 import { dateText, quantityText, numberText, toWesternDigits } from "/common/format.js";
@@ -118,7 +118,7 @@ export default async function stock(page, route, ctx) {
             ] }).el, h("p", { class: "hint" }, t("Sell the batch that expires first.")))
           : h("p", { class: "muted" }, t("No dated batches for this product.")),
         ctx.canWrite && h("div", { class: "row" },
-          h("button", { class: "btn btn-secondary", type: "button", onclick: () => adjust(p, dlg) }, icon("edit", 18), t("Correct the stock count")),
+          may(ctx.me, "stock.adjust") && h("button", { class: "btn btn-secondary", type: "button", onclick: () => adjust(p, dlg) }, icon("edit", 18), t("Correct the stock count")),
           h("button", { class: "btn btn-quiet", type: "button", onclick: async () => { dlg.close(); (await import("../entry.js")).openEntry(ctx, { type: "purchase" }); } }, icon("plus", 18), t("Record a purchase")))),
     });
   }

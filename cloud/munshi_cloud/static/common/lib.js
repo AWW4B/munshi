@@ -14,6 +14,9 @@ for (const method of ["replaceChildren", "append"]) {
   };
 }
 
+/** May this signed-in person do this? The list comes from the server (/api/me, permissions.py), which also refuses the rest. */
+export const may = (me, capability) => Boolean(me?.can?.includes(capability));
+
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   if (props) {

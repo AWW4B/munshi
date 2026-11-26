@@ -135,7 +135,8 @@ async def test_upload_limits_and_malformed_requests(desk):
 
 async def test_roles_and_tenant_isolation(desk):
     assert (await post_file(desk, "/api/import/preview", "a.csv", LEDGER, token=desk.tokens["viewer"]))[0] == 403
-    assert (await post_file(desk, "/api/import/preview", "a.csv", LEDGER, token=desk.tokens["salesman"]))[0] == 200
+    assert (await post_file(desk, "/api/import/preview", "a.csv", LEDGER, token=desk.tokens["salesman"]))[0] == 403    # bulk import: owner and manager
+    assert (await post_file(desk, "/api/import/preview", "a.csv", LEDGER))[0] == 200                               # the owner (the default token)
     _, other = await desk.other_tenant()
     assert (await desk.call("POST", "/api/import/commit", {}, token=other))[0] == 404                 # someone else's staged file is not reachable
     assert (await desk.call("POST", "/api/import/commit", {}, token=desk.tokens["viewer"]))[0] == 403

@@ -62,3 +62,20 @@ fetch("/site/releases.json", { cache: "no-store" })
       }
     }
   });
+
+// The languages statement on the home page: its words light one by one as the section passes the middle of the screen.
+// Without this script (or with reduced motion) every word simply reads; nothing is hidden.
+const wall = document.querySelector(".say-wall");
+if (wall && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  document.documentElement.classList.add("js");
+  const words = [...wall.querySelectorAll("[data-word]")];
+  const paint = () => {
+    const box = wall.getBoundingClientRect();
+    const progress = Math.min(1, Math.max(0, (innerHeight * 0.85 - box.top) / (box.height + innerHeight * 0.35)));
+    const lit = Math.round(progress * words.length);
+    words.forEach((w, i) => w.classList.toggle("lit", i < lit));
+  };
+  addEventListener("scroll", paint, { passive: true });
+  addEventListener("resize", paint);
+  paint();
+}

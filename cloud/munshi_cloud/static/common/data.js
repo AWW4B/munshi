@@ -18,6 +18,7 @@
 //   GET|POST /api/settings  POST /api/pin  GET /api/team  POST /api/team/invite  POST /api/team/join (public)
 //   GET /api/activity  GET /api/plan  GET /api/connections  POST /api/data/export  POST /api/data/delete
 //   POST /api/import/preview  POST /api/import/commit  POST /api/scan
+//   GET /api/ai-access  POST /api/ai-access/request { note }
 import { isUnavailable } from "/common/api.js";
 import { getLang } from "/common/i18n.js";
 import { toast, downloadText } from "/common/lib.js";
@@ -152,6 +153,10 @@ export function createData(api) {
     posUnlink: () => api.delete("/api/pos/link"),
     createLoginLink: () => api.post("/api/auth/link/start", {}),
     createAgentCode: (shopId) => api.post("/api/shop/agent-code", shopId ? { shop_id: shopId } : {}),
+
+    /* ---------- AI access: the assistant is switched on per shop by Munshi (see /common/access.js) ---------- */
+    aiAccess: () => api.get("/api/ai-access"),                                                                // { status: none|pending|approved|denied, note, requested_at, decided_at, decision_note, linked }
+    requestAiAccess: (note) => api.post("/api/ai-access/request", note ? { note } : {}),
 
     /* ---------- Settings ---------- */
     settings() { return resolve("/api/settings"); },

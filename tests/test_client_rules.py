@@ -68,11 +68,15 @@ def test_the_desktop_first_page_has_nothing_to_configure_and_opens_munshi_straig
     assert not (APPS / "desktop" / "ui" / "developer.html").exists() and not (APPS / "desktop" / "ui" / "tables.html").exists()
 
 
-def test_the_desktop_uses_the_built_in_cloud_address_unless_a_developer_set_up_a_local_server():
+def test_every_installed_desktop_runs_the_shop_server_it_ships():
+    """An installed build fell back to "remote" mode (the cloud's /app/, which holds no shop data) whenever no developer Python was set, so a
+    shop owner could not pair a phone. The installer now carries the shop server as a program of its own, and the app always starts it."""
     rust = text(APPS / "desktop" / "src-tauri" / "src" / "main.rs")
+    conf = json.loads(text(APPS / "desktop" / "src-tauri" / "tauri.conf.json"))
     assert 'const DEFAULT_CLOUD_URL: &str = "https://munshi-api-fast.duckdns.org";' in rust
-    assert "fn developer_server(&self) -> bool {" in rust and 'self.mode == "server" && (!self.python.trim().is_empty() || !self.agent_path.trim().is_empty())' in rust
-    assert "} else if !self.cloud_url.is_empty() {" in rust
+    assert '"remote"' not in rust and "fn mode(" not in rust and "settings.cloud_url" not in rust
+    assert 'with_file_name("munshi-hub.exe")' in rust and "if cfg!(debug_assertions) {" in rust          # Python runs it only in a development build
+    assert conf["bundle"]["externalBin"] == ["binaries/munshi-hub"] and "scripts/build-hub.ps1" in conf["build"]["beforeBuildCommand"]
 
 
 def test_the_phone_first_page_has_a_login_button_and_no_address_to_type():
@@ -122,9 +126,10 @@ def test_a_saved_service_address_from_the_old_launcher_can_no_longer_override_th
     """settings.json written by the old launcher said http://127.0.0.1:8080 (an SSH tunnel that was gone). The app kept using it, and the window
     showed a cached copy of an old page from that address instead of the service."""
     rust = text(APPS / "desktop" / "src-tauri" / "src" / "main.rs")
-    assert "if !settings.developer_server() {" in rust and "settings.cloud_url = candidate;" in rust
-    assert "if settings.cloud_url.trim().is_empty()" not in rust                                  # the saved address is no longer preferred
+    saved = rust[rust.index("struct Settings {"):rust.index("}", rust.index("struct Settings {"))]
+    assert "cloud_url" not in saved and "mode" not in saved                                       # settings.json holds no address at all
     assert 'std::env::var("MUNSHI_CLOUD_URL")' in rust and "BUILD_CLOUD_URL.map(str::to_string)" in rust   # developers can still point a run elsewhere
+    assert "if valid_cloud_url(&url) { url } else { DEFAULT_CLOUD_URL.to_string() }" in rust      # but never at plain http on another computer
 
 
 # ---------------------------------------------------------------------------- 'offline' on the shop computer is not the internet
@@ -137,7 +142,7 @@ def test_on_the_shop_computer_offline_means_no_pos_not_no_internet():
     shell, ui = text(STATIC / "app" / "desktop" / "shell.js"), text(STATIC / "app" / "desktop" / "ui.js")
     for source in (shell, ui):
         assert 't("Your shop computer is offline' not in source and 't("Shop computer offline")' not in source
-    assert 'onShopPc() ? [t("Connect POS"), () => go("settings/data")]' in shell                           # and the banner leads to where it is fixed
+    assert 'onShopPc() ? [t("Connect POS"), () => go("data")]' in shell                           # and the banner leads to where it is fixed
     answer = text(STATIC / "common" / "answer.js")
     assert 'case 503: return onShopPc()' in answer and 't("Your POS is not connected")' in answer
 

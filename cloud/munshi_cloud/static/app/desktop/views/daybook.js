@@ -1,6 +1,6 @@
 // Today: one page, three tabs. Day is one day's money in against money out (and, for today, what needs the owner's attention);
 // This month and Last month are the sales report. Sentences are written by code from the figures; drawings use the same figures to scale.
-import { h, icon, go, toast, seg, toCsv, downloadText } from "/common/lib.js";
+import { h, icon, go, toast, seg, toCsv, downloadText, may } from "/common/lib.js";
 import { t, getLang, speechLang } from "/common/i18n.js";
 import { dateText, weekdayText, isoDate, moneyText, numberText, percentChange, shortAmount } from "/common/format.js";
 import { niceMax } from "/common/scale.js";
@@ -32,7 +32,8 @@ export default async function today(page, route, ctx) {
   const { data } = ctx;
   const lang = getLang();
   const now = isoDate();
-  const tab = route.segments[0] === "reports" ? (route.query.period === "last" ? "last" : "this") : ["this", "last"].includes(route.query.tab) ? route.query.tab : "day";
+  const reports = may(ctx.me, "reports.view");
+  const tab = !reports ? "day" : route.segments[0] === "reports" ? (route.query.period === "last" ? "last" : "this") : ["this", "last"].includes(route.query.tab) ? route.query.tab : "day";
   const day = tab === "day" && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date ?? "") && route.query.date <= now ? route.query.date : now;
   const isToday = day === now;
   const tabs = seg([{ id: "day", label: t("Day") }, { id: "this", label: t("This month") }, { id: "last", label: t("Last month") }], tab, (id) => go(id === "day" ? "daybook" : `daybook?tab=${id}`));
@@ -47,7 +48,7 @@ export default async function today(page, route, ctx) {
   const attentionHost = h("section", { class: "section" });
   const title = tab === "this" ? t("This month") : tab === "last" ? t("Last month") : isToday ? t("Today") : weekdayText(day, lang);
   page.replaceChildren(
-    pageHead({ title, subtitle: tab === "day" ? `${weekdayText(day, lang)} · ${dateText(day, lang, { withYear: true })}` : null, actions: [tabs.el, dayNav] }),
+    pageHead({ title, subtitle: tab === "day" ? `${weekdayText(day, lang)} · ${dateText(day, lang, { withYear: true })}` : null, actions: [reports && tabs.el, dayNav] }),
     tab === "day" && isToday && askBar(),
     bookHost,
     tab === "day" && isToday && attentionHost);
@@ -93,7 +94,7 @@ export default async function today(page, route, ctx) {
       ],
       totals: { kind: all.length === 1 ? t("1 entry") : t("{n} entries", { n: all.length }), amount: money(net, { signed: true }) },
     }).el;
-    return h("div", { class: "stack-lg" }, partialNote(d.pos),
+    return h("div", { class: "stack-lg" }, partialNote(d.pos), d.ownOnly && h("p", { class: "hint" }, t("Only the entries you recorded are shown.")),
       kpis([[t("Came in"), money(T.in)], [t("Went out"), money(T.out)], [t("Left over"), money(net, { signed: true })], [t("Sales on credit"), money(T.salesOnCredit)]]),
       say({ sentence, visual: spine({ rows, caption: t("Money in and out on this day") }), records: { count: all.length, render: records } }));
   }

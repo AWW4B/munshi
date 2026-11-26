@@ -1,6 +1,6 @@
 // Settings: what is set once and left alone, one section at a time. Every control here changes something the server uses;
 // settings nothing reads are not shown. Usage is shown as questions against the plan, never as tokens or provider costs.
-import { h, icon, seg, switchEl, field, select, openDialog, askPin, toast, toCsv, downloadText, go } from "/common/lib.js";
+import { h, icon, seg, switchEl, field, select, openDialog, askPin, toast, toCsv, downloadText, go, may } from "/common/lib.js";
 import { t, getLang, setLang } from "/common/i18n.js";
 import { getTheme, setTheme } from "/common/theme.js";
 import { resultToast } from "/common/data.js";
@@ -14,14 +14,13 @@ import { phonesSection } from "../phones.js";
 const HUB_SECTIONS = [
   { id: "shop", label: "Shop", icon: "shop" },
   { id: "team", label: "Team & phones", icon: "customers" },
-  { id: "data", label: "Data", icon: "database" },
   { id: "plan", label: "Plan & activity", icon: "card" },
 ];
 
-const CLOUD_SECTIONS = [HUB_SECTIONS[1], HUB_SECTIONS[3]];
+const CLOUD_SECTIONS = [HUB_SECTIONS[1], HUB_SECTIONS[2]];
 
 // Addresses from before the tabs were merged still land on the right tab.
-const LEGACY = { pos: "data", privacy: "data", reminders: "plan", connections: "plan", activity: "plan" };
+const LEGACY = { reminders: "plan", connections: "plan", activity: "plan" };
 
 export default async function settings(page, route, ctx) {
   const { data } = ctx;
@@ -30,6 +29,8 @@ export default async function settings(page, route, ctx) {
   const isCloud = ctx.me.server_role === "cloud";
   const sectionsList = isCloud ? CLOUD_SECTIONS : HUB_SECTIONS;
   const defaultSection = sectionsList[0].id;
+  // The database source, POS mapping and readable tables now live on their own page.
+  if (["data", "pos", "privacy"].includes(route.segments[0])) { go("data", { replace: true }); return; }
   const asked = LEGACY[route.segments[0]] ?? route.segments[0];
   const active = sectionsList.some((s) => s.id === asked) ? asked : defaultSection;
   const host = h("div", { class: "settings-body" });
@@ -79,7 +80,8 @@ export default async function settings(page, route, ctx) {
           if (!nick.value.trim() || !full.value.trim()) { toast(t("Write both the nickname and what it means."), { tone: "error" }); return; }
           f.nicknames.push({ nick: nick.value.trim(), name: full.value.trim() }); nick.value = ""; full.value = ""; paintNicks();
         } }, icon("plus", 16), t("Add nickname"))),
-        h("div", null, saveBtn(() => ({ nicknames: f.nicknames })))], t("Names you use out loud, so Munshi knows who you mean.")));
+        h("div", null, saveBtn(() => ({ nicknames: f.nicknames })))], t("Names you use out loud, so Munshi knows who you mean.")),
+      yourData());
   }
 
   /* ---------- Team ---------- */
@@ -87,7 +89,7 @@ export default async function settings(page, route, ctx) {
     const approval = h("input", { class: "input num", type: "text", inputmode: "decimal", value: String(s.approvalLimit), disabled: !owner, "aria-label": t("Approval limit") });
     const undo = h("input", { class: "input num", type: "text", inputmode: "numeric", value: String(s.undoMinutes), disabled: !owner, "aria-label": t("Minutes to undo") });
     const body = h("div");
-    const loadTeam = () => loadInto(body, ctx, () => data.team(), ({ data: d }) => h("div", { class: "stack" },
+    const loadTeam = () => !may(ctx.me, "team.view") ? body.replaceChildren(h("p", { class: "muted" }, t("Only the owner sees and changes the team."))) : loadInto(body, ctx, () => data.team(), ({ data: d }) => h("div", { class: "stack" },
       dataTable({ caption: t("People who can use Munshi"), rows: d.items, rowKey: (m) => m.id, sort: { key: "name", dir: "asc" }, columns: [
         { key: "name", label: t("Name"), sort: (m) => m.name.toLowerCase(), cell: (m) => h("div", { class: "who" }, mono(m.name), h("div", null, h("div", { class: "cell-main", dir: "auto" }, m.name), m.phone && h("div", { class: "cell-sub" }, h("bdi", { dir: "ltr" }, m.phone)))) },
         { key: "role", label: t("Role"), sort: (m) => m.role, cell: (m) => t(m.role) },
@@ -213,8 +215,8 @@ export default async function settings(page, route, ctx) {
                 title: t("Shop Computer Link Code"),
                 subtitle: t("Valid for 24 hours. Enter this on your shop computer."),
                 body: h("div", { class: "stack" },
-                  h("p", { class: "invite-code", dir: "ltr", style: "font-size: 28px; font-weight: bold; text-align: center; letter-spacing: 2px;" }, code),
-                  h("p", { class: "hint" }, t("On your shop computer, open Munshi Desktop, then Settings > Data, and enter this code to connect."))
+                  h("p", { class: "invite-code", dir: "ltr", }, code),
+                  h("p", { class: "hint" }, t("On your shop computer, open Munshi Desktop, then Data setup, and enter this code to connect."))
                 ),
                 actions: [h("button", { class: "btn btn-primary", type: "button", onclick: () => dlg.close() }, t("Done"))]
               });
@@ -250,282 +252,6 @@ export default async function settings(page, route, ctx) {
   }
 
   /* ---------- Shop data & POS (Hub only) ---------- */
-  function pos() {
-    const body = h("div", { class: "stack-lg" });
-
-    async function loadPos() {
-      body.replaceChildren(h("p", { class: "muted" }, t("Loading POS settings…")));
-      try {
-        const [linkRes, mapRes] = await Promise.all([
-          data.posLinkStatus().catch(() => ({ linked: false })),
-          data.posMapping().catch(() => ({ connected: false })),
-        ]);
-        paintPos(linkRes, mapRes);
-      } catch (err) {
-        body.replaceChildren(h("div", { class: "note tone-alert" }, icon("alert", 18), h("p", null, t("Could not load POS settings: {err}", { err: err.message || err }))));
-      }
-    }
-
-    function paintPos(linkStatus, mapping) {
-      const isLinked = Boolean(linkStatus?.linked);
-      const isConnected = Boolean(mapping?.connected);
-      const source = mapping?.source || {};
-      const concepts = mapping?.concepts || {};
-      const tables = mapping?.tables || [];
-      const allowedTables = new Set(mapping?.allowed_tables || []);
-      const edits = {};
-
-      // 1. Link this computer to Munshi Cloud
-      const linkCard = (() => {
-        if (isLinked) {
-          return block(t("Munshi Cloud link"), [
-            row(
-              h("b", null, t("Linked to Munshi Cloud")),
-              linkStatus.shop_name ? t("Shop: {name} · {url}", { name: linkStatus.shop_name, url: linkStatus.cloud_url || "" }) : (linkStatus.cloud_url || ""),
-              owner && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => {
-                if (!confirm(t("Are you sure you want to unlink this shop computer from Munshi Cloud?"))) return;
-                await data.posUnlink();
-                toast(t("Unlinked from Munshi Cloud"));
-                loadPos();
-              } }, icon("logout", 14), t("Unlink computer"))
-            ),
-            h("p", { class: "hint" }, t("Natural language queries and model calls go through the Munshi Cloud AI proxy. No secrets are stored on this PC."))
-          ]);
-        }
-        const codeInput = h("input", { class: "input num", placeholder: "e.g. 123-456-789", autocomplete: "off", dir: "ltr" });
-        return block(t("Link this computer to your Munshi account"), [
-          h("p", { class: "muted" }, t("To use Munshi's AI features, link this shop computer to your Munshi Cloud account using a one-time code from the Cloud Portal (Settings -> Shop computer link).")),
-          h("div", { class: "field-row" }, field({ label: t("Link code"), control: codeInput })),
-          owner && h("div", null, actionButton(t("Link computer"), "link", async () => {
-            const code = codeInput.value.trim();
-            if (!code) { toast(t("Enter the link code from your cloud account."), { tone: "error" }); return; }
-            try {
-              await data.posLink(code);
-              toast(t("Shop computer linked successfully!"));
-              loadPos();
-            } catch (e) {
-              toast(e.message || t("Could not link computer. Please check the code."), { tone: "error" });
-            }
-          }, { variant: "primary" }))
-        ]);
-      })();
-
-      // 2. Database source selection
-      const sourceCard = (() => {
-        const customPathInput = h("input", { class: "input", placeholder: "e.g. C:\\NexoPOS\\pos.sqlite", dir: "ltr" });
-        const sourceLabel = !isConnected
-          ? t("No database selected")
-          : source.kind === "shop"
-            ? t("Using Munshi's built-in shop database")
-            : t("Using POS database: {path}", { path: source.path || "" });
-
-        // A shop has one POS. Searching the computer is only done when the owner asks, and choosing a file replaces the current one.
-        const found = h("div", { class: "stack", style: "margin: 12px 0;" });
-        const search = async (btn) => {
-          const { candidates = [] } = await data.posCandidates();
-          const files = candidates.filter((c) => c.path);
-          found.replaceChildren(files.length
-            ? h("ul", { class: "list" }, files.map((c) => h("li", null,
-              h("span", { class: "grow", dir: "ltr" }, c.path),
-              h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => {
-                try { await data.posSource("file", c.path); toast(t("Connected to {path}", { path: c.path })); loadPos(); } catch (e) { toast(e.message, { tone: "error" }); }
-              } }, t("Use this file"))))) 
-            : h("p", { class: "muted" }, t("No other POS database was found on this computer.")));
-        };
-
-        return block(t("Shop database source"), [
-          row(
-            h("b", null, sourceLabel),
-            t("Choose whether Munshi answers from its own built-in shop records or reads your existing POS database file directly."),
-            h("span", { class: "tag" }, isConnected ? t("Active") : t("Not configured"))
-          ),
-          owner && h("div", { class: "row", style: "margin: 8px 0;" },
-            source.kind === "file" && actionButton(t("Disconnect this POS"), "logout", async () => {
-              if (!confirm(t("Stop reading this POS database and go back to Munshi's own records?"))) return;
-              await data.posSource("shop", null);
-              toast(t("Back to Munshi's own records"));
-              loadPos();
-            }, { variant: "secondary" }),
-            actionButton(t("Look for a POS on this computer"), "search", search, { variant: "secondary" })
-          ),
-          found,
-          owner && h("div", { class: "stack" },
-            h("div", { class: "field-row" }, field({ label: t("Or connect SQLite / POS database by file path"), control: customPathInput })),
-            h("div", null, actionButton(t("Connect file"), "database", async () => {
-              const p = customPathInput.value.trim();
-              if (!p) { toast(t("Enter a database file path."), { tone: "error" }); return; }
-              try { await data.posSource("file", p); } catch (e) { toast(e.message, { tone: "error" }); return; }
-              toast(t("Connected to {path}", { path: p }));
-              loadPos();
-            }, { variant: "secondary" }))
-          )
-        ]);
-      })();
-
-      // 3. Mapping Review Screen
-      const mappingCard = (() => {
-        if (!isConnected) {
-          return block(t("POS Mapping Review"), h("p", { class: "muted" }, t("Choose a database source above first to review and configure table mappings.")));
-        }
-
-        const conceptEntries = Object.entries(concepts);
-        const conceptCards = conceptEntries.map(([cName, cInfo]) => {
-          const statusTone = cInfo.status === "ready" ? "is-on" : (cInfo.status === "needs_review" ? "owed" : "alert");
-          const statusText = cInfo.status === "ready" ? t("Ready") : (cInfo.status === "needs_review" ? t("Needs review") : t("Unmapped"));
-
-          const fieldEntries = Object.entries(cInfo.fields || {});
-          const fieldRows = fieldEntries.map(([fName, fInfo]) => {
-            const conf = fInfo.confidence != null ? Math.round(fInfo.confidence * 100) : null;
-            const confBadge = conf != null
-              ? h("span", { class: `tag ${conf >= 80 ? "tone-ok" : (conf >= 50 ? "tone-alert" : "tone-owed")}` }, `${conf}%`)
-              : h("span", { class: "tag faint" }, "-");
-
-            const colInput = h("input", {
-              class: "input input-sm",
-              value: fInfo.source || "",
-              placeholder: t("column name"),
-              dir: "ltr",
-              disabled: !owner,
-              oninput: (e) => {
-                edits[cName] = edits[cName] || { fields: {} };
-                edits[cName].fields = edits[cName].fields || {};
-                edits[cName].fields[fName] = e.target.value.trim() || null;
-              }
-            });
-
-            return h("tr", null,
-              h("td", null, h("b", null, fInfo.label || fName), fInfo.required ? h("span", { class: "faint", style: "color: var(--color-danger, #d32f2f); margin-left: 4px;" }, "*") : null),
-              h("td", null, colInput),
-              h("td", null, confBadge),
-              h("td", { class: "muted" }, fInfo.reason || (fInfo.source ? "" : t("Missing")))
-            );
-          });
-
-          return h("div", { class: "mapping-concept-card stack", style: "border: 1px solid var(--border-subtle, #e0e0e0); border-radius: 8px; padding: 16px; margin-bottom: 12px;" },
-            h("div", { class: "row", style: "justify-content: space-between; align-items: baseline;" },
-              h("div", null,
-                h("h3", { style: "margin: 0;" }, cInfo.label || cName),
-                h("p", { class: "section-sub", style: "margin: 4px 0;" }, cInfo.description || "")
-              ),
-              h("span", { class: `tag tone-${statusTone}` }, statusText)
-            ),
-            h("div", { class: "muted", style: "margin-bottom: 8px;" }, t("Table: {table}", { table: cInfo.table || t("Not mapped") })),
-            h("table", { class: "table table-sm" },
-              h("thead", null, h("tr", null, h("th", null, t("Field")), h("th", null, t("Source column")), h("th", null, t("Confidence")), h("th", null, t("Notes")))),
-              h("tbody", null, fieldRows)
-            )
-          );
-        });
-
-        const datasets = mapping.datasets || [];
-        const unavailable = mapping.unavailable || {};
-        const datasetOverview = h("div", { class: "stack", style: "margin-top: 16px;" },
-          h("h4", null, t("Working screens and datasets:")),
-          h("ul", { class: "list" },
-            datasets.map((d) => h("li", null, h("span", { class: "tag tone-ok" }, t("Ready")), h("span", null, d))),
-            Object.entries(unavailable).map(([d, reason]) => h("li", null, h("span", { class: "tag tone-alert" }, t("Disabled")), h("span", null, h("b", null, d), ": ", reason)))
-          )
-        );
-
-        return block(t("Concept & Field Mapping Review"), [
-          mapping.stale && h("div", { class: "note tone-alert", style: "margin-bottom: 12px;" }, icon("alert", 18), h("p", null, t("The database schema has changed since the last review. Please verify the mappings below."))),
-          h("p", { class: "muted" }, t("Template: {tpl} · Revision: {rev} · {conf}", {
-            tpl: mapping.template || t("Custom / Generic"),
-            rev: mapping.revision || 1,
-            conf: mapping.confirmed_at ? t("Confirmed at {time}", { time: dateText(mapping.confirmed_at, lang) }) : t("Unconfirmed")
-          })),
-          h("div", { class: "stack" }, conceptCards),
-          datasetOverview,
-          owner && h("div", { style: "margin-top: 16px;" },
-            actionButton(t("Confirm Mapping"), "check", async () => {
-              await data.confirmPosMapping(edits);
-              toast(t("Mapping confirmed successfully!"));
-              loadPos();
-            }, { variant: "primary" })
-          )
-        ], t("Check that each concept and column matches your POS structure. Low-confidence fields will disable the affected screen until confirmed."));
-      })();
-
-      // 4. Allowed Tables for Free-Text Questions (NL2SQL)
-      const tablesCard = (() => {
-        if (!isConnected || !tables.length) return null;
-        const selected = new Set(allowedTables);
-        const tableCheckboxes = tables.map((tbl) => {
-          const cb = h("input", {
-            type: "checkbox",
-            checked: selected.has(tbl.name),
-            disabled: !owner,
-            onchange: (e) => {
-              if (e.target.checked) selected.add(tbl.name);
-              else selected.delete(tbl.name);
-            }
-          });
-          return h("label", { class: "row-tight", style: "display: inline-flex; align-items: center; margin-right: 16px; margin-bottom: 8px;" },
-            cb,
-            h("span", { dir: "ltr" }, tbl.name, h("small", { class: "muted" }, ` (${tbl.rows ?? 0} rows)`))
-          );
-        });
-
-        return block(t("Tables allowed for natural-language questions"), [
-          h("p", { class: "muted" }, t("Select which tables the AI assistant is allowed to query with SELECT statements when answering free-text questions.")),
-          h("div", { style: "display: flex; flex-wrap: wrap; margin: 12px 0;" }, tableCheckboxes),
-          owner && h("div", null, actionButton(t("Save Allowed Tables"), "check", async () => {
-            await data.posTables(Array.from(selected));
-            toast(t("Allowed tables updated"));
-            loadPos();
-          }, { variant: "secondary" }))
-        ]);
-      })();
-
-      // 5. Business Glossary
-      const glossaryCard = (() => {
-        if (!isConnected) return null;
-        const glossaryInput = h("textarea", { class: "textarea", rows: 4, placeholder: t("e.g. panadol means paracetamol"), disabled: !owner });
-        return block(t("Shop glossary and synonyms"), [
-          h("p", { class: "muted" }, t("Teach Munshi terms, nicknames, or abbreviations specific to your store. The AI uses these to understand spoken or typed questions.")),
-          field({ label: t("Glossary terms (one per line)"), control: glossaryInput }),
-          owner && h("div", null, actionButton(t("Save Glossary"), "edit", async () => {
-            await data.posGlossary(glossaryInput.value);
-            toast(t("Glossary saved"));
-          }, { variant: "secondary" }))
-        ]);
-      })();
-
-      // 6. Verified Query Feedback (Thumbs-up)
-      const feedbackCard = (() => {
-        if (!isConnected) return null;
-        const qInput = h("input", { class: "input", placeholder: t("Question (e.g. Who owes more than 50k?)"), dir: "auto" });
-        const sqlInput = h("textarea", { class: "textarea", rows: 3, placeholder: "SELECT ...", dir: "ltr" });
-        return block(t("Submit verified question example"), [
-          h("p", { class: "muted" }, t("Teach Munshi correct SQL queries for complex questions so it remembers them for future queries.")),
-          field({ label: t("Question"), control: qInput }),
-          field({ label: t("Verified SQL"), control: sqlInput }),
-          h("div", null, actionButton(t("Submit Example"), "plus", async () => {
-            const q = qInput.value.trim();
-            const sql = sqlInput.value.trim();
-            if (!q || !sql) { toast(t("Enter both the question and the SQL statement."), { tone: "error" }); return; }
-            await data.posFeedback(q, sql);
-            toast(t("Example submitted and remembered!"));
-            qInput.value = "";
-            sqlInput.value = "";
-          }, { variant: "secondary" }))
-        ]);
-      })();
-
-      body.replaceChildren(
-        linkCard,
-        sourceCard,
-        mappingCard,
-        tablesCard,
-        glossaryCard,
-        feedbackCard
-      );
-    }
-
-    loadPos();
-    return body;
-  }
-
   /* ---------- Data ---------- */
   async function downloadBackup() {
     const response = await fetch("/api/records/backup", { headers: { Authorization: `Bearer ${ctx.api.token.get()}` } });
@@ -536,8 +262,8 @@ export default async function settings(page, route, ctx) {
     toast(t("Backup downloaded. Keep it somewhere safe, with your recovery key."));
   }
 
-  function dataTab() {
-    return h("div", { class: "stack-lg" }, pos(),
+  function yourData() {
+    return h("div", { class: "stack-lg" },
       block(t("Your data"), [
         row(t("Bring in a file"), t("Excel or CSV from your old records."), h("a", { class: "btn btn-secondary", href: "#/import" }, icon("upload", 18), t("Bring in a file"))),
         row(t("Download everything"), t("Customers, entries, settings and the activity log, as one file."), actionButton(t("Download"), "download", async () => { const r = await data.exportData(); resultToast(r, t("Your export has been downloaded.")); })),
@@ -607,10 +333,10 @@ export default async function settings(page, route, ctx) {
   function planTab() {
     const rem = h("div");
     if (!isCloud) loadInto(rem, ctx, () => data.settings(), ({ data: d }) => reminders(d), { lines: 4 });
-    return h("div", { class: "stack-lg" }, plan(), connections(), !isCloud && rem, block(t("Activity log"), activity()));
+    return h("div", { class: "stack-lg" }, may(ctx.me, "plan.view") && plan(), may(ctx.me, "connections.view") && connections(), !isCloud && rem, block(t("Activity log"), activity()));
   }
 
-  const sections = { shop, team, data: dataTab, plan: planTab };
+  const sections = { shop, team, plan: planTab };
   // Shop and Team read the saved settings first; the other tabs load their own data.
   if (!isCloud && (active === "shop" || active === "team")) loadInto(host, ctx, () => data.settings(), ({ data: s }) => sections[active](s), { lines: 6 });
   else host.replaceChildren(sections[active]({}));

@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS ai_stage_timings (request_id TEXT NOT NULL, stage TEX
 NEW_COLUMNS = {
     "ai_calls": {"cached_tokens": "INTEGER DEFAULT 0", "reasoning_tokens": "INTEGER DEFAULT 0"},
     "ai_requests": {"cached_tokens": "INTEGER DEFAULT 0", "reasoning_tokens": "INTEGER DEFAULT 0", "key_month": "TEXT", "query_ct": "BLOB",
-                    "transcript_ct": "BLOB", "interpretation_ct": "BLOB", "output_ct": "BLOB"},
+                    "transcript_ct": "BLOB", "interpretation_ct": "BLOB", "output_ct": "BLOB",
+                    "shop_id": "TEXT", "user_label": "TEXT"},     # set on requests a shop computer reported (agentproxy.requests_report)
 }
 MAX_STORED_TEXT = 20_000          # one prompt or result; bigger is cut so a runaway prompt cannot fill the database
 MAX_RESULT_ROWS = 50              # tool results keep at most this many rows

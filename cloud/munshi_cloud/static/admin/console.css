@@ -18,7 +18,7 @@ body { background: var(--bg); color: var(--text-1); font-family: var(--font-sans
 .cx-user small { display: block; color: var(--text-3); font-size: var(--text-xs); }
 .cx-avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-3); font-size: var(--text-xs); font-weight: 600; }
 .cx-main { min-width: 0; }
-.cx-page { max-width: 1200px; margin-inline: auto; padding: var(--s-6) var(--s-6) var(--s-8); outline: 0; display: grid; gap: var(--s-6); align-content: start; }
+.cx-page { max-width: 1200px; margin-inline: auto; padding: var(--s-6) var(--s-6) var(--s-8); outline: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); align-content: start; }
 
 .cx-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-3); }
 .cx-head h1 { margin: 0; font-size: var(--text-xl); line-height: var(--lh-tight); letter-spacing: var(--tracking-display); }
@@ -28,7 +28,7 @@ body { background: var(--bg); color: var(--text-1); font-family: var(--font-sans
 .cx-sec > h2 small, .cx-hint { font-size: var(--text-sm); font-weight: 400; color: var(--text-3); letter-spacing: 0; }
 .cx-hint { margin: var(--s-2) 0 0; max-width: 62ch; }
 .cx-grid { display: grid; gap: var(--s-6); grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
-.cx-body { display: grid; gap: var(--s-6); }
+.cx-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
 .cx-stack { display: grid; gap: var(--s-4); }
 .cx-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
 .cx-row > .grow { flex: 1; min-width: 0; }

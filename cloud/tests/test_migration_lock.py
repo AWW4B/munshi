@@ -75,12 +75,14 @@ def test_the_expected_files_and_versions():
         "core/001_initial.sql",
         "core/002_users_roles_and_profile.sql",
         "core/003_login_links.sql",
+        "core/004_ai_access_requests.sql",
         "logs/001_initial.sql",
         "logs/002_observability_columns.sql",
         "logs/003_agent_events.sql",
+        "logs/004_ai_request_shop.sql",
     ]
-    assert [v for v, _ in setup.sql_files("core")] == [1, 2, 3]
-    assert [v for v, _ in setup.sql_files("logs")] == [1, 2, 3]
+    assert [v for v, _ in setup.sql_files("core")] == [1, 2, 3, 4]
+    assert [v for v, _ in setup.sql_files("logs")] == [1, 2, 3, 4]
 
 
 @pytest.mark.parametrize("target", ["core", "logs"])
@@ -158,22 +160,22 @@ def ran(cursor: FakeCursor, prefix: str) -> list[str]:
     return [s for s in cursor.statements if s.startswith(prefix)]
 
 
-def test_a_fresh_logs_database_gets_versions_1_2_and_3_in_order():
+def test_a_fresh_logs_database_gets_versions_1_to_4_in_order():
     cursor, steps = FakeCursor(), []
     highest, applied = setup._apply(cursor, "logs", steps)
-    assert (highest, applied) == (3, [1, 2, 3])
+    assert (highest, applied) == (4, [1, 2, 3, 4])
     assert all(step.ok for step in steps), [s.detail for s in steps if not s.ok]
-    assert len(ran(cursor, "ALTER TABLE")) == 9
+    assert len(ran(cursor, "ALTER TABLE")) == 11
     assert len(ran(cursor, "CREATE TABLE agent_events")) == 1
 
 
-def test_the_vm_logs_database_at_version_1_gets_2_and_3_and_never_1_again():
+def test_the_vm_logs_database_at_version_1_gets_2_3_and_4_and_never_1_again():
     """The actual fix: db-migrate on the VM must find work to do, and only that work."""
     cursor, steps = FakeCursor(recorded=[1]), []
     highest, applied = setup._apply(cursor, "logs", steps)
-    assert (highest, applied) == (3, [2, 3])
+    assert (highest, applied) == (4, [2, 3, 4])
     assert ran(cursor, "CREATE TABLE ai_") == [], "version 1 must not be re-run"
-    assert len(ran(cursor, "ALTER TABLE")) == 9
+    assert len(ran(cursor, "ALTER TABLE")) == 11
     assert ran(cursor, "INSERT INTO schema_migrations")
 
 
@@ -181,21 +183,21 @@ def test_running_002_again_over_columns_that_exist_is_clean():
     """Every ALTER coming back ORA-01430 'column being added already exists' is what a re-run looks like."""
     cursor, steps = FakeCursor(recorded=[1], fail={"ALTER TABLE": 1430}), []
     highest, applied = setup._apply(cursor, "logs", steps)
-    assert applied == [2, 3]
+    assert applied == [2, 3, 4]
     assert all(step.ok for step in steps)
 
 
-def test_a_logs_database_already_at_version_2_gets_only_version_3():
+def test_a_logs_database_already_at_version_2_gets_versions_3_and_4():
     """The VM once db-migrate has run the observability columns: the agent log table is all that is left."""
     cursor, steps = FakeCursor(recorded=[1, 2]), []
-    assert setup._apply(cursor, "logs", steps) == (3, [3])
-    assert ran(cursor, "ALTER TABLE") == []
+    assert setup._apply(cursor, "logs", steps) == (4, [3, 4])
+    assert len(ran(cursor, "ALTER TABLE")) == 2          # only 004's two ai_requests columns
     assert len(ran(cursor, "CREATE TABLE agent_events")) == 1
 
 
-def test_a_logs_database_already_at_version_3_has_nothing_to_do():
-    cursor, steps = FakeCursor(recorded=[1, 2, 3]), []
-    assert setup._apply(cursor, "logs", steps) == (3, [])
+def test_a_logs_database_already_at_version_4_has_nothing_to_do():
+    cursor, steps = FakeCursor(recorded=[1, 2, 3, 4]), []
+    assert setup._apply(cursor, "logs", steps) == (4, [])
     assert ran(cursor, "ALTER TABLE") == []
     assert [c for c in ran(cursor, "CREATE TABLE") if "schema_migrations" not in c] == [], "no migration file should run"
 
@@ -203,35 +205,37 @@ def test_a_logs_database_already_at_version_3_has_nothing_to_do():
 def test_the_vm_core_database_at_version_1_gets_the_users_migration_and_the_login_links_table():
     """The VM's Core database is at version 1. It needs 002 (the users profile columns and the full role list) and 003 (quick-login codes)."""
     cursor, steps = FakeCursor(recorded=[1]), []
-    assert setup._apply(cursor, "core", steps) == (3, [2, 3])
+    assert setup._apply(cursor, "core", steps) == (4, [2, 3, 4])
     assert len(ran(cursor, "CREATE TABLE login_links")) == 1
+    assert len(ran(cursor, "CREATE TABLE ai_access_requests")) == 1
     assert ran(cursor, "CREATE TABLE tenants") == []
     assert len(ran(cursor, "ALTER TABLE users ADD (phone")) == 1 and len(ran(cursor, "ALTER TABLE users ADD (display_name")) == 1
     assert len(ran(cursor, "BEGIN FOR c IN")) == 1 and len(ran(cursor, "ALTER TABLE users ADD CONSTRAINT users_role_check")) == 1
     assert all(step.ok for step in steps)
 
 
-def test_the_core_database_at_version_2_only_needs_the_login_links_table():
+def test_the_core_database_at_version_2_needs_the_login_links_and_access_tables():
     cursor, steps = FakeCursor(recorded=[1, 2]), []
-    assert setup._apply(cursor, "core", steps) == (3, [3])
+    assert setup._apply(cursor, "core", steps) == (4, [3, 4])
     assert ran(cursor, "ALTER TABLE") == [] and len(ran(cursor, "CREATE TABLE login_links")) == 1
 
 
-def test_the_core_database_at_version_3_has_nothing_to_do():
+def test_the_core_database_at_version_3_only_needs_the_access_table():
     cursor, steps = FakeCursor(recorded=[1, 2, 3]), []
-    assert setup._apply(cursor, "core", steps) == (3, [])
+    assert setup._apply(cursor, "core", steps) == (4, [4])
     assert ran(cursor, "ALTER TABLE") == [] and ran(cursor, "CREATE TABLE login_links") == []
+    assert len(ran(cursor, "CREATE TABLE ai_access_requests")) == 1
 
 
 def test_a_rejected_002_is_not_recorded_so_the_next_migrate_retries_it():
     cursor, steps = FakeCursor(recorded=[1], fail={"ADD (key_month": 1031}), []
     highest, applied = setup._apply(cursor, "logs", steps)
     assert 2 not in applied, "a rejected file must not be recorded"
-    assert applied == [3], "003 is independent of 002 and still applies"
-    assert len(ran(cursor, "INSERT INTO schema_migrations")) == 1
-    # The next db-migrate sees versions {1, 3} recorded and retries exactly the file that was rejected.
-    again, steps = FakeCursor(recorded=[1, 3]), []
-    assert setup._apply(again, "logs", steps) == (3, [2])
+    assert applied == [3, 4], "003 and 004 are independent of 002 and still apply"
+    assert len(ran(cursor, "INSERT INTO schema_migrations")) == 2
+    # The next db-migrate sees versions {1, 3, 4} recorded and retries exactly the file that was rejected.
+    again, steps = FakeCursor(recorded=[1, 3, 4]), []
+    assert setup._apply(again, "logs", steps) == (4, [2])
 
 
 # ---------------------------------------------------------------------------- nothing declared goes missing

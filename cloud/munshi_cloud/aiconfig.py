@@ -47,7 +47,7 @@ DEFAULT_CAPS = {"temperature": True, "reasoning_effort": False, "logprobs": Fals
 TOKEN_PRICES = {"gpt-4o-mini": (0.15, 0.60), "gpt-4o": (2.50, 10.00), "gpt-6-luna": (0.10, 0.50), "gpt-6.1-terra": (1.00, 5.00)}
 # Speech: USD per hour of audio (STT) and per 1M characters (TTS). xAI figures are from docs.x.ai/developers/pricing.
 SPEECH_PRICES = {"xai:stt": 0.10, "xai:tts": 15.00, "azure:tts": 16.00, "azure:stt": 1.00,
-                 "openai:tts": 15.00, "openai:stt": 0.36, "groq:stt": 0.04}
+                 "openai:tts": 15.00, "openai:stt": 0.36, "groq:stt": 0.04, "munshi-cloud:stt": 0.0, "munshi-cloud:tts": 0.0}
 
 # munshi-cloud is a shop computer reaching the model through the Munshi cloud's AI proxy: its "key" is the shop's
 # enrolled agent token, set in the process from the hub's link file (hub/cloudlink.py), never a provider API key.
@@ -92,7 +92,7 @@ class ModelConfig:
 
 @dataclass(frozen=True)
 class SpeechConfig:
-    provider: str = "xai"       # xai | groq | openai | azure | browser (browser = the app's built-in Web Speech fallback)
+    provider: str = "xai"       # xai | groq | openai | azure | munshi-cloud (a shop computer, through the Munshi server) | browser (browser = the app's built-in Web Speech fallback)
     model: str = ""             # STT: grok-voice-transcribe-2.0 / whisper-large-v3-turbo / gpt-transcribe. TTS: xAI takes no model id
     voice: str = ""             # TTS voice id: xAI eve|ara|rex..., Azure ur-PK-UzmaNeural...
     language: str = "ur"        # default language hint
@@ -276,4 +276,5 @@ def for_shop_computer(config: AIConfig) -> AIConfig:
         return replace(model, provider="munshi-cloud", model="munshi-cloud", base_url="")
 
     return replace(config, primary=through_cloud(config.primary), memory_manager=through_cloud(config.memory_manager),
-                   compaction=through_cloud(config.compaction))
+                   compaction=through_cloud(config.compaction), tts=replace(config.tts, provider="munshi-cloud", routes=""),
+                   stt=replace(config.stt, provider="munshi-cloud", model="", region=""))

@@ -40,6 +40,8 @@ from .messaging import build_provider
 from .reminders import add_reminder_routes
 from .shopapi import add_shop_routes
 from .shopdata import ShopData
+from .agentspeech import add_agent_speech_routes
+from .khataapi import add_khata_cloud_routes, add_khata_routes
 from .speech import SpeechService
 from .store import Store
 from .telemetry import Telemetry
@@ -154,6 +156,8 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
         # The AI proxy shop computers use, with the key that lives only on this server; and how an owner links one.
         app[AGENT_LLM] = LLMClient(config.primary, "agent")
         add_agent_proxy_routes(app)
+        add_agent_speech_routes(app)
+        add_khata_cloud_routes(app)
         add_relay_routes(app)
     if not cloud:                          # the shop's books, its reminders and its own tables live on the shop computer
         add_shop_routes(app)
@@ -168,6 +172,7 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
     if not cloud:
         add_import_routes(app)
         add_record_routes(app)
+        add_khata_routes(app)
     sync.install(app, store)
     setup_jobs(app)
     # Optional plugins (for example the developer portal). A plugin that is listed but cannot load stops startup: a security

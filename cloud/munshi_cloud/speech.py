@@ -19,6 +19,10 @@ Which provider handles which language is configuration (aiconfig.AIConfig.stt_fo
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
+import math
+import os
 import time
 from dataclasses import dataclass, field
 from xml.sax.saxutils import escape
@@ -73,6 +77,30 @@ class Speech:
     elapsed_ms: int = 0
 
 
+class SpeechStream:
+    """One spoken answer arriving in pieces. The first piece is already in hand when this is returned, so the caller can send
+    its headers knowing the provider answered; `first_byte_ms` is the time from asking to that first piece."""
+
+    def __init__(self, content_type: str, first: bytes, rest, stack, provider: str, characters: int, first_byte_ms: int):
+        self.content_type, self.provider, self.characters, self.first_byte_ms = content_type, provider, characters, first_byte_ms
+        self._first, self._rest, self._stack = first, rest, stack
+
+    async def chunks(self):
+        try:
+            yield self._first
+            if self._rest is not None:
+                async for chunk in self._rest:
+                    if chunk:
+                        yield chunk
+        finally:
+            await self.close()
+
+    async def close(self) -> None:
+        stack, self._stack = self._stack, None
+        if stack is not None:
+            await stack.aclose()
+
+
 class SpeechService:
     def __init__(self, config: AIConfig, session_factory=None):
         self.config = config
@@ -108,7 +136,8 @@ class SpeechService:
         if not audio or len(audio) > MAX_AUDIO_BYTES:
             raise SpeechError("The recording is empty or too long.")
         started = time.perf_counter()
-        handler = {"xai": self._stt_xai, "groq": self._stt_groq, "openai": self._stt_openai, "azure": self._stt_azure}.get(cfg.provider)
+        handler = {"xai": self._stt_xai, "groq": self._stt_groq, "openai": self._stt_openai, "azure": self._stt_azure,
+                   "munshi-cloud": self._stt_munshi_cloud}.get(cfg.provider)
         if handler is None:
             raise SpeechNotConfigured(f"Unknown speech-to-text provider {cfg.provider!r}.")
         try:
@@ -141,21 +170,46 @@ class SpeechService:
                           duration_s=float(data.get("duration") or 0), model=model, words=words)
 
     async def _stt_openai(self, cfg: SpeechConfig, audio, content_type, language, keyterms) -> Transcript:
-        model = cfg.model or "gpt-transcribe"
+        model = cfg.model or "gpt-4o-transcribe"
+        newer = model == "gpt-transcribe"
         form = aiohttp.FormData()
         form.add_field("model", model)
         if language:
-            # gpt-transcribe takes `languages` (plural) and must not be sent the singular field; older models take `language`.
-            form.add_field("languages" if model == "gpt-transcribe" else "language", language)
-        if keyterms and model != "gpt-transcribe-diarize":
-            form.add_field("prompt", "Shop terms: " + ", ".join(keyterms[:40]))
+            # gpt-transcribe takes `languages` (plural) and must not be sent the singular field; the 4o models take `language`.
+            form.add_field("languages" if newer else "language", language)
+        if not newer:
+            form.add_field("response_format", "json")
+            form.add_field("include[]", "logprobs")       # how sure the model was (gpt-4o-transcribe and gpt-4o-mini-transcribe)
+        if model != "gpt-transcribe-diarize":
+            form.add_field("prompt", _stt_prompt(keyterms))
         form.add_field("file", audio, filename="speech" + _extension(content_type), content_type=content_type)
         data = await self._post("https://api.openai.com/v1/audio/transcriptions", cfg, data=form)
         languages = data.get("languages")
         detected = (languages[0] if isinstance(languages, list) and languages else data.get("language", "")) or ""
-        # OpenAI documents no confidence for gpt-transcribe, so none is reported (the confidence gate treats None as "unknown").
-        return Transcript(text=(data.get("text") or "").strip(), language=_iso(str(detected)), confidence=None,
-                          duration_s=float(data.get("duration") or 0), model=model)
+        return Transcript(text=(data.get("text") or "").strip(), language=_iso(str(detected)) or (language or ""),
+                          confidence=_logprob_confidence(data.get("logprobs")), duration_s=float(data.get("duration") or 0), model=model)
+
+    async def _stt_munshi_cloud(self, cfg: SpeechConfig, audio, content_type, language, keyterms) -> Transcript:
+        """A shop computer has no speech key: the Munshi cloud transcribes the recording (agentspeech.transcribe) and keeps nothing."""
+        base, agent_id = _cloud_link()
+        form = aiohttp.FormData()
+        if language:
+            form.add_field("language", language)
+        if keyterms:
+            form.add_field("keyterms", json.dumps(keyterms[:40]))
+        form.add_field("audio", audio, filename="speech" + _extension(content_type), content_type=content_type)
+        async with self._session_factory(timeout=aiohttp.ClientTimeout(total=cfg.timeout_s)) as session:
+            async with session.post(base + "/api/agent/transcribe", data=form,
+                                    headers={"Authorization": f"Bearer {cfg.api_key}", "X-Munshi-Agent": agent_id}) as resp:
+                if resp.status == 501:
+                    raise SpeechNotConfigured("The Munshi server has no speech to text set up.")
+                if resp.status >= 400:
+                    raise SpeechError(f"Munshi cloud answered {resp.status}")
+                data = await resp.json(content_type=None)
+        conf = data.get("confidence")
+        return Transcript(text=(data.get("text") or "").strip(), language=str(data.get("language") or ""),
+                          confidence=float(conf) if isinstance(conf, (int, float)) and not isinstance(conf, bool) else None,
+                          duration_s=float(data.get("duration_s") or 0), model=str(data.get("model") or "munshi-cloud"))
 
     async def _stt_groq(self, cfg: SpeechConfig, audio, content_type, language, keyterms) -> Transcript:
         model = cfg.model or "whisper-large-v3-turbo"
@@ -191,7 +245,8 @@ class SpeechService:
         if not text:
             raise SpeechError("Nothing to say.")
         started = time.perf_counter()
-        handler = {"xai": self._tts_xai, "openai": self._tts_openai, "azure": self._tts_azure}.get(cfg.provider)
+        handler = {"xai": self._tts_xai, "openai": self._tts_openai, "azure": self._tts_azure,
+                   "munshi-cloud": self._tts_munshi_cloud}.get(cfg.provider)
         if handler is None:
             raise SpeechNotConfigured(f"Unknown text-to-speech provider {cfg.provider!r}.")
         try:
@@ -211,13 +266,80 @@ class SpeechService:
                 "speed": max(0.7, min(1.5, cfg.rate)), "output_format": {"codec": codec}}
         return await self._post("https://api.x.ai/v1/tts", cfg, json_body=body, binary=True), _CONTENT_TYPES[codec]
 
-    async def _tts_openai(self, cfg: SpeechConfig, text, language):
-        """Legacy: OpenAI's speech models shut down on 6 Jan 2027."""
+    def _openai_tts_request(self, cfg: SpeechConfig, text, language):
         codec = cfg.audio_format if cfg.audio_format in {"mp3", "wav", "opus", "aac", "flac"} else "mp3"
         body = {"model": cfg.model or "gpt-4o-mini-tts", "voice": cfg.voice or "coral", "input": text, "response_format": codec,
-                "speed": max(0.25, min(4.0, cfg.rate)),
-                "instructions": f"Speak naturally as a native {_LANGUAGE_NAMES.get(language, 'Urdu')} speaker from Pakistan, warm and clear."}
-        return await self._post("https://api.openai.com/v1/audio/speech", cfg, json_body=body, binary=True), _CONTENT_TYPES[codec]
+                "speed": max(0.25, min(4.0, cfg.rate)), "instructions": _tts_instructions(language)}
+        return body, _CONTENT_TYPES[codec]
+
+    async def _tts_openai(self, cfg: SpeechConfig, text, language):
+        body, content_type = self._openai_tts_request(cfg, text, language)
+        return await self._post("https://api.openai.com/v1/audio/speech", cfg, json_body=body, binary=True), content_type
+
+    async def _tts_munshi_cloud(self, cfg: SpeechConfig, text, language):
+        """A shop computer has no speech key: the Munshi cloud reads the answer aloud with its own voice (agentspeech.speak)."""
+        async with contextlib.AsyncExitStack() as stack:
+            resp = await self._open_munshi_cloud(stack, cfg, text, language)
+            return await resp.read(), resp.headers.get("Content-Type", "audio/mpeg")
+
+    async def _open_munshi_cloud(self, stack, cfg: SpeechConfig, text, language):
+        base, agent_id = _cloud_link()
+        session = await stack.enter_async_context(self._session_factory(timeout=aiohttp.ClientTimeout(total=cfg.timeout_s)))
+        resp = await stack.enter_async_context(session.post(
+            base + "/api/agent/speak", json={"text": text, "language": language},
+            headers={"Authorization": f"Bearer {cfg.api_key}", "X-Munshi-Agent": agent_id}))
+        if resp.status == 501:
+            raise SpeechNotConfigured("The Munshi server has no voice set up.")
+        if resp.status >= 400:
+            raise SpeechError(f"Munshi cloud answered {resp.status}")
+        return resp
+
+    async def _open_openai(self, stack, cfg: SpeechConfig, text, language):
+        body, content_type = self._openai_tts_request(cfg, text, language)
+        session = await stack.enter_async_context(self._session_factory(timeout=aiohttp.ClientTimeout(total=cfg.timeout_s)))
+        resp = await stack.enter_async_context(session.post("https://api.openai.com/v1/audio/speech", json=body,
+                                                            headers={"Authorization": f"Bearer {cfg.api_key}"}))
+        if resp.status >= 400:
+            raise SpeechError(f"Speech provider answered {resp.status}: {scrub_secrets((await resp.text())[:300])}")
+        return resp
+
+    async def open_stream(self, text: str, language: str, trace: Trace | None = None) -> SpeechStream:
+        """Like synthesize, but the audio is handed on as the provider produces it. Providers that cannot stream (xAI, Azure)
+        are read whole and returned as one piece. The call's recorded time (tts_ms) is the time to the FIRST byte."""
+        cfg = self.config.tts_for(language)
+        opener = {"openai": self._open_openai, "munshi-cloud": self._open_munshi_cloud}.get(cfg.provider)
+        if opener is None:
+            speech = await self.synthesize(text, language, trace=trace)
+            return SpeechStream(speech.content_type, speech.audio, None, None, speech.provider, speech.characters, speech.elapsed_ms)
+        if not cfg.configured:
+            raise SpeechNotConfigured("Text to speech is not configured on the server.")
+        text = text.strip()[:MAX_TTS_CHARS]
+        if not text:
+            raise SpeechError("Nothing to say.")
+        started = time.perf_counter()
+        stack = contextlib.AsyncExitStack()
+        try:
+            resp = await opener(stack, cfg, text, language)
+            content_type = (resp.headers.get("Content-Type") or "").split(";")[0] or "audio/mpeg"
+            rest = resp.content.iter_any()
+            first = b""
+            async for first in rest:
+                if first:
+                    break
+            if not first:
+                raise SpeechError("The voice service sent no audio.")
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            await stack.aclose()
+            self._record(trace, "tts", cfg, started, "error", error=str(exc))
+            raise SpeechError("The speech service did not respond.") from exc
+        except BaseException as exc:
+            await stack.aclose()
+            if isinstance(exc, SpeechError):
+                self._record(trace, "tts", cfg, started, "error", error=str(exc))
+            raise
+        first_byte_ms = int((time.perf_counter() - started) * 1000)
+        self._record(trace, "tts", cfg, started, "ok", units=len(text))
+        return SpeechStream(content_type, first, rest, stack, cfg.provider, len(text), first_byte_ms)
 
     async def _tts_azure(self, cfg: SpeechConfig, text, language):
         if not cfg.region:
@@ -252,6 +374,36 @@ class SpeechService:
         trace.add(CallRecord(kind, cfg.provider, cfg.model or cfg.voice or cfg.provider, status, total_ms=ms, cost_usd=round(cost, 6),
                              error=scrub_secrets(error)[:300], units=units))
         trace.time(f"{kind}_ms", ms)
+
+
+_STT_PROMPT = ("The speaker is a shopkeeper in Pakistan and may speak Urdu, Roman Urdu, English or a mix of them in one sentence. "
+               "Write Urdu in Urdu script; keep English words and numbers as spoken. Shop words: udhaar, khata, bikri, raqam, hisaab, stock, rupay.")
+
+
+def _cloud_link() -> tuple[str, str]:
+    base, agent_id = os.environ.get("MUNSHI_CLOUD_URL", "").rstrip("/"), os.environ.get("MUNSHI_CLOUD_AGENT_ID", "")
+    if not (base and agent_id):
+        raise SpeechNotConfigured("This shop computer is not linked to a Munshi account yet.")
+    return base, agent_id
+
+
+def _stt_prompt(keyterms: list[str]) -> str:
+    return _STT_PROMPT + (" Names and items: " + ", ".join(t[:40] for t in keyterms[:40]) + "." if keyterms else "")
+
+
+def _tts_instructions(language: str) -> str:
+    if language == "en":
+        return "Speak clearly and warmly in English at a natural conversational pace, as a helpful Pakistani shop assistant would."
+    return ("Speak as a native Urdu speaker from Pakistan, warm and clear, at a natural conversational pace. "
+            "Read Urdu script or Roman Urdu as Urdu, never as Hindi. Say English words and numbers the way Pakistanis say them.")
+
+
+def _logprob_confidence(logprobs) -> float | None:
+    """0..1 from OpenAI's per-token log probabilities: the mean token probability. None when the model sent none."""
+    if not isinstance(logprobs, list):
+        return None
+    probs = [math.exp(min(0.0, float(t["logprob"]))) for t in logprobs if isinstance(t, dict) and isinstance(t.get("logprob"), (int, float))]
+    return round(sum(probs) / len(probs), 3) if probs else None
 
 
 _ISO = {"urdu": "ur", "english": "en", "punjabi": "pa", "panjabi": "pa", "pashto": "ps", "hindi": "hi"}

@@ -47,6 +47,10 @@ class LLMRejected(LLMError):
     """The provider refused the request (bad request, auth, policy). Not retried."""
 
 
+class LLMNotApproved(LLMRejected):
+    """The Munshi server has not (or no longer) approved AI for this shop. The message is the server's own sentence."""
+
+
 @dataclass
 class LLMResult:
     text: str
@@ -323,6 +327,13 @@ async def _munshi_cloud(client: LLMClient, messages, system, json_schema, schema
         async with client._session_factory(timeout=aiohttp.ClientTimeout(total=client.config.timeout_s + 15)) as session:
             async with session.post(base + "/api/agent/chat", json=body, headers=headers) as resp:
                 text = await resp.text()
+                if resp.status == 403:
+                    try:
+                        refusal = json.loads(text)
+                    except ValueError:
+                        refusal = {}
+                    if refusal.get("code") in ("ai_not_approved", "feature_disabled"):
+                        raise LLMNotApproved(str(refusal.get("error") or "The AI assistant needs approval from Munshi."))
                 if resp.status in (401, 403):
                     raise LLMRejected("This shop computer's link to Munshi is not valid. Link it again from the desktop app.")
                 if resp.status == 402:

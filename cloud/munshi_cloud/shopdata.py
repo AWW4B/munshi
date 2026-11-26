@@ -211,7 +211,7 @@ class ShopData:
 
     def entries_between(self, tenant_id: str, start: float, end: float) -> list[dict]:
         """Confirmed entries of every kind confirmed in [start, end)."""
-        return self.db._all("SELECT id, kind, party, total, paid, note, created_at, confirmed_at FROM entries WHERE tenant_id = ? AND status = 'confirmed' "
+        return self.db._all("SELECT id, user_id, kind, party, total, paid, note, created_at, confirmed_at FROM entries WHERE tenant_id = ? AND status = 'confirmed' "
                             "AND COALESCE(confirmed_at, created_at) >= ? AND COALESCE(confirmed_at, created_at) < ? ORDER BY COALESCE(confirmed_at, created_at)",
                             (tenant_id, start, end))
 

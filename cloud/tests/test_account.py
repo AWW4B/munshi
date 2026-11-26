@@ -41,7 +41,7 @@ async def test_team_lists_people_with_the_screens_labels(desk):
     names = {m["name"]: m for m in out["items"]}
     assert status == 200 and {m["role"] for m in out["items"]} == {"Owner", "Accountant", "Salesman", "Read-only"}
     assert set(names["owner1"]) == {"id", "name", "role", "phone", "status", "last_active"} and names["owner1"]["status"] == "Active" and names["owner1"]["last_active"]
-    assert (await desk.call("GET", "/api/team", token=desk.tokens["viewer"]))[0] == 200
+    assert (await desk.call("GET", "/api/team", token=desk.tokens["viewer"]))[0] == 403          # the team is the owner's (docs/PERMISSIONS.md)
     _, other = await desk.other_tenant()
     assert [m["name"] for m in (await desk.call("GET", "/api/team", token=other))[1]["items"]] == ["owner-other"]
 
@@ -289,3 +289,21 @@ async def test_staff_panels_are_staff_only(desk):
     for path in ("/api/admin/overview", "/api/admin/messaging", "/api/admin/quality", "/api/admin/billing"):
         assert (await desk.call("GET", path))[0] == 403                                            # an owner is not staff
         assert (await desk.call("GET", path, token="bogus"))[0] == 401
+
+
+async def test_staff_panels_work_when_ai_usage_lives_in_the_logs_database(desk, tmp_path):
+    """Live layout: ai_requests and query_log sit in the Logs database, the shared server holds no reminders (ORA-00942 before)."""
+    from munshi_cloud.api import TELEMETRY
+    from munshi_cloud.store import Store
+
+    core, telemetry, token = desk.app[STORE], desk.app[TELEMETRY], await staff_token(desk)
+    logs = Store(str(tmp_path / "logs.sqlite"))
+    type(telemetry)(logs, telemetry.privacy)                 # creates the AI usage tables in the logs database
+    logs._conn.execute("INSERT INTO ai_requests (id, created_at, tenant_id, channel, status, total_ms) VALUES ('r1', ?, ?, 'text', 'ok', 900)", (time.time(), desk.tenant["id"]))
+    for table in ("ai_requests", "query_log"):
+        core._conn.execute(f"DROP TABLE {table}")
+    telemetry.store, core.logs, desk.app[SHOP].role = logs, logs, "cloud"
+    for path in ("/api/admin/overview", "/api/admin/messaging", "/api/admin/quality", "/api/admin/usage", "/api/admin/requests"):
+        status, body = await desk.call("GET", path, token=token)
+        assert status == 200, (path, body)
+    assert (await desk.call("GET", "/api/admin/overview", token=token))[1]["questionsToday"] == 1

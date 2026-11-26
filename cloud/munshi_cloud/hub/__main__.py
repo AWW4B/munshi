@@ -18,7 +18,7 @@ import os
 import sys
 from pathlib import Path
 
-from .run import start
+from munshi_cloud.hub.run import start      # absolute: the installer's build runs this file as a script (scripts/build-hub.ps1)
 
 
 async def serve(args) -> None:

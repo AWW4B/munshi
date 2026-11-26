@@ -109,6 +109,8 @@ class MemoryStore:
     def __init__(self, store):
         self.db = store
         store.extend(SCHEMA)
+        # The search index is an SQLite (or PostgreSQL) table; the shared Oracle server has none and keeps no owner memories to search.
+        self.fts = getattr(store, "dialect", "sqlite") != "oracle"
 
     # ---------- Durable items (semantic, episodic, procedural) ----------
     def add_item(self, *, tenant_id, user_id, layer, key, content, priority=0.5, confidence=0.5, status="active", source="manager",
@@ -125,7 +127,8 @@ class MemoryStore:
             c.execute(f"INSERT INTO memory_items ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", [item[k] for k in cols])
             c.execute("INSERT INTO memory_versions (item_id, version, content, status, changed_by, reason, created_at) VALUES (?,?,?,?,?,?,?)",
                       (item["id"], 1, item["content"], status, changed_by, reason[:200], now))
-            _reindex(c, item)
+            if self.fts:
+                _reindex(c, item)
         _emit(op="create" if status == "active" else "pending", layer=layer, item_id=item["id"], key=item["key"], version_before=None, version_after=1,
               before=None, after=item["content"], actor=changed_by, reason=reason, confidence=item["confidence"])
         return item
@@ -143,7 +146,8 @@ class MemoryStore:
             c.execute(f"UPDATE memory_items SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?", [*changes.values(), item_id])
             c.execute("INSERT INTO memory_versions (item_id, version, content, status, changed_by, reason, created_at) VALUES (?,?,?,?,?,?,?)",
                       (item_id, changes["version"], changes.get("content", item["content"]), changes.get("status", item["status"]), changed_by, reason[:200], changes["updated_at"]))
-            _reindex(c, {**item, **changes})
+            if self.fts:
+                _reindex(c, {**item, **changes})
         new_status = changes.get("status", item["status"])
         _emit(op={"superseded": "supersede", "deleted": "delete", "rejected": "reject"}.get(new_status, "update"), layer=item["layer"], item_id=item_id, key=item["key"],
               version_before=item["version"], version_after=changes["version"], before=item["content"], after=changes.get("content", item["content"]), actor=changed_by,
@@ -163,7 +167,7 @@ class MemoryStore:
         """Relevance of this user's memories to a query, as {item_id: 0..1}. BM25 order from FTS5, so Urdu script and Roman
         text both work. Scores are rank-based (first hit 1.0) because BM25 magnitudes mean little on a corpus this small."""
         match = _fts_query(query)
-        if not match:
+        if not match or not self.fts:
             return {}
         if self.db.dialect == "postgresql":
             # to_tsquery over the 'simple' configuration (no stemming or stop words), so Urdu script and Roman text both match.
@@ -203,14 +207,16 @@ class MemoryStore:
             old = now - 30 * 86400
             c.execute("UPDATE memory_versions SET content = '[erased]' WHERE item_id IN (SELECT id FROM memory_items WHERE status IN ('deleted','rejected') AND updated_at < ?)", (old,))
             c.execute("DELETE FROM memory_items WHERE status IN ('deleted','rejected') AND updated_at < ?", (old,))
-            c.execute("DELETE FROM memory_fts WHERE item_id NOT IN (SELECT id FROM memory_items WHERE status IN ('active','pending'))")
+            if self.fts:
+                c.execute("DELETE FROM memory_fts WHERE item_id NOT IN (SELECT id FROM memory_items WHERE status IN ('active','pending'))")
         return n
 
     def forget_user(self, user_id: str) -> None:
         """Hard delete for 'delete my data': every layer, every version, every thread."""
         with self.db._tx() as c:
             c.execute("DELETE FROM memory_versions WHERE item_id IN (SELECT id FROM memory_items WHERE user_id = ?)", (user_id,))
-            c.execute("DELETE FROM memory_fts WHERE user_id = ?", (user_id,))
+            if self.fts:
+                c.execute("DELETE FROM memory_fts WHERE user_id = ?", (user_id,))
             c.execute("DELETE FROM memory_items WHERE user_id = ?", (user_id,))
             c.execute("DELETE FROM thread_messages WHERE thread_id IN (SELECT id FROM threads WHERE user_id = ?)", (user_id,))
             c.execute("DELETE FROM thread_summaries WHERE thread_id IN (SELECT id FROM threads WHERE user_id = ?)", (user_id,))

@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0b1f17">
 <title>Help: Munshi</title>
 <meta name="description" content="Connect your POS, keep your own tables, set up your team, fix common problems, or write to us.">
 <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
@@ -24,7 +23,7 @@
 </div></header>
 <main id="main">
 
-<header class="page-head wrap"><h1>Help</h1><p class="lead">Installing and pairing a phone are on the download page. The rest is here.</p></header>
+<header class="page-head" data-enter><div class="wrap"><h1>Help</h1><p class="lead">Installing and pairing a phone are on the download page. The rest is here.</p></div></header>
 <div class="wrap"><nav class="toc" aria-label="On this page"><a href="#pos">Connect your POS</a><a href="#records">Your own tables</a><a href="#team">Team and approvals</a><a href="#trouble">Problems</a><a href="#contact">Write to us</a><a href="/download#install">Install</a><a href="/download#pair">Pair a phone</a></nav></div>
 <section class="wrap guide" id="pos"><h2>Connect your POS</h2><ol class="steps"><li><h3>Start the connector</h3><p>A technician starts the POS connector on the computer that holds the POS. It opens a setup screen on that computer only.</p></li><li><h3>Allow the search</h3><p>The connector looks for the POS database only after you press Allow once.</p></li><li><h3>Allow each read</h3><p>Every step shows what it will read. Nothing is read without your Allow once, and an approval expires after 60 seconds.</p></li><li><h3>Ask</h3><p>Balances, sales, stock and expiry now come from your POS, read-only. NexoPOS is read today; other POS systems go through discovery.</p></li></ol></section>
 <section class="wrap guide" id="records"><h2>Keep your own tables</h2><ol class="steps"><li><h3>Make a table</h3><p>Open Records, then New table. Build it with Munshi (a few questions), start from a CSV file, or set it up yourself.</p></li><li><h3>Check the proposal</h3><p>Change names, kinds and options before anything is created.</p></li><li><h3>Add rows</h3><p>Each kind is checked as you type: text, whole number, number, amount (Rs), date, yes/no, options.</p></li><li><h3>Back it up</h3><p>The owner can download a backup. It opens only with the recovery key. Tables live on the shop computer; Munshi&#x27;s online service never holds them.</p></li></ol></section>
@@ -40,9 +39,11 @@
   <p class="hint">We use what you send only to answer you.</p><p id="result" role="status"></p>
 </form></section>
 </main>
-<footer class="foot"><div class="wrap foot-row">
-  <span>© Munshi</span>
-  <nav aria-label="Legal"><a href="/help#contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+<footer class="foot"><div class="wrap foot-grid">
+  <div class="foot-brand"><a class="brand" href="/"><img src="/app/icon.svg" alt="" width="28" height="28"><b>Munshi</b></a><p>Ask your shop&#x27;s books in your own language.</p></div>
+  <nav aria-label="Munshi"><a href="/download">Download</a><a href="/help">Help</a><a href="/help#contact">Contact</a></nav>
+  <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+  <p class="foot-note">© Munshi</p>
 </div></footer>
 <script src="/site/assets/site.js" defer></script>
 </body>

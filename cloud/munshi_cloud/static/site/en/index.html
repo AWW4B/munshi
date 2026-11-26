@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0b1f17">
 <title>Munshi: ask your shop&#x27;s books in your own language</title>
 <meta name="description" content="Munshi answers questions about your shop&#x27;s books by voice or text, in Urdu, Roman Urdu, Punjabi, Pashto or English. Your records stay on the shop computer.">
 <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
@@ -24,69 +23,115 @@
 </div></header>
 <main id="main">
 
-<section class="hero wrap">
-  <div class="hero-text" data-enter>
-    <h1>Ask your shop&#x27;s books in your own language.</h1>
-    <div>
-      <p class="lead">Ask who owes you, what sold today, what is running low. Munshi answers in Urdu, Roman Urdu, Punjabi, Pashto or English.</p>
-      <p class="fact">Your shop&#x27;s records stay on the shop computer.</p>
-      <p class="cta"><a class="btn primary" href="/download">Download for Windows</a><a class="link" href="/help">Read the help</a></p>
+<section class="hero" data-enter>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot"></span>Urdu · Roman Urdu · Punjabi · Pashto · English</p>
+      <h1>Your shop&#x27;s books, answered in your language.</h1>
+      <p class="lead">Ask who owes you, what sold today and what is running low, by voice or by typing. Munshi reads the answer from your own records and shows the rows behind it.</p>
+      <p class="cta"><a class="btn primary" href="/download">Download for Windows</a><a class="btn ghost" href="#how">See how it answers</a></p>
+      <ul class="hero-facts">
+        <li>Records stay on the shop computer</li>
+        <li>Every figure read from your books</li>
+        <li>Phones pair over the shop Wi-Fi</li>
+      </ul>
+    </div>
+    <div class="stage" role="img" aria-label="Munshi on the shop computer answering a question about today&#x27;s sales in Urdu, with a chart, and on a phone listening to a question.">
+      <div class="app">
+        <div class="app-bar"><i></i><i></i><i></i><span>Munshi</span></div>
+        <div class="app-body">
+          <div class="app-side"><b></b><span class="on"></span><span></span><span></span><span></span><span></span></div>
+          <div class="app-chat">
+            <p class="bubble q" dir="rtl" lang="ur">آج کی بکری کتنی ہوئی؟</p>
+            <div class="typing"><i></i><i></i><i></i></div>
+            <div class="answer">
+              <p class="answer-k">Sales today</p>
+              <p class="answer-v">Rs 48,250</p>
+              <div class="bars"><i class="b0"></i><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i><i class="b5"></i><i class="b6"></i></div>
+              <ul class="rows"><li><span>Panadol 500</span><b>Rs 9,600</b></li><li><span>Surf Excel 1kg</span><b>Rs 7,150</b></li><li><span>Tapal Danedar</span><b>Rs 5,400</b></li></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="phone"><div class="phone-in"><p class="phone-k">Listening…</p><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="phone-q" dir="rtl" lang="ur">علی کا حساب؟</p><span class="mic"></span></div></div>
     </div>
   </div>
-  <div class="shots" data-enter>
-    <picture><source srcset="/site/assets/shots/console-dark.png" media="(prefers-color-scheme: dark)"><img class="shot-console" src="/site/assets/shots/console.png" width="1440" height="900" fetchpriority="high" alt="The Munshi console on the shop computer, showing today&#x27;s shop."></picture>
-    <picture><source srcset="/site/assets/shots/phone-dark.png" media="(prefers-color-scheme: dark)"><img class="shot-phone" src="/site/assets/shots/phone.png" width="390" height="844" alt="The Munshi talk screen on a phone."></picture>
-  </div>
-  <p class="shots-note wrap">Screens show demo data.</p>
 </section>
 
-<section class="idea wrap" id="voice">
-  <h2>Speak the way you speak.</h2>
-  <div>
-    <p>Mix Urdu and English in one sentence if you like. Munshi answers in the language and script you used, and asks when it is not sure.</p>
-    <ul class="asks"><li dir="ltr">Ali ka hisab?</li><li dir="rtl" lang="ur">آج کی بکری کتنی ہوئی؟</li><li dir="ltr">Which medicines expire this month?</li><li dir="rtl" lang="ur">کون سا مال ختم ہو رہا ہے؟</li></ul>
+<section class="say" id="voice">
+  <div class="wrap">
+    <h2>Speak the way your shop speaks.</h2>
+    <p class="say-wall" dir="ltr"><span class="phrase" lang="ur" dir="rtl"><span data-word>آج</span> <span data-word>کی</span> <span data-word>بکری؟</span></span> <span class="phrase" lang="en" dir="ltr"><span data-word>Ali</span> <span data-word>ka</span> <span data-word>hisab?</span></span> <span class="phrase" lang="en" dir="ltr"><span data-word>Low</span> <span data-word>stock</span> <span data-word>dikhao.</span></span> <span class="phrase" lang="ur" dir="rtl"><span data-word>اج</span> <span data-word>دی</span> <span data-word>وکری؟</span></span> <span class="phrase" lang="ur" dir="rtl"><span data-word>د</span> <span data-word>نن</span> <span data-word>خرڅلاو؟</span></span> <span class="phrase" lang="en" dir="ltr"><span data-word>Who</span> <span data-word>owes</span> <span data-word>me?</span></span></p>
+    <p class="say-note">Mix Urdu and English in one sentence. Munshi answers in the language and script you used, and asks back when it is not sure.</p>
   </div>
 </section>
 
-<section class="idea wrap" id="data">
-  <h2>The books stay on your shop computer.</h2>
-  <div>
-    <p>Munshi Desktop keeps your records in an encrypted database on the shop computer, and Munshi&#x27;s online service keeps no copy. Phones reach the shop through that computer, so when it is off your phone says so.</p>
-    <ul class="flow" aria-label="How the pieces connect">
-      <li>Your phone</li>
-      <li class="hub"><b>Shop computer</b><span>Records live here</span></li>
-      <li>Your POS</li>
-    </ul>
+<section class="how" id="how">
+  <div class="wrap">
+    <h2>Four things Munshi does for the shop.</h2>
+    <div class="bento">
+      <article class="tile t-wide" id="numbers">
+        <div class="tile-art pipe" aria-hidden="true"><span>Your question</span><i></i><span class="core">Munshi understands</span><i></i><span>Your records</span><i></i><span class="out">Answer + rows</span></div>
+        <h3>Numbers are never invented</h3>
+        <p>The AI only works out what you asked. Code reads your records and writes every figure, and the rows behind it are one tap away.</p>
+      </article>
+      <article class="tile" id="data">
+        <div class="tile-art hub" aria-hidden="true"><span class="n n1">Phone</span><span class="n n2">POS</span><span class="center">Shop computer</span><i class="l l1"></i><i class="l l2"></i></div>
+        <h3>The books stay in your shop</h3>
+        <p>Records live in an encrypted database on the shop computer. Phones reach the shop through it, and Munshi&#x27;s online service keeps no copy.</p>
+      </article>
+      <article class="tile" id="hands">
+        <div class="tile-art form-art" aria-hidden="true"><span class="f f1"><em>Ahmed</em></span><span class="f f2"><em>Sugar · 2 kg</em></span><span class="f f3"><em>Rs 320</em></span><span class="save">Save</span></div>
+        <h3>It fills the form in front of you</h3>
+        <p>Say “2 kg sugar sold to Ahmed” and Munshi opens the right page on the shop computer, fills each field and saves, while you watch.</p>
+      </article>
+      <article class="tile t-wide" id="pos">
+        <div class="tile-art chips" aria-hidden="true"><span>NexoPOS</span><span>Records you build</span><span>CSV</span><span>Read-only</span></div>
+        <h3>Works with the POS you already have</h3>
+        <p>Munshi reads NexoPOS today, read-only, and only after you allow each step. No POS? Start with Munshi&#x27;s own Records, tables you build yourself. <a class="link" href="/help#pos">Connect a POS</a></p>
+      </article>
+    </div>
   </div>
 </section>
 
-<section class="idea wrap" id="numbers">
-  <h2>Numbers are never invented.</h2>
-  <div>
-    <p>The AI works out what you asked. Code reads your records and writes every figure into the answer, and the rows behind it are one tap away.</p>
+<section class="real">
+  <div class="wrap real-grid">
+    <div class="real-copy">
+      <h2>One shop, on the counter and in your pocket.</h2>
+      <p>The shop computer keeps the books and serves every phone you allow. On the phone you ask, record a sale and approve your staff&#x27;s entries.</p>
+    </div>
+    <div class="devices">
+      <img class="shot-console" src="/site/assets/shots/console.png" width="1440" height="900" loading="lazy" alt="The Munshi console on the shop computer, showing today&#x27;s shop.">
+      <img class="shot-phone" src="/site/assets/shots/phone.png" width="390" height="844" loading="lazy" alt="The Munshi talk screen on a phone.">
+    </div>
   </div>
 </section>
 
-<section class="idea wrap" id="pos">
-  <h2>Works with the POS you already have.</h2>
-  <div>
-    <p>Munshi reads NexoPOS today, read-only, and only after you allow each step. Other POS systems go through discovery. No POS? Start with Munshi&#x27;s own Records, tables you build yourself.</p>
-    <p><a class="link" href="/help#pos">How to connect a POS</a></p>
+<section class="start">
+  <div class="wrap">
+    <h2>Up and running in three steps.</h2>
+    <ol class="big-steps">
+      <li><b>01</b><h3>Install on the shop computer</h3><p>One installer for Windows. It starts the shop&#x27;s own server.</p></li>
+      <li><b>02</b><h3>Pair your phone with a QR code</h3><p>Scan it on the shop Wi-Fi and allow the phone on the computer.</p></li>
+      <li><b>03</b><h3>Ask, by voice or text</h3><p>Balances, sales, stock and expiry, in the language you speak.</p></li>
+    </ol>
   </div>
 </section>
 
-<section class="idea close wrap">
-  <h2>Try it on your shop computer.</h2>
-  <div>
-    <p>Munshi is in testing. Pilot shops get a build from the Munshi team and help shape it.</p>
-    <p class="cta"><a class="btn primary" href="/download">Go to downloads</a><a class="link" href="/help#contact">Ask us a question</a></p>
+<section class="close">
+  <div class="wrap close-in">
+    <h2>Try Munshi in your shop.</h2>
+    <p>Munshi is in testing with pilot shops. Download it, or write to us and we will help you set it up.</p>
+    <p class="cta"><a class="btn dark" href="/download">Go to downloads</a><a class="btn ghost-dark" href="/help#contact">Ask us a question</a></p>
   </div>
 </section>
 </main>
-<footer class="foot"><div class="wrap foot-row">
-  <span>© Munshi</span>
-  <nav aria-label="Legal"><a href="/help#contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+<footer class="foot"><div class="wrap foot-grid">
+  <div class="foot-brand"><a class="brand" href="/"><img src="/app/icon.svg" alt="" width="28" height="28"><b>Munshi</b></a><p>Ask your shop&#x27;s books in your own language.</p></div>
+  <nav aria-label="Munshi"><a href="/download">Download</a><a href="/help">Help</a><a href="/help#contact">Contact</a></nav>
+  <nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+  <p class="foot-note">© Munshi</p>
 </div></footer>
-
+<script src="/site/assets/site.js" defer></script>
 </body>
 </html>

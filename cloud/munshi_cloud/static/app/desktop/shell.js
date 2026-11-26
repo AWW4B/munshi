@@ -1,7 +1,7 @@
 // The desktop console: sidebar, an alert strip for what is urgent, one page at a time, and a calm status bar.
 // Urgent states (shop computer offline, entries or phones waiting, demo mode) stay in the strip at the top until resolved;
 // the status bar at the bottom only ever carries calm information, so nothing urgent can hide there.
-import { h, icon, brandMark, openMenu, closeMenus, onRoute, go, initials, titleCase } from "/common/lib.js";
+import { h, icon, brandMark, openMenu, closeMenus, onRoute, go, initials, titleCase, may } from "/common/lib.js";
 import { t, getLang, setLang } from "/common/i18n.js";
 import { getTheme, setTheme } from "/common/theme.js";
 import { timeText } from "/common/format.js";
@@ -15,19 +15,25 @@ const NAV = [
   { id: "money", label: "Money", icon: "money" },
   { id: "stock", label: "Stock", icon: "stock" },
   { id: "records", label: "Records", icon: "list" },
+  { id: "khata", label: "Khata scan", icon: "scan" },
+  { id: "data", label: "Data setup", icon: "table" },
 ];
 const SCREENS = [...NAV, { id: "settings", label: "Settings", icon: "settings" }];
 // Which page module an address loads, and which sidebar item it lights up. Reports are the period tabs of Today; Import is part of Records.
-const VIEWS = { today: "daybook", daybook: "daybook", reports: "daybook", ask: "ask", customers: "customers", money: "money", stock: "stock", records: "records", import: "records", settings: "settings" };
-const ACTIVE = { daybook: "today", reports: "today", import: "records" };
-const TITLES = { daybook: "Today", ask: "Ask", customers: "Customers", money: "Money", stock: "Stock", settings: "Settings", records: "Records" };
+const VIEWS = { today: "daybook", daybook: "daybook", reports: "daybook", ask: "ask", customers: "customers", money: "money", stock: "stock", records: "records", import: "records", settings: "settings", khata: "khata", data: "datasetup" };
+const ACTIVE = { daybook: "today", reports: "today", import: "records", datasetup: "data" };
+const TITLES = { daybook: "Today", ask: "Ask", customers: "Customers", money: "Money", stock: "Stock", settings: "Settings", records: "Records", khata: "Khata scan", datasetup: "Data setup" };
 const STATUS_EVERY_MS = 30_000;
 
 export function startDesktop(root, ctx) {
   const { me, data } = ctx;
   const isCloud = me.server_role === "cloud";
+  import("/app/desktop/snapshot.js").then((m) => m.trackScreens());     // "what does this screen mean" needs the page the owner was on
   const canWrite = !isCloud && (me.role === "owner" || me.role === "accountant" || me.role === "salesman");   // who the server lets record entries
   const isOwner = me.role === "owner";
+  // Data setup (which database Munshi reads, what the assistant may see) is the owner's; nobody else is shown it.
+  const nav = NAV.filter((n) => isOwner || n.id !== "data");
+  const screens = SCREENS.filter((n) => isOwner || n.id !== "data");
   const shop = me.shops?.[0];
   const page = h("div", { class: "dx-page", id: "main", tabindex: "-1" });
   const strip = h("div", { class: "dx-strip", role: "region", "aria-label": t("Needs attention") });
@@ -70,9 +76,9 @@ export function startDesktop(root, ctx) {
       icon("plus", 18), h("span", { class: "dx-label" }, t("Add")));
     addBtn.addEventListener("click", () => openMenu(addBtn, [
       { label: t("New sale, payment or expense"), hint: t("Say it or fill it in"), icon: "edit", onClick: async () => (await import("/app/desktop/entry.js")).openEntry(ctx) },
-      { label: t("Bring in a file"), hint: t("Excel or CSV from your old records"), icon: "upload", onClick: () => go("import") },
-      { label: t("Scan a bill"), hint: t("A photo of a bill or khata page"), icon: "scan", onClick: () => go("import?mode=scan") },
-    ]));
+      may(me, "records.import") && { label: t("Bring in a file"), hint: t("Excel or CSV from your old records"), icon: "upload", onClick: () => go("import") },
+      { label: t("Scan a bill"), hint: t("A photo of a bill or khata page"), icon: "scan", onClick: () => go("khata") },
+    ].filter(Boolean)));
     const userBtn = h("button", { class: "dx-user", type: "button", "aria-haspopup": "menu" },
       h("span", { class: "mono-tile neutral" }, initials(me.username)),
       h("span", { class: "dx-label dx-user-text" }, h("b", null, titleCase(me.username)), h("small", null, t(titleCase(me.role)))), icon("more", 18, "dx-label"));
@@ -109,8 +115,8 @@ export function startDesktop(root, ctx) {
         h("span", { class: `dx-shop-mark ${online ? "is-on" : "is-off"}`, "aria-hidden": "true" }, icon(online ? "monitor" : "alert", 16)),
         h("span", { class: "dx-label" }, h("b", { dir: "auto", title: shop?.name ?? null }, shop?.name ?? "-"), h("small", null, shopLink.short(online)))),
       addBtn,
-      h("button", { class: "dx-find", type: "button", onclick: () => openPalette(ctx, SCREENS) }, icon("search", 18), h("span", { class: "dx-label grow" }, t("Ask or go to")), h("kbd", { class: "dx-label" }, "Ctrl K")),
-      h("nav", { class: "dx-nav", "aria-label": t("Main") }, NAV.map(navLink)),
+      h("button", { class: "dx-find", type: "button", onclick: () => openPalette(ctx, screens) }, icon("search", 18), h("span", { class: "dx-label grow" }, t("Ask or go to")), h("kbd", { class: "dx-label" }, "Ctrl K")),
+      h("nav", { class: "dx-nav", "aria-label": t("Main") }, nav.map(navLink)),
       h("div", { class: "dx-foot" },
         (() => { const a = h("a", { class: "dx-link", href: "#/settings" }, icon("settings", 20), h("span", { class: "dx-label" }, t("Settings"))); links.set("settings", { a }); return a; })(),
         userBtn));
@@ -142,10 +148,10 @@ export function startDesktop(root, ctx) {
     const items = [];
     const pos = status.pos;
     if (!isCloud && onShopPc() && pos?.state === "error") {
-      items.push({ key: "pos", tone: "owed", glyph: "alert", text: t("Munshi could not read your POS: {message}", { message: pos.message || "" }), action: [t("Check POS"), () => go("settings/data")] });
+      items.push({ key: "pos", tone: "owed", glyph: "alert", text: t("Munshi could not read your POS: {message}", { message: pos.message || "" }), action: [t("Check POS"), () => go("data")] });
     } else if (!isCloud && !linked()) {
       items.push({ key: "offline", tone: "owed", glyph: "alert", text: shopLink.banner(),
-        action: onShopPc() ? [t("Connect POS"), () => go("settings/data")] : [t("Check again"), () => checkStatus(true)] });
+        action: onShopPc() ? [t("Connect POS"), () => go("data")] : [t("Check again"), () => checkStatus(true)] });
     }
     if (status.approvals) {
       items.push({ key: "approvals", tone: "alert", glyph: "pause", text: status.approvals === 1 ? t("1 entry is waiting for approval.") : t("{n} entries are waiting for approval.", { n: status.approvals }),
@@ -179,7 +185,7 @@ export function startDesktop(root, ctx) {
       status.checkedAt && h("span", { class: "dx-status-item" }, icon("clock", 14), t("Checked at {time}", { time: timeText(status.checkedAt, getLang()) })),
       h("span", { class: "grow" }),
       h("button", { class: "dx-status-btn", type: "button", onclick: () => setLang(getLang() === "ur" ? "en" : "ur") }, icon("globe", 14), getLang() === "ur" ? "English" : "اردو"),
-      h("button", { class: "dx-status-btn", type: "button", onclick: () => openPalette(ctx, SCREENS) }, h("kbd", null, "Ctrl K"), t("Ask or go to")));
+      h("button", { class: "dx-status-btn", type: "button", onclick: () => openPalette(ctx, screens) }, h("kbd", null, "Ctrl K"), t("Ask or go to")));
   }
 
   async function checkStatus(announce = false) {
@@ -218,6 +224,7 @@ export function startDesktop(root, ctx) {
     }
     const first = route.segments[0];
     if (!first) { go("today", { replace: true }); return; }
+    if (first === "data" && !isOwner) { go("today", { replace: true }); return; }
     const name = VIEWS[first] ?? "daybook";
     markCurrent();
     const sub = { segments: route.segments.slice(1), query: route.query };
@@ -287,7 +294,7 @@ export function startDesktop(root, ctx) {
   const onPhones = () => checkStatus();
   window.addEventListener("munshi:lang", relabel);
   window.addEventListener("munshi:phones", onPhones);
-  const unbindPalette = isCloud ? () => {} : bindPalette(ctx, SCREENS);
+  const unbindPalette = isCloud ? () => {} : bindPalette(ctx, screens);
   const stopRoute = onRoute(render);
 
   return () => {

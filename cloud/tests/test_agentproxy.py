@@ -35,6 +35,8 @@ async def cloud_env(tmp_path):
     store = app[STORE]
     tenant = store.create_tenant("Test Shop", "pilot", quota=100)
     shop = store.create_shop(tenant["id"], "Main")
+    from munshi_cloud import entitlements
+    entitlements.approve_ai(store, tenant["id"], "test-admin")      # AI is off for a new shop until an admin approves it
     from munshi_cloud.security import hash_password
     store.create_user(tenant["id"], "owner1", hash_password("pass123"), "owner")
 
@@ -130,19 +132,21 @@ async def test_chat_suspended_tenant_returns_403(cloud_env):
     assert status == 403 and "suspended" in body["error"].lower()
 
 
-async def test_chat_ask_entitlement_off_returns_403(cloud_env):
-    # Disable the 'ask' entitlement for this shop by setting its plan to one with quota 0
-    # The entitlement check uses allowed(): supply a plan that has ask=False.
-    # Easiest: check that allowed() is called — just zero out the quota AND set entitlement to denied.
-    # We can verify by stubbing the entitlement module.
+async def test_chat_is_refused_until_an_admin_approves_the_shop(cloud_env):
     import munshi_cloud.entitlements as ent
-    original = ent.allowed
-    ent.allowed = lambda store, name, tenant_id, shop_id: False
-    try:
-        status, body = await cloud_env.chat(GOOD_BODY)
-        assert status == 403
-    finally:
-        ent.allowed = original
+    ent.revoke_ai(cloud_env.store, cloud_env.tenant["id"], "admin")        # the fixture approves; a fresh shop is not approved
+    status, body = await cloud_env.chat(GOOD_BODY)
+    assert status == 403 and body["code"] == "ai_not_approved" and "approval" in body["error"]
+    ent.approve_ai(cloud_env.store, cloud_env.tenant["id"], "admin")
+    cloud_env.llm.script["reply"] = "ok"
+    assert (await cloud_env.chat(GOOD_BODY))[0] == 200
+
+
+async def test_chat_explicit_deny_override_keeps_its_own_code(cloud_env):
+    import munshi_cloud.entitlements as ent
+    ent.set_override(cloud_env.store, tenant_id=cloud_env.tenant["id"], feature="ask", effect="deny", reason="invoice unpaid", set_by="ops")
+    status, body = await cloud_env.chat(GOOD_BODY)
+    assert status == 403 and body["code"] == "feature_disabled"
 
 
 # ---------------------------------------------------------------------------
@@ -386,3 +390,33 @@ async def test_chat_llm_rejected_returns_502(cloud_env):
     cloud_env.llm.script["reply"] = LLMRejected("bad request")
     status, body = await cloud_env.chat(GOOD_BODY)
     assert status == 502
+
+
+# ---------------------------------------------------------------------------
+# POST /api/agent/speak: the shop computer's answers read aloud with the server's voice
+# ---------------------------------------------------------------------------
+
+async def test_a_linked_shop_computer_gets_the_servers_voice_end_to_end(cloud_env, monkeypatch):
+    """The hub's munshi-cloud speech provider posts to /api/agent/speak with its agent token and plays what comes back."""
+    from dataclasses import replace
+
+    from munshi_cloud.aiconfig import AIConfig, for_shop_computer
+    from munshi_cloud.api import SPEECH
+    from munshi_cloud.speech import Speech, SpeechService
+
+    said = []
+
+    async def fake_synthesize(text, language, trace=None):
+        said.append((text, language))
+        return Speech(b"MP3", "audio/mpeg", len(text), "openai")
+
+    monkeypatch.setattr(cloud_env.app[SPEECH], "synthesize", fake_synthesize)
+    async with cloud_env._client.post(cloud_env._base + "/api/agent/speak", json={"text": "x", "language": "ur"}) as r:
+        assert r.status == 401                                                     # no agent token, no voice
+    monkeypatch.setenv("MUNSHI_CLOUD_URL", cloud_env._base)
+    monkeypatch.setenv("MUNSHI_CLOUD_AGENT_ID", cloud_env.agent_id)
+    monkeypatch.setenv("MUNSHI_CLOUD_AGENT_TOKEN", cloud_env.agent_token)
+    hub = SpeechService(for_shop_computer(replace(AIConfig())))
+    assert hub.capabilities()["tts"]["available"] and "ur" in hub.capabilities()["tts"]["languages"]
+    speech = await hub.synthesize("Aaj ki bikri 24,000 rupay hai.", "ur")
+    assert speech.audio == b"MP3" and said == [("Aaj ki bikri 24,000 rupay hai.", "ur")]

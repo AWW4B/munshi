@@ -24,8 +24,9 @@ from dataclasses import dataclass, field
 from munshi_protocol import SpecError, validate_spec
 from munshi_protocol.spec import available_spec
 
-from . import answers, catalogue
+from . import agent_actions, answers, catalogue
 from .aiconfig import AIConfig
+from .permissions import COUNTER_DATASETS, can
 from .posport import AgentError, AgentUnavailable, PosPort
 from .interpreter import SYSTEM_PROMPT, Composer, Interpretation, Interpreter
 from .language import LanguageGuess, combine, detect
@@ -51,11 +52,11 @@ CONFIRM_PROMPT = {
     "ps": "ایا تاسو دا وایئ: «{x}»؟",
 }
 HELP = {
-    "ur": "میں آپ کی دکان کے ریکارڈ سے جواب دیتا ہوں۔ مثلاً پوچھیں: آج کی بکری، کس نے پچاس ہزار سے زیادہ دینا ہے، کم اسٹاک۔",
-    "ur_roman": "Main aap ki dukaan ke record se jawab deta hoon. Maslan poochein: aaj ki bikri, kis ne 50 hazaar se zyada dena hai, low stock.",
-    "en": "I answer from your shop records. Try: sales today, who owes me more than 50,000, low stock.",
-    "pa": "میں تہاڈی دکان دے ریکارڈ توں جواب دیندا ہاں۔ پچھو: اج دی وکری، کنہے پنجاہ ہزار توں ودھ دینا اے۔",
-    "ps": "زه ستاسو د دوکان له ریکارډ څخه ځواب درکوم. وپوښتئ: د نن خرڅلاو، چا ته له پنځوس زره زیات پور دی.",
+    "ur": "میں آپ کی دکان کے ریکارڈ سے اس کا جواب نہیں نکال سکا۔ ذرا دوسرے الفاظ میں پوچھیں۔",
+    "ur_roman": "Main aap ki dukaan ke record se is ka jawab nahin nikaal saka. Zara doosre alfaaz mein poochein.",
+    "en": "I answer from your shop records, but I could not get this one from them. Please ask it another way.",
+    "pa": "میں تہاڈی دکان دے ریکارڈ توں ایہدا جواب نئیں کڈھ سکیا۔ ہور طرح پچھو۔",
+    "ps": "زه ستاسو د دوکان له ریکارډ څخه د دې ځواب ونه موندلای شوم. مهرباني وکړئ په بل ډول یې وپوښتئ.",
 }
 OFFLINE = {
     "ur": "آپ کا دکان والا کمپیوٹر آف لائن ہے۔ اسے آن کر کے انٹرنیٹ سے جوڑیں۔",
@@ -71,6 +72,77 @@ KIND_WORDS = {
     "ps": {"sale": "خرڅلاو", "payment_received": "ترلاسه پیسې", "purchase": "پېرود", "payment_made": "ورکړه", "expense": "لګښت"},
 }
 CREDIT_WORD = {"ur": " ادھار", "pa": " ادھار", "ps": " پور"}
+SCREEN_TTL_S = 180
+ACTION_CONFIRM = {
+    "ur": "میں یہ کروں گا: «{x}»۔ کروں؟",
+    "ur_roman": "Main yeh karoon ga: “{x}”. Karoon?",
+    "en": "I will do this: “{x}”. Shall I go ahead?",
+    "pa": "میں ایہہ کراں گا: «{x}»۔ کراں؟",
+    "ps": "زه به دا وکړم: «{x}». وکړم؟",
+}
+ACTION_UNCLEAR = {
+    "ur": "میں یہ منشی میں اس طرح نہیں کر سکا۔ ذرا دوسرے الفاظ میں بتائیں، یا بتائیں کون سا صفحہ اور کون سا بٹن۔",
+    "ur_roman": "Main yeh Munshi mein is tarah nahin kar saka. Zara doosre alfaaz mein bataiye, ya batayein kaunsa page aur kaunsa button.",
+    "en": "I could not work out how to do that in Munshi. Please say it another way, or tell me which page and button.",
+    "pa": "میں ایہہ منشی وچ اس طرحاں نئیں کر سکیا۔ ہور طرحاں دسو۔",
+    "ps": "ما دا په منشي کې دا ډول ونه کړای شو. مهرباني وکړئ بل ډول ووایاست.",
+}
+NOT_ALLOWED = {
+    "ur": "آپ کے اکاؤنٹ کو یہ کرنے کی اجازت نہیں۔ مالک سے کہیں۔",
+    "ur_roman": "Aap ke account ko yeh karne ki ijazat nahin. Malik se kahein.",
+    "en": "Your account is not allowed to do this. Ask the owner.",
+    "pa": "تہاڈے اکاؤنٹ نوں ایہہ کرن دی اجازت نئیں۔",
+    "ps": "ستاسو حساب ته د دې اجازه نشته.",
+}
+NO_SCREEN = {
+    "ur": "مجھے آپ کی اسکرین نظر نہیں آ رہی۔ وہ صفحہ کھولیں جس کے بارے میں پوچھنا ہے، پھر دوبارہ پوچھیں۔",
+    "ur_roman": "Mujhe aap ki screen nazar nahin aa rahi. Woh page kholein jis ke baare mein poochna hai, phir dobara poochein.",
+    "en": "I cannot see your screen. Open the page you mean, then ask again.",
+    "pa": "مینوں تہاڈی سکرین نئیں دسدی۔ اوہ صفحہ کھولو تے فیر پچھو۔",
+    "ps": "زه ستاسو سکرین نه ګورم. هغه پاڼه پرانیزئ او بیا وپوښتئ.",
+}
+CANCELLED = {
+    "ur": "ٹھیک ہے، میں نے کچھ نہیں کیا۔ بتائیں آپ کیا چاہتے ہیں۔",
+    "ur_roman": "Theek hai, maine kuch nahin kiya. Bataiye aap kya chahte hain.",
+    "en": "Okay, I have not done anything. Tell me what you would like.",
+    "pa": "ٹھیک اے، میں کجھ نئیں کیتا۔ دسو کی چاہندے او۔",
+    "ps": "ښه، ما څه ونه کړل. ووایاست چې څه غواړئ.",
+}
+NOTHING_WAITING = {
+    "ur": "ابھی ہاں یا نہیں کا انتظار کرنے والی کوئی بات نہیں۔ بتائیں میں کیا کروں؟",
+    "ur_roman": "Abhi haan ya nahin ka intezar karne wali koi baat nahin. Bataiye main kya karoon?",
+    "en": "Nothing is waiting for a yes or no. Tell me what you would like.",
+    "pa": "ہالے ہاں جاں نہیں دی انتظار والی کوئی گل نئیں۔",
+    "ps": "اوس د هو یا نه انتظار نشته.",
+}
+
+_YES = {"yes", "yeah", "yep", "yup", "ok", "okay", "haan", "han", "haa", "ha", "ji", "jee", "theek", "thik", "bilkul", "sahi", "zaroor", "karo", "kardo", "kar", "do", "ہاں", "جی",
+        "ٹھیک", "بالکل", "صحیح", "ضرور", "کرو", "کریں", "کر", "دو", "hai", "ہے", "g", "please", "dein", "den"}
+_YES_STRONG = _YES - {"hai", "ہے", "g", "please", "dein", "den", "do", "دو", "kar", "کر"}
+_NO = {"no", "nope", "nahi", "nahin", "nai", "na", "cancel", "ruko", "stop", "change", "badlo", "badlein", "badlen", "tabdeel", "نہیں", "نہ", "نہی", "روکو", "منسوخ",
+       "تبدیل", "بدلیں", "mat", "مت", "ji", "جی"}
+_NO_STRONG = _NO - {"mat", "مت", "ji", "جی"}
+
+
+def polarity(text: str, bare_ok: bool = True) -> str | None:
+    """"yes" or "no" when the whole utterance is only a yes or a no in English, Roman Urdu or Urdu ("haan ji", "nahin", "theek hai"), else None."""
+    words = [w for w in re.split(r"[\s.,!?؟،۔:;\-]+", (text or "").lower()) if w]
+    if not words or len(words) > 4:
+        return None
+    if all(w in _YES for w in words) and any(w in _YES_STRONG for w in words):
+        return "yes" if bare_ok or not set(words) <= {"ok", "okay"} else None
+    if all(w in _NO for w in words) and any(w in _NO_STRONG for w in words):
+        return "no"
+    return None
+
+
+# "What do these numbers mean": a question about the screen itself, so the catalogue of shop questions must not take it.
+_ABOUT_SCREEN = re.compile(r"\b(numbers?|graphs?|charts?|figures|screen|page|bars?|table)\b|گراف|نمبر|اسکرین|چارٹ|صفحہ", re.I)
+_ASKS_MEANING = re.compile(r"\b(kya|matlab|mean|means|meaning|show|shows|explain|samjh\w*|samajh\w*|batao|bataiye|what|describe|read)\b|کیا|مطلب|سمجھ|بتا", re.I)
+
+
+def asks_about_screen(text: str) -> bool:
+    return bool(_ABOUT_SCREEN.search(text) and _ASKS_MEANING.search(text))
 
 # A transaction told in a sentence ("Rehman ko 20 carton udhaar par diye") versus a question that uses the same words
 # ("kis ne 50 hazaar se zyada udhaar dena hai"). The catalogue fast path must never swallow the first kind.
@@ -89,17 +161,23 @@ class Assessment:
     reasons: list[str] = field(default_factory=list)
 
 
-def assess(policy, *, stt: float | None, language: float, interpretation: float, translation: float, lang: str, intent: str, source: str) -> Assessment:
+def assess(policy, *, stt: float | None, language: float, interpretation: float, translation: float, lang: str, intent: str, source: str,
+           voice_write: bool = False) -> Assessment:
     """The human-in-the-loop gate. Only consequential intents (looking up records, recording entries) are gated.
     Small talk is never interrupted, and a vetted catalogue match is trusted more than a model's guess."""
     reasons = []
     if stt is not None and stt < policy.stt_min:
         reasons.append("transcription")
-    if intent in {"query", "entry"}:
-        if language < policy.language_min:
-            reasons.append("language")
+    if intent in {"query", "entry", "action"}:
         if source == "model" and interpretation < policy.interpretation_min:
             reasons.append("interpretation")
+    if voice_write:                      # anything spoken that would change the shop's data is read back and waits for a yes
+        reasons.append("voice_write")
+    # Which language it was only matters when something is written down: Roman Urdu is often scored as Punjabi or Hindi, and
+    # stopping every plain question to ask "did you mean" left owners with no answer at all. A looked-up answer shows what it read.
+    if intent == "entry":
+        if language < policy.language_min:
+            reasons.append("language")
         if source == "model" and lang != "en" and translation < policy.translation_min:
             reasons.append("translation")
     return Assessment(bool(reasons), reasons)
@@ -129,6 +207,8 @@ class Turn:
     stt_confidence: float | None = None
     romanized: bool = False
     memory_ids: list = field(default_factory=list)
+    screen: dict | None = None
+    notes: list = field(default_factory=list)
 
     def __post_init__(self):
         current_trace.set(self.trace)     # memory writes made while serving this request report into its trace
@@ -145,13 +225,26 @@ class Assistant:
         self.manager = MemoryManager(self.memory, manager_llm, config.memory)
         self.compaction = CompactionEngine(self.memory, compaction_llm, config.memory, config.primary, primary_system_tokens=estimate_tokens(SYSTEM_PROMPT))
         self._background: set[asyncio.Task] = set()
+        self._screens: dict[str, tuple[float, dict]] = {}    # the last screen each user's app described, for questions that arrive as audio
+
+    # ------------------------------------------------------------------ the screen the app is showing
+    def remember_screen(self, user_id: str, screen: dict | None) -> None:
+        if screen:
+            self._screens[user_id] = (time.time(), screen)
+            for key in [k for k, (at, _) in self._screens.items() if time.time() - at > SCREEN_TTL_S]:
+                self._screens.pop(key, None)
+
+    def recent_screen(self, user_id: str) -> dict | None:
+        held = self._screens.get(user_id)
+        return held[1] if held and time.time() - held[0] <= SCREEN_TTL_S else None
 
     # ------------------------------------------------------------------ entry point
     async def handle(self, *, user: dict, token: str | None, tenant: dict, shop: dict, text: str | None = None, audio: bytes | None = None,
                      audio_type: str = "", client_stt_confidence: float | None = None, client_language: str | None = None,
-                     thread_id: str | None = None, confirm_token: str | None = None, confirm: bool | None = None) -> dict:
+                     thread_id: str | None = None, confirm_token: str | None = None, confirm: bool | None = None, screen: dict | None = None) -> dict:
         turn = Turn(user=user, tenant=tenant, shop=shop, sref=session_ref(token), thread=self.memory.open_thread(tenant["id"], user["id"], thread_id),
-                    settings=self.shop.settings(tenant["id"]))
+                    settings=self.shop.settings(tenant["id"]), screen=screen or self.recent_screen(user["id"]))
+        self.remember_screen(user["id"], screen)
         turn.log.update(tenant_id=tenant["id"], user_id=user["id"], session_ref=turn.sref, thread_id=turn.thread["id"], channel="text",
                         prompt_version=PROMPT_VERSION, temperature=self.config.primary.temperature)
         thread = turn.thread
@@ -175,13 +268,22 @@ class Assistant:
         text = (text or "").strip()
         turn.log["query"] = text
 
-        # 2. A pending confirmation, answered.
+        # 2. A pending confirmation, answered. A spoken or typed yes/no ("haan", "nahin") answers the waiting card, whatever the button flag says.
         pending = (self.memory.working(thread) or {}).get("pending")
+        yes_no = polarity(text)
+        if yes_no and pending and (not confirm_token or secrets.compare_digest(str(confirm_token), str(pending.get("token", "")))):
+            confirm_token, confirm = pending["token"], yes_no == "yes"
+            if not confirm:
+                text = ""
+        elif polarity(text, bare_ok=False):
+            said = detect(text, self.config.default_language)
+            return self._finish(turn, {"kind": "message", "answer": _pick(NOTHING_WAITING, said.language, said.romanized), "ack": polarity(text), "language": said.language}, "ack")
         if confirm_token and pending and secrets.compare_digest(str(confirm_token), str(pending.get("token", ""))):
             self.memory.set_working(thread["id"], None)
             if confirm:
                 it = Interpretation.from_json(pending["interpretation"])
                 turn.romanized = pending.get("romanized", False)
+                turn.screen = pending.get("screen") or turn.screen
                 self.manager.record_feedback(user_id=user["id"], kind="confirm", request_id=pending.get("request_id"), thread_id=thread["id"],
                                              detail=it.interpretation_english, memory_used=[])
                 turn.log.update(query=pending["text"], language=it.language, route=it.source)
@@ -192,7 +294,9 @@ class Assistant:
                                          detail=f"Munshi understood '{pending['interpretation'].get('interpretation_english')}' but the owner meant '{text}'", memory_used=[])
             turn.log["user_corrected"] = 1
             if not text:
-                return self._finish(turn, {"kind": "message", "answer": _pick(HELP, pending["interpretation"].get("language", "ur"))}, "cancelled")
+                saved_lang = pending["interpretation"].get("language", "ur")
+                return self._finish(turn, {"kind": "message", "answer": _pick(CANCELLED, saved_lang, pending.get("romanized", False)), "cancelled": True, "language": saved_lang},
+                                    "cancelled")
         if not text:
             return self._finish(turn, {"kind": "message", "answer": _pick(HELP, self.config.default_language)}, "unsupported")
 
@@ -215,7 +319,8 @@ class Assistant:
         turn.trace.context = _context_record(package)
 
         # 5. Understanding
-        matched = None if looks_like_entry(text) else catalogue.match(text)
+        about_screen = bool(turn.screen) and asks_about_screen(text)
+        matched = None if looks_like_entry(text) or about_screen else catalogue.match(text)
         available = self.pos.available_datasets(shop["id"])
         if matched and not available_spec(catalogue.build(matched[0], matched[1]), available):
             matched = None  # let the interpreter plan using only this POS's approved fields
@@ -226,7 +331,7 @@ class Assistant:
             history = [{"role": m["role"], "content": m["content"]} for m in self.memory.messages(thread["id"], limit=6)]
             try:
                 it = await self.interpreter.interpret(text, history=history, context=package.text, hint_language=guess.language, trace=turn.trace,
-                                                      available_datasets=available)
+                                                      available_datasets=available, screen=turn.screen)
             except LLMUnavailable as exc:
                 return self._finish(turn, {"kind": "message", "answer": "The assistant is busy. Please try again shortly.", "retry": True, "status_code": 503},
                                     "error", error=str(exc)[:300])
@@ -237,27 +342,32 @@ class Assistant:
         elif matched:
             it = Interpretation(language=guess.language, language_confidence=guess.confidence, intent="query", interpretation=text, interpretation_english=text,
                                 interpretation_confidence=0.9, action="catalogue", catalogue_id=matched[0], params=matched[1], source="catalogue")
+        elif about_screen:       # no model: the screen's own figures, described by code
+            it = Interpretation(language=guess.language, language_confidence=guess.confidence, intent="explain", interpretation=text, interpretation_english=text,
+                                interpretation_confidence=0.9, reply=agent_actions.screen_summary(turn.screen), source="code")
         else:
             self._log_query(turn, text, "llm", None, "unsupported", error="no model configured")
             return self._finish(turn, {"kind": "message", "answer": _pick(HELP, guess.language, guess.romanized), "language": guess.language}, "unsupported",
                                 language=guess.language, language_confidence=guess.confidence)
         it.language = self._reply_language(it, turn)
+        plan = self._check_action(it, turn)
         turn.log.update(language=it.language, language_confidence=it.language_confidence, interpretation=it.interpretation_english or it.interpretation,
                         interpretation_confidence=it.interpretation_confidence, translation_confidence=it.translation_confidence if it.language != "en" else None)
 
         # 6. Confidence policy: ask before acting on something that may have been misheard or misread
         verdict = assess(self.config.policy, stt=turn.stt_confidence, language=it.language_confidence, interpretation=it.interpretation_confidence,
-                         translation=it.translation_confidence, lang=it.language, intent=it.intent, source=it.source)
+                         translation=it.translation_confidence, lang=it.language, intent=it.intent, source=it.source,
+                         voice_write=turn.log["channel"] == "voice" and it.intent == "action" and bool(plan and plan.writes))
         if verdict.confirm:
             token_value = secrets.token_urlsafe(9)
             self.memory.set_working(thread["id"], {"pending": {"token": token_value, "interpretation": it.to_json(), "text": text, "request_id": turn.request_id,
-                                                               "romanized": turn.romanized}}, ttl_minutes=self.config.memory.working_ttl_minutes)
+                                                               "romanized": turn.romanized, "screen": turn.screen}}, ttl_minutes=self.config.memory.working_ttl_minutes)
             shown = it.interpretation or text
-            question = _pick(CONFIRM_PROMPT, it.language, turn.romanized).format(x=shown)
+            question = _pick(ACTION_CONFIRM if it.intent == "action" else CONFIRM_PROMPT, it.language, turn.romanized).format(x=shown)
             self.memory.add_message(thread["id"], "user", text, language=it.language, tokens=estimate_tokens(text), request_id=turn.request_id)
             self.memory.add_message(thread["id"], "assistant", question, language=it.language, tokens=estimate_tokens(question), request_id=turn.request_id)
             return self._finish(turn, {"kind": "confirm", "answer": question, "interpretation": shown, "heard": turn.log.get("transcript") or text,
-                                       "confirm_token": token_value, "reasons": verdict.reasons, "language": it.language, "confidence": _confidences(turn.stt_confidence, it)},
+                                       "confirm_token": token_value, "reasons": verdict.reasons, "confirm_kind": "action" if it.intent == "action" else "question", "language": it.language, "confidence": _confidences(turn.stt_confidence, it)},
                                 "confirm", needed_confirmation=1, confirmation_reason=",".join(verdict.reasons))
 
         return await self._act(turn, it, text)
@@ -282,6 +392,28 @@ class Assistant:
             return it
         return retry
 
+    def _check_action(self, it: Interpretation, turn: Turn):
+        """Validate what the interpreter wants done on screen. An action that cannot be done safely and exactly becomes a clarify with a fixed
+        sentence (never a guess); a new customer becomes a credit entry the owner reads back and saves. Returns the plan, or None."""
+        if it.intent != "action":
+            return None
+        role = turn.user.get("role", "")
+        try:
+            plan = agent_actions.plan_action(it.act, role=role, screen=turn.screen)
+        except agent_actions.ActionError as exc:
+            turn.log["error"] = f"action refused: {exc}"[:300]
+            it.intent = "clarify"
+            it.reply = _pick(NOT_ALLOWED if exc.code == "not_allowed" else ACTION_UNCLEAR, it.language, turn.romanized)
+            return None
+        if plan.entry is not None:
+            it.intent, it.entry = "entry", plan.entry
+            turn.notes = plan.notes
+            return None
+        if plan.writes and role not in agent_actions.WRITE_ROLES:
+            it.intent, it.reply = "clarify", _pick(NOT_ALLOWED, it.language, turn.romanized)
+            return None
+        return plan
+
     # ------------------------------------------------------------------ actions
     async def _act(self, turn: Turn, it: Interpretation, text: str, record_user: bool = True) -> dict:
         lang, romanized = it.language, turn.romanized
@@ -295,6 +427,24 @@ class Assistant:
             self._after(turn, text, it)
             return self._finish(turn, {"kind": kind, "answer": answer, "language": lang, "confidence": conf, **extra}, status, route=it.source)
 
+        if it.intent == "action":
+            plan = self._check_action(it, turn)
+            if plan is None:                     # the checks failed now (the screen or the role changed since): say so, do nothing
+                if it.intent == "entry":
+                    return await self._act(turn, it, text, record_user=False)
+                return reply(it.reply or _pick(ACTION_UNCLEAR, lang, romanized), "clarify")
+            summary = it.interpretation or it.interpretation_english or text
+            self._log_query(turn, text, it.source, self.primary.model, "action")
+            return reply(summary, "action", kind="action", action={**plan.payload(summary), "act": it.act})        # act: for a phone, which does it through the API
+
+        if it.intent == "explain":
+            if not turn.screen:
+                return reply(_pick(NO_SCREEN, lang, romanized), "clarify")
+            answer = it.reply or agent_actions.screen_summary(turn.screen)
+            if _unsourced_figures(answer, text, agent_actions.screen_text(turn.screen)):
+                answer = agent_actions.screen_summary(turn.screen) or _pick(HELP, lang, romanized)
+            return reply(answer, "explain")
+
         if it.intent in {"chat", "memory", "clarify", "unsupported"}:
             answer = it.reply or _pick(HELP, lang, romanized)
             if _unsourced_figures(answer, text):
@@ -304,13 +454,15 @@ class Assistant:
             return reply(answer, it.intent)
 
         if it.intent == "entry":
+            if not can(user["role"], "entries.record"):
+                return reply(_pick(NOT_ALLOWED, lang, romanized), "unsupported")
             entry = it.entry or {}
             draft = self.shop.create_draft(tenant_id=tenant["id"], shop_id=shop["id"], user_id=user["id"], kind=entry.get("kind"), party=entry.get("party", ""),
                                            lines=entry.get("items", []), amount=entry.get("amount", 0), on_credit=entry.get("on_credit", False), note=entry.get("note", ""),
                                            source="voice" if turn.log["channel"] == "voice" else "text", heard=text, language=lang,
                                            confidence=it.interpretation_confidence, request_id=turn.request_id)
             spoken = draft_sentence(draft, lang, romanized)
-            return reply(spoken, "draft", kind="draft", draft=draft_payload(draft, spoken, lang))
+            return reply(spoken, "draft", kind="draft", draft=draft_payload(draft, spoken, lang), notes=turn.notes)
 
         # A question about records
         model = None if it.source == "catalogue" else self.primary.model
@@ -321,6 +473,9 @@ class Assistant:
             self._log_query(turn, text, it.source, model, "rejected", error=str(exc)[:500])
             turn.log["error"] = str(exc)[:300]          # shown to staff in the request log, so a rejected query is never a silent canned reply
             return reply(_pick(HELP, lang, romanized), "rejected")
+        if not can(user["role"], "reports.view") and spec.get("dataset") not in COUNTER_DATASETS:
+            self._log_query(turn, text, it.source, model, "rejected", error="role may not see shop-wide figures")
+            return reply(_pick(NOT_ALLOWED, lang, romanized), "rejected")
         output_types = spec.pop("output_types")
         tool_started = time.perf_counter()
         tool = {"kind": "pos_query", "dataset": spec.get("dataset"), "spec": spec, "status": "ok"}
@@ -339,6 +494,8 @@ class Assistant:
                 # dataset yet (or has no such table). The POS agent can still answer in the owner's own words: it has
                 # the model write one SELECT for this shop's schema, through the cloud's AI proxy, and runs it here.
                 tool.update(status="unmapped", elapsed_ms=int((time.perf_counter() - tool_started) * 1000))
+                if not can(turn.user.get("role"), "reports.view"):     # free-form SQL over the whole POS: reports roles only
+                    return reply(_pick(NOT_ALLOWED, lang, romanized), "rejected")
                 return await self._ask_agent(turn, it, text, model, reply)
             tool.update(status="error", error=f"{exc.code}: {exc}", elapsed_ms=int((time.perf_counter() - tool_started) * 1000))
             self._log_query(turn, text, it.source, model, "error", spec=spec, error=f"{exc.code}: {exc}"[:500])
@@ -465,7 +622,7 @@ class Assistant:
     # ------------------------------------------------------------------ feedback
     def feedback(self, user: dict, request_id: str, kind: str, detail: str | None = None) -> bool:
         """Thumbs up/down or a correction on an earlier answer. Rates the memories that answer used."""
-        row = self.store._one("SELECT user_id, thread_id, memory_used FROM ai_requests WHERE id = ?", (request_id,))
+        row = self.telemetry.store._one("SELECT user_id, thread_id, memory_used FROM ai_requests WHERE id = ?", (request_id,))
         if row is None or row["user_id"] != user["id"]:
             return False
         import json
@@ -535,10 +692,10 @@ def _confidences(stt, it: Interpretation) -> dict:
 _FIGURE = re.compile(r"\d[\d,.]{2,}")
 
 
-def _unsourced_figures(answer: str, question: str) -> bool:
-    """A chat reply must not carry figures that are not in the owner's own words (they could only be invented)."""
-    said = {f.replace(",", "") for f in _FIGURE.findall(question)}
-    return any(f.replace(",", "") not in said for f in _FIGURE.findall(answer))
+def _unsourced_figures(answer: str, question: str, shown: str = "") -> bool:
+    """A chat reply must not carry figures that are not in the owner's own words or on the screen they asked about (they could only be invented)."""
+    said = {f.replace(",", "").rstrip(".") for f in _FIGURE.findall(f"{question} {shown}")}
+    return any(f.replace(",", "").rstrip(".") not in said for f in _FIGURE.findall(answer))
 
 
 def _column_types(rows: list[list], width: int) -> list[str]:

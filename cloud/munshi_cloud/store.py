@@ -360,14 +360,15 @@ class Store:
         return (row or {}).get("n", 0)
 
     def usage_report(self) -> list[dict]:
-        return self._all(
-            """SELECT t.id AS tenant_id, t.name, t.plan, t.monthly_query_quota,
-                      COUNT(q.id) AS queries, SUM(CASE WHEN q.status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN q.status != 'ok' THEN 1 ELSE 0 END) AS failed,
-                      SUM(CASE WHEN q.route = 'llm' THEN 1 ELSE 0 END) AS llm_queries, CAST(AVG(q.elapsed_ms) AS INTEGER) AS avg_ms
-               FROM tenants t LEFT JOIN query_log q ON q.tenant_id = t.id AND q.created_at >= ?
-               GROUP BY t.id ORDER BY t.name""",
-            (_month_start(),),
-        )
+        # query_log may sit in the separate Logs database, so no join across the two: count there, name the tenants here.
+        counts = {r["tenant_id"]: r for r in (self.logs or self)._all(
+            """SELECT tenant_id, COUNT(*) AS queries, SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS failed,
+                      SUM(CASE WHEN route = 'llm' THEN 1 ELSE 0 END) AS llm_queries, CAST(AVG(elapsed_ms) AS INTEGER) AS avg_ms
+               FROM query_log WHERE created_at >= ? GROUP BY tenant_id""", (_month_start(),))}
+        empty = {"queries": 0, "ok": None, "failed": None, "llm_queries": None, "avg_ms": None}
+        return [{"tenant_id": t["id"], "name": t["name"], "plan": t["plan"], "monthly_query_quota": t["monthly_query_quota"],
+                 **{k: (counts.get(t["id"]) or empty)[k] for k in empty}}
+                for t in self._all("SELECT id, name, plan, monthly_query_quota FROM tenants ORDER BY name")]
 
     def audit(self, action: str, detail: dict, actor_id: str | None = None, tenant_id: str | None = None) -> None:
         with self._tx() as c:

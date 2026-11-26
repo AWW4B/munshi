@@ -349,7 +349,7 @@ async def test_everything_is_allowed_by_default_and_operators_can_turn_things_of
     assert status == 403 and body["code"] == "feature_disabled" and "turned off" in body["error"] and "unpaid" not in body["error"]       # the shop is not shown the internal reason
     assert (await env.call("GET", "/api/me"))[0] == 200                                                          # other things keep working
     status, listing = await env.call("GET", f"/api/admin/tenants/{tenant}/entitlements", token=ops)
-    assert listing["effective"]["features"]["ask"] is False and listing["effective"]["features"]["voice"] is True and len(listing["overrides"]) == 1
+    assert listing["effective"]["features"]["ask"] is False and len(listing["overrides"]) == 1
     assert (await env.call("POST", f"/api/admin/tenants/{tenant}/entitlements/{row['id']}/delete", {}, token=ops))[0] == 200
     assert (await env.ask("sales today"))[0] == 200
     for bad in ({"feature": "teleport", "effect": "deny", "reason": "long enough"}, {"feature": "ask", "effect": "maybe", "reason": "long enough"}, {"feature": "ask", "effect": "deny", "reason": "no"},

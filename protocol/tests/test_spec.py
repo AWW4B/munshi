@@ -35,7 +35,6 @@ def test_valid_aggregate_spec_is_normalised():
         spec(filters=[{"column": "sale_date", "op": ">", "value": "yesterday'); --"}]),
         spec(filters=[{"column": "total", "op": "contains", "value": "1"}]),
         spec(select=[{"column": "customer_name"}, {"column": "total", "agg": "sum"}]),
-        spec(group_by=["customer_name"]),
         spec(order_by=[{"field": "total", "dir": "desc"}]),
         spec(limit=501),
         spec(limit=True),
@@ -47,6 +46,11 @@ def test_valid_aggregate_spec_is_normalised():
 def test_disallowed_specs_are_rejected(bad):
     with pytest.raises(SpecError):
         validate_spec(bad)
+
+
+def test_grouping_without_a_total_runs_as_a_plain_list():
+    """'What is in stock' often comes back grouped by name with no total: a list, not an unsafe query."""
+    assert validate_spec(spec(group_by=["customer_name"]))["group_by"] == []
 
 
 def test_count_star_is_allowed():

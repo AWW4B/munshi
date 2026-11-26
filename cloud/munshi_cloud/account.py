@@ -9,6 +9,7 @@ from datetime import datetime
 
 from aiohttp import web
 
+from .permissions import roles_for
 from .api import ASSISTANT, CLOUD_AUTH, LIMITER, MESSAGING, SHOP, STORE, TELEMETRY, TENANT_ROLES, USER, _error, _json_body
 from .messaging import normalise_phone
 from .reminders import shop_display_name
@@ -43,7 +44,7 @@ def plan_price(plan_name: str) -> float:
 # ================================================================== team
 
 
-@endpoint(*TENANT_ROLES)
+@endpoint(*roles_for("team.view"))
 async def list_team(request: web.Request) -> web.Response:
     store, shop, tenant_id = request.app[STORE], request.app[SHOP], request[USER]["tenant_id"]
     items = [{"id": u["id"], "name": u["display_name"] or u["username"], "role": ROLE_LABELS[u["role"]], "phone": display_phone(u["phone"]),
@@ -176,7 +177,7 @@ async def activity(request: web.Request) -> web.Response:
     params: list = [tenant_id]
     if only_me:
         query, params = query + " AND user_id = ?", params + [user["id"]]
-    for r in store._all(query + " ORDER BY created_at DESC LIMIT 150", tuple(params)):
+    for r in request.app[TELEMETRY].store._all(query + " ORDER BY created_at DESC LIMIT 150", tuple(params)):
         text = r["query"]
         items.append({"id": f"r{r['id']}", "at": r["created_at"], "who": names.get(r["user_id"], "-"), "kind": "entry" if r["status"] == "draft" else "question",
                       "text": (f"Recorded: {text}" if r["status"] == "draft" else f"Asked: {text}") if text else ("Recorded an entry" if r["status"] == "draft" else "Asked a question"),
@@ -185,7 +186,7 @@ async def activity(request: web.Request) -> web.Response:
     return web.json_response({"items": items[:100]})
 
 
-@endpoint(*TENANT_ROLES)
+@endpoint(*roles_for("plan.view"))
 async def get_plan(request: web.Request) -> web.Response:
     store, tenant, user = request.app[STORE], _tenant(request), request[USER]
     price = plan_price(tenant["plan"])
@@ -197,7 +198,7 @@ async def get_plan(request: web.Request) -> web.Response:
                               "ai_usage": request.app[TELEMETRY].usage_for_plan(tenant["id"], user["id"], month_start)})
 
 
-@endpoint(*TENANT_ROLES)
+@endpoint(*roles_for("connections.view"))
 async def connections(request: web.Request) -> web.Response:
     status = await request.app[MESSAGING].status()
     settings = request.app[SHOP].settings(request[USER]["tenant_id"])
@@ -236,8 +237,9 @@ async def delete_data(request: web.Request) -> web.Response:
     shop.delete_tenant_data(tenant_id)
     for u in store.tenant_users(tenant_id):
         memory.forget_user(u["id"])
-    with store._tx() as c:
+    with request.app[TELEMETRY].store._tx() as c:         # the AI usage rows live in the Logs database in production
         c.execute("UPDATE ai_requests SET query = NULL, transcript = NULL, output = NULL, interpretation = NULL, memory_used = NULL WHERE tenant_id = ?", (tenant_id,))
+    with (store.logs or store)._tx() as c:
         c.execute("UPDATE query_log SET question = '[deleted]', spec = NULL WHERE tenant_id = ?", (tenant_id,))
     _audit(request, "data.delete", {})
     return web.json_response({"ok": True})

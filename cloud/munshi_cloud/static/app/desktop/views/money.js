@@ -1,5 +1,5 @@
 // Money: sales, purchases, payments and expenses, and the entries waiting for the owner's approval.
-import { h, icon, go, tabs, openDialog } from "/common/lib.js";
+import { h, icon, go, tabs, openDialog, may } from "/common/lib.js";
 import { t, getLang } from "/common/i18n.js";
 import { resultToast } from "/common/data.js";
 import { dateText, timeText, moneyText } from "/common/format.js";
@@ -27,10 +27,11 @@ export default async function moneyView(page, route, ctx) {
   const { data } = ctx;
   const lang = getLang();
   const panel = h("div", { class: "panel" });
-  const active = route.segments[0] === "approvals" || route.query.tab === "approvals" ? "approvals" : KINDS.some((k) => k.id === route.query.tab) ? route.query.tab : "sales";
+  const kinds = may(ctx.me, "reports.view") ? KINDS : KINDS.filter((k) => k.id !== "purchases" && k.id !== "expenses");
+  const active = route.segments[0] === "approvals" || route.query.tab === "approvals" ? "approvals" : kinds.some((k) => k.id === route.query.tab) ? route.query.tab : "sales";
   const waiting = ctx.status().approvals;
 
-  const tabBar = tabs([...KINDS.map((k) => ({ id: k.id, label: t(k.label) })), { id: "approvals", label: t("Waiting for approval"), badge: waiting || null }], active,
+  const tabBar = tabs([...kinds.map((k) => ({ id: k.id, label: t(k.label) })), { id: "approvals", label: t("Waiting for approval"), badge: waiting || null }], active,
     (id) => go(id === "approvals" ? "money/approvals" : `money?tab=${id}`));
   page.replaceChildren(
     pageHead({ title: t("Money"), subtitle: t("Everything that came in and went out, and who recorded it."),

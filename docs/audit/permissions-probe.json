@@ -1,0 +1,758 @@
+{
+ "DELETE /api/conversations/{thread_id}": {
+  "accountant": 404,
+  "anon": 401,
+  "owner": 404,
+  "salesman": 404,
+  "viewer": 404
+ },
+ "DELETE /api/conversations/{thread_id}/messages/{message_id}": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "GET /api/activity": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/admin/agents": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/ai/metrics": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/ai/requests": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/ai/requests/{request_id}": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/audit": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/billing": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/messaging": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/overview": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/quality": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/requests": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/staff": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/support": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/tenants": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/tenants/{tenant_id}/devices": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/tenants/{tenant_id}/entitlements": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/admin/usage": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/ai-access": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/approvals": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/connections": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/conversations": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/conversations/{thread_id}": {
+  "accountant": 404,
+  "anon": 401,
+  "owner": 404,
+  "salesman": 404,
+  "viewer": 404
+ },
+ "GET /api/customers": {
+  "accountant": 500,
+  "anon": 401,
+  "owner": 500,
+  "salesman": 500,
+  "viewer": 500
+ },
+ "GET /api/customers/{customer_id}": {
+  "accountant": 500,
+  "anon": 401,
+  "owner": 500,
+  "salesman": 500,
+  "viewer": 500
+ },
+ "GET /api/daybook": {
+  "accountant": 500,
+  "anon": 401,
+  "owner": 500,
+  "salesman": 500,
+  "viewer": 500
+ },
+ "GET /api/entries": {
+  "accountant": 500,
+  "anon": 401,
+  "owner": 500,
+  "salesman": 500,
+  "viewer": 500
+ },
+ "GET /api/events": {
+  "accountant": "err:TimeoutError",
+  "anon": 401,
+  "owner": "err:TimeoutError",
+  "salesman": "err:TimeoutError",
+  "viewer": "err:TimeoutError"
+ },
+ "GET /api/history": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/khata/pages": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 403
+ },
+ "GET /api/khata/pages/{page_id}": {
+  "accountant": 404,
+  "anon": 401,
+  "owner": 404,
+  "salesman": 404,
+  "viewer": 403
+ },
+ "GET /api/me": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/plan": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/records": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 501
+ },
+ "GET /api/records/backup": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "GET /api/records/tables/{table_id}": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 501
+ },
+ "GET /api/records/tables/{table_id}/export": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 501
+ },
+ "GET /api/reminders": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/reports": {
+  "accountant": 500,
+  "anon": 401,
+  "owner": 500,
+  "salesman": 500,
+  "viewer": 500
+ },
+ "GET /api/settings": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/setup": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/speech": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/status": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/stock": {
+  "accountant": 500,
+  "anon": 401,
+  "owner": 500,
+  "salesman": 500,
+  "viewer": 500
+ },
+ "GET /api/team": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "GET /api/today": {
+  "accountant": 500,
+  "anon": 401,
+  "owner": 500,
+  "salesman": 500,
+  "viewer": 500
+ },
+ "POST /api/admin/agents/{agent_id}/revoke": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/devices/{device_id}/resume": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/devices/{device_id}/revoke": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/devices/{device_id}/suspend": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/shops/{shop_id}/enrollment-code": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/staff": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/staff/{user_id}/active": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/support/{request_id}": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/tenants": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/tenants/{tenant_id}/entitlements": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/tenants/{tenant_id}/entitlements/{override_id}/delete": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/tenants/{tenant_id}/shops": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/tenants/{tenant_id}/status": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/tenants/{tenant_id}/users": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/admin/users/{user_id}/active": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 403,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/ai-access/request": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 409,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/approvals/{entry_id}": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/ask": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "POST /api/ask/screen": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "POST /api/ask/voice": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 501
+ },
+ "POST /api/auth/link/claim": {
+  "accountant": 401,
+  "anon": 401,
+  "owner": 401,
+  "salesman": 401,
+  "viewer": 401
+ },
+ "POST /api/auth/link/start": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ },
+ "POST /api/auth/login": {
+  "accountant": 401,
+  "anon": 401,
+  "owner": 401,
+  "salesman": 401,
+  "viewer": 401
+ },
+ "POST /api/auth/signup": {
+  "accountant": 400,
+  "anon": 400,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "POST /api/customers/{customer_id}/credit-limit": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/data/export": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/entries/draft": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 403
+ },
+ "POST /api/entries/{entry_id}/confirm": {
+  "accountant": 404,
+  "anon": 401,
+  "owner": 404,
+  "salesman": 404,
+  "viewer": 403
+ },
+ "POST /api/entries/{entry_id}/undo": {
+  "accountant": 404,
+  "anon": 401,
+  "owner": 404,
+  "salesman": 404,
+  "viewer": 403
+ },
+ "POST /api/explain": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "POST /api/feedback": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "POST /api/import/commit": {
+  "accountant": 404,
+  "anon": 401,
+  "owner": 404,
+  "salesman": 404,
+  "viewer": 403
+ },
+ "POST /api/import/preview": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 403
+ },
+ "POST /api/khata/fix": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 403
+ },
+ "POST /api/khata/pages": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 403
+ },
+ "POST /api/khata/pages/{page_id}/cloud": {
+  "accountant": 404,
+  "anon": 401,
+  "owner": 404,
+  "salesman": 404,
+  "viewer": 403
+ },
+ "POST /api/khata/pages/{page_id}/delete": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 403
+ },
+ "POST /api/khata/save": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 403
+ },
+ "POST /api/khata/transcribe": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 403
+ },
+ "POST /api/pin": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/design": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/from-file": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/tables": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/archive": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/change": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/delete": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/import": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/restore": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/rows": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/rows/query": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 501
+ },
+ "POST /api/records/tables/{table_id}/rows/{row_id}": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 501,
+  "viewer": 403
+ },
+ "POST /api/records/tables/{table_id}/rows/{row_id}/delete": {
+  "accountant": 501,
+  "anon": 401,
+  "owner": 501,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/reminders": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 403
+ },
+ "POST /api/scan": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 403
+ },
+ "POST /api/settings": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/speech/synthesize": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "POST /api/stock/adjust": {
+  "accountant": 400,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 403
+ },
+ "POST /api/support": {
+  "accountant": 400,
+  "anon": 400,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "POST /api/team/invite": {
+  "accountant": 403,
+  "anon": 401,
+  "owner": 400,
+  "salesman": 403,
+  "viewer": 403
+ },
+ "POST /api/team/join": {
+  "accountant": 400,
+  "anon": 400,
+  "owner": 400,
+  "salesman": 400,
+  "viewer": 400
+ },
+ "_token_alive_at_end": {
+  "accountant": 200,
+  "anon": 401,
+  "owner": 200,
+  "salesman": 200,
+  "viewer": 200
+ }
+}

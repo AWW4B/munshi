@@ -27,7 +27,10 @@ def test_every_admin_route_declares_a_role_rule_and_it_is_operators_only(tmp_pat
     assert not missing, f"no declared access rule: {missing}"
     wrong = {key: roles for key, roles in routes.items() if not set(roles) <= OPERATORS}
     assert not wrong, f"a shop role can reach an operator route: {wrong}"
-    assert {k for k, v in routes.items() if set(v) == {"admin"}} == {("GET", "/api/admin/staff"), ("POST", "/api/admin/staff"), ("POST", "/api/admin/staff/{user_id}/active")}
+    expected = {("GET", "/api/admin/staff"), ("POST", "/api/admin/staff"), ("POST", "/api/admin/staff/{user_id}/active")}
+    if role == "cloud":         # AI access is decided on the Munshi server only
+        expected |= {("POST", "/api/admin/access-requests/{request_id}/approve"), ("POST", "/api/admin/access-requests/{request_id}/deny"), ("POST", "/api/admin/access/{tenant_id}/revoke")}
+    assert {k for k, v in routes.items() if set(v) == {"admin"}} == expected
 
 
 async def test_no_shop_account_can_call_any_admin_route_and_an_anonymous_caller_gets_401(make_env):

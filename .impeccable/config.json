@@ -63,6 +63,24 @@
         ],
         "createdAt": "2026-11-24T03:28:31.000Z",
         "reason": "supervisor: the page has no marquee; the detector matched the loading skeleton shimmer and spinner in common/components.css (console.css has no looping animation)"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "cloud/munshi_cloud/static/site/*/index.html"
+        ],
+        "createdAt": "2026-11-24T09:07:50.050Z",
+        "reason": "assistant decision: the only remaining hit is the literal typing indicator (.typing i) inside the product UI mock in the home hero; the app shows the same while Munshi answers"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "cloud/munshi_cloud/static/site/*/*.html"
+        ],
+        "createdAt": "2026-11-24T09:10:34.400Z",
+        "reason": "assistant decision: no pulsing element on these pages; the hit is the shared site.css rule for the home hero's typing indicator (.typing i), a literal product-UI typing indicator"
       }
     ]
   }

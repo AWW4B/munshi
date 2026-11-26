@@ -19,3 +19,21 @@
 .rec-cols .rec-col { grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto; }
 .rec-cols .rec-choices { grid-column: 1 / -1; }
 .rec-chat p { margin: 0 0 var(--s-2); }
+
+/* Data setup: the layout the page used to set with inline styles, so dark mode and RTL follow the tokens. */
+.ds-body { max-width: 760px; display: grid; gap: var(--s-6); }
+.ds-found:empty { display: none; }
+.ds-actions { flex-wrap: wrap; }
+.ds-req { margin-inline-start: var(--s-1); color: var(--danger); }
+.mapping-concept-card { padding: var(--s-4); border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-1); min-width: 0; }
+.ds-concept-head { align-items: baseline; flex-wrap: wrap; gap: var(--s-2); }
+.ds-concept-title { margin: 0; font-size: var(--text-md); }
+.ds-concept-table { margin-block-end: var(--s-2); }
+.mapping-concept-card table { width: 100%; }
+.mapping-concept-card .input { min-width: 140px; }
+.ds-datasets, .ds-confirm { margin-block-start: var(--s-4); }
+.ds-tables { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin-block: var(--s-3); }
+.ds-table-pick { cursor: pointer; }
+
+/* A note that starts with an icon: icon and text on one line, wrapping together. */
+.inline-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }

@@ -4,6 +4,7 @@
 .skip-link:focus { top: var(--s-3); }
 
 /* One sidebar: the shop, six places, Settings at the bottom. Elevation is surface tone, not lines and shadows. */
+html { scroll-padding-block: var(--s-4); }
 .dx { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100dvh; }
 .dx-side-host { display: contents; }
 .dx-side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) var(--s-2); background: var(--surface-1); border-inline-end: 1px solid var(--border-subtle); overflow-y: auto; }
@@ -45,7 +46,8 @@
 .dx-alert.tone-ink { background: var(--surface-2); color: var(--text-2); }
 
 /* Calm information only. */
-.dx-status { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; gap: var(--s-5); min-height: 32px; padding: 0 var(--s-6); background: var(--bg); color: var(--text-3); font-size: var(--text-xs); }
+/* In the flow, after the page: it used to be sticky and laid itself over the last rows of every long list. */
+.dx-status { display: flex; align-items: center; gap: var(--s-5); min-height: 32px; padding: 0 var(--s-6); background: var(--bg); color: var(--text-3); font-size: var(--text-xs); }
 .dx-status-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dx-status-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); font-size: var(--text-xs); cursor: pointer; }
 @media (hover: hover) { .dx-status-btn:hover { background: var(--surface-2); color: var(--text-1); } }
@@ -77,7 +79,9 @@ dialog.palette::backdrop { background: var(--scrim); }
 .data-table th[aria-sort="ascending"], .data-table th[aria-sort="descending"] { color: var(--ink); }
 .data-table.is-compact td { padding-block: 7px; }
 .data-table tbody tr[aria-selected="true"] { background: var(--action-soft); }
-.data-table tfoot td { position: sticky; bottom: 32px; background: var(--paper); font-weight: 650; }
+/* The totals row is an ordinary last row. It used to be position: sticky inside .table-wrap, which scrolls sideways (overflow-x: auto) and so
+   becomes the sticky container itself: it never scrolled, so "bottom: 32px" lifted the row 32px up over the last entry. Never put sticky inside .table-wrap. */
+.data-table tfoot td { background: var(--surface-2); font-weight: 650; }
 .table-empty { color: var(--ink-3); padding-block: var(--s-6) !important; }
 .data-table td .measure { min-width: 140px; }
 
@@ -320,3 +324,8 @@ dialog.palette::backdrop { background: var(--scrim); }
 @media (max-width: 1000px) { .dx-side { scrollbar-width: none; } .dx-side::-webkit-scrollbar { display: none; } }
 /* With the detail beside it, the list is narrow: it keeps the columns needed to pick a customer. */
 .split.is-open :is(.hide-below-lg, .hide-below-md) { display: none; }
+/* Munshi doing an entry on screen: the control it is typing into or pressing lights up. */
+.ai-typing { box-shadow: 0 0 0 3px var(--accent-soft), inset 0 0 0 1px var(--accent); transition: box-shadow var(--dur-fast) ease; }
+.ai-press { animation: ai-press 380ms var(--ease-out); }
+@keyframes ai-press { 40% { transform: scale(0.96); box-shadow: 0 0 0 6px var(--accent-soft); } 100% { transform: none; box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .ai-press { animation: none; box-shadow: 0 0 0 3px var(--accent-soft); } }

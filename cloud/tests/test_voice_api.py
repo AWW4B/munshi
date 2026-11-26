@@ -4,7 +4,7 @@ from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud.api import STORE
 from munshi_cloud.llm import CallRecord
-from munshi_cloud.speech import SpeechError, SpeechNotConfigured, Transcript
+from munshi_cloud.speech import SpeechError, SpeechNotConfigured, SpeechStream, Transcript
 
 WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
 
@@ -43,6 +43,10 @@ class FakeSpeech:
         class Out:
             audio, content_type = b"\xff\xfbfake-mp3", "audio/mpeg"
         return Out()
+
+    async def open_stream(self, text, language, trace=None):
+        out = await self.synthesize(text, language, trace=trace)
+        return SpeechStream(out.content_type, out.audio, None, None, "fake", len(text), 5)
 
 
 def audio_form(body=WEBM, content_type="audio/webm", **fields):

@@ -125,11 +125,12 @@ def later_migrations() -> list[tuple[str, int, str, str, str]]:
     development and on shop computers) and listed here, never in schemas() -- that would rewrite 001, which is released
     and frozen. Each entry becomes its own numbered file, applied once by db-migrate.
     """
-    from munshi_cloud import agentproxy, quicklogin
+    from munshi_cloud import accessapi, agentproxy, quicklogin
 
     return [
         ("logs", 3, "agent_events", "the POS agent's activity log", agentproxy.SCHEMA),
         ("core", 3, "login_links", "one-time quick-login codes (the QR that signs a phone in)", quicklogin.SCHEMA),
+        ("core", 4, "ai_access_requests", "owners asking Munshi to switch on the AI assistant", accessapi.SCHEMA),
     ]
 
 
