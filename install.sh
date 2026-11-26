@@ -3,7 +3,7 @@
 # Run from the folder the archive was unpacked into. Safe to run again.
 # It never touches /opt/munshi, /etc/munshi or the munshi service.
 set -euo pipefail
-HOST="${POS_HOST:-pos.137-23-39-255.sslip.io}"
+HOST="${POS_HOST:-universalpos.duckdns.org}"
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 APP=/opt/universapos
 DATA=/var/lib/universapos
@@ -47,24 +47,4 @@ for _ in $(seq 1 30); do curl -fsS -m 2 http://127.0.0.1:8600/api/auth/shops >/d
 curl -fsS -m 5 http://127.0.0.1:8600/api/auth/shops >/dev/null || { echo "Service did not start:"; journalctl -u universapos -n 40 --no-pager; exit 1; }
 echo "service is up on 127.0.0.1:8600"
 
-# Web address: one extra file plus one import line; the old Caddyfile is restored if invalid.
-cat > /etc/caddy/universapos.caddy <<EOF
-$HOST {
-	encode gzip
-	@apidocs path /docs /docs/* /redoc /openapi.json
-	respond @apidocs 404
-	reverse_proxy 127.0.0.1:8600
-}
-EOF
-chmod 644 /etc/caddy/universapos.caddy
-BACKUP="/etc/caddy/Caddyfile.before-universapos"
-[ -f "$BACKUP" ] || cp -p /etc/caddy/Caddyfile "$BACKUP"
-cp -p /etc/caddy/Caddyfile /tmp/Caddyfile.previous
-grep -qx 'import /etc/caddy/universapos.caddy' /etc/caddy/Caddyfile \
-  || printf '\nimport /etc/caddy/universapos.caddy\n' >> /etc/caddy/Caddyfile
-if ! caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile >/tmp/caddy-validate.log 2>&1; then
-  cp -p /tmp/Caddyfile.previous /etc/caddy/Caddyfile
-  echo "Caddy rejected the change; Caddyfile restored."; tail -5 /tmp/caddy-validate.log; exit 1
-fi
-systemctl reload caddy
-echo "done: https://$HOST"
+bash "$SRC/deploy/web-address.sh" "$HOST"

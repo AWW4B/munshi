@@ -9,8 +9,6 @@ User=universapos
 Group=universapos
 WorkingDirectory=/opt/universapos/universapos
 EnvironmentFile=/etc/universapos.env
-# The AI voice endpoint writes its temporary files here (private to this service).
-ExecStartPre=/usr/bin/mkdir -p /tmp/opencode
 ExecStart=/opt/universapos/venv/bin/python -u run.py
 Restart=on-failure
 RestartSec=5s
