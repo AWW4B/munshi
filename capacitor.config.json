@@ -1,0 +1,7 @@
+{
+  "appId": "com.universapos.mobile",
+  "appName": "Universal POS",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false, "appendUserAgent": "UniversaPOSMobile/1" }
+}

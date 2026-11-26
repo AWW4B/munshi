@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Universal POS System</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <h1>Universal POS System</h1>
+
+  <section id="s-none" hidden>
+    <p class="lead">Connect this phone to your shop computer.</p>
+    <ol class="steps">
+      <li>On the computer open <strong>Phones</strong>.</li>
+      <li>Choose who this phone acts as and press <strong>Show pairing code</strong>.</li>
+      <li>Scan it here. The code works once, for 3 minutes.</li>
+    </ol>
+    <button id="scan" class="primary big" type="button">Scan the code on the computer</button>
+    <details id="manual">
+      <summary>Type the code instead</summary>
+      <form id="typed">
+        <label>Address <input id="address" required placeholder="192.168.1.5:47843" autocapitalize="off" autocomplete="off"></label>
+        <label>Pairing code <input id="code" required autocapitalize="characters" autocomplete="off"></label>
+        <label>Check code <input id="check" required autocapitalize="characters" autocomplete="off"></label>
+        <button class="primary" type="submit">Connect</button>
+      </form>
+    </details>
+  </section>
+
+  <section id="s-paired" hidden>
+    <p class="lead">Connected to <strong id="business"></strong>.</p>
+    <p id="paired-detail" class="hint"></p>
+    <button id="open" class="primary big" type="button">Open the shop</button>
+  </section>
+
+  <section id="s-offline" class="box warn" hidden>
+    <p id="offline-title" class="lead"></p>
+    <p id="offline-hint" class="hint"></p>
+    <button id="retry" class="primary" type="button">Try again</button>
+  </section>
+
+  <p id="message" role="status"></p>
+
+  <div id="paired-more" hidden>
+    <p class="hint" id="identity"></p>
+    <button id="disconnect" class="danger" type="button">Disconnect this phone from the shop</button>
+  </div>
+</main>
+<script src="launcher.js"></script>
+</body>
+</html>
