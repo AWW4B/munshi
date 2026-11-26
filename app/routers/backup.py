@@ -7,7 +7,6 @@ connections are not coordinated by this architecture, so callers must report
 ``restart_required=True`` after every successful restore.
 """
 import datetime as dt
-import fcntl
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -17,6 +16,26 @@ import stat
 import tempfile
 import threading
 import zipfile
+
+if os.name == "nt":  # the Shop PC
+    import msvcrt
+
+    def _lock_file(handle, take):
+        handle.seek(0)
+        if not take:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            return
+        while True:  # LK_LOCK gives up after ~10 s; a restore may take longer
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                return
+            except OSError:
+                pass
+else:
+    import fcntl
+
+    def _lock_file(handle, take):
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if take else fcntl.LOCK_UN)
 
 from ..db import BACKEND, BACKUP_DIR, DATA_DIR, DB_PATH, utcnow
 
@@ -183,12 +202,12 @@ class _MaintenanceLock:
     def __enter__(self):
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.handle = open(self.data_dir / ".restore.lock", "a+b")
-        fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX)
+        _lock_file(self.handle, True)
         return self
 
     def __exit__(self, exc_type, exc, tb):
         try:
-            fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            _lock_file(self.handle, False)
         finally:
             self.handle.close()
 

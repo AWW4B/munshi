@@ -5,7 +5,7 @@ import { useToast } from "../../context/ToastContext";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
 
-const PAYMENT_METHODS = ["cash", "card", "wallet", "credit"];
+const PAYMENT_METHODS = ["cash", "card", "wallet", "bank"];
 
 /** Take payment and submit the sale. */
 export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted }) {
@@ -24,6 +24,9 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
 
   const change = Number(paid) - due;
   const [allowPartial, setAllowPartial] = useState(false);
+  const hasCustomer = Boolean(checkout?.customerId);
+  // One key per checkout: sending the same sale twice records it once.
+  const [saleKey] = useState(() => crypto.randomUUID());
 
   const completeSale = async () => {
     setSubmitting(true);
@@ -36,7 +39,8 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
         })),
         discount: checkout?.discount ?? 0,
         customer_id: checkout?.customerId ?? null,
-        payments: [{ method, amount: Number(paid) }],
+        payments: Number(paid) > 0 ? [{ method, amount: Number(paid) }] : [],
+        idempotency_key: saleKey,
         custom: checkout?.custom ?? {},
         allow_partial: allowPartial,
       });
@@ -76,20 +80,31 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
       <p className="muted">
         {change >= 0 ? `Change due: ${money(change)}` : `Remaining: ${money(-change)}`}
       </p>
-      {change < 0 && (
+      {change < 0 && !hasCustomer && (
+        <p className="muted" role="status">
+          To leave a balance (udhaar), close this and choose the customer first.
+        </p>
+      )}
+      {hasCustomer && Number(paid) > 0 && (
+        <Button variant="ghost" size="sm" onClick={() => { setPaid("0"); setAllowPartial(true); }}>
+          All on udhaar
+        </Button>
+      )}
+      {change < 0 && hasCustomer && (
         <label className="field-editor__flags" style={{ marginBottom: 12 }}>
           <input
             type="checkbox"
             checked={allowPartial}
             onChange={(event) => setAllowPartial(event.target.checked)}
           />{" "}
-          Leave the balance open (partial payment)
+          Add the balance to the customer's udhaar
         </label>
       )}
       <Button
         size="lg"
         className="full-width"
         loading={submitting}
+        disabled={change < 0 && !(hasCustomer && allowPartial)}
         onClick={completeSale}
       >
         Complete sale

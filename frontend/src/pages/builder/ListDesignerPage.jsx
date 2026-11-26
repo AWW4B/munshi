@@ -8,7 +8,7 @@ import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { FieldEditorRow, CORE_RELATION_TARGETS } from "./FieldEditorRow";
 import { serializeField } from "./fieldUtils";
-import { SITE } from "../../lib/site";
+import { LOCAL_SHOP, SITE } from "../../lib/site";
 
 const PERM_KEYS = [
   ["view", "View"],
@@ -385,7 +385,13 @@ export default function ListDesignerPage() {
             onChange={(event) => setFormValue("success_msg", event.target.value)}
           />
         </div>
-        {currentForm.enabled && (
+        {currentForm.enabled && LOCAL_SHOP && (
+          <p className="muted" role="status">
+            This list is on this computer, so people outside cannot open the form yet.
+            Sharing it needs remote access, which is not available in this version.
+          </p>
+        )}
+        {currentForm.enabled && !LOCAL_SHOP && (
           <p>
             Share this link:{" "}
             <code>{`${SITE || window.location.origin}/public/${table.tname}`}</code>

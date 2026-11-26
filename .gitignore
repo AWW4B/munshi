@@ -12,3 +12,5 @@ frontend/playwright-report/
 frontend/dist/
 frontend/playwright/.cache/
 *.log
+dist-server/
+build-server/

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import { SITE } from "../lib/site";
 import { Button } from "../components/ui/Button";
 
 /**
- * Public shop registration: creates the tenant and its Owner user. The shop
- * itself is used in the desktop app.
+ * Shop creation: the business and its Owner account. In the desktop app the new
+ * owner goes straight in; on the website they are pointed to the download.
  */
 export default function SignupPage() {
   const [form, setForm] = useState({
@@ -24,6 +25,8 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       await api.post("/api/auth/signup", form);
+      // Desktop app: stay signed in. A full load makes the app read the new session.
+      if (SITE) return window.location.assign("/dashboard");
       setCreated(form.username.trim());
       // The API signs the owner in; the website has nothing to be signed in to.
       await api.post("/api/auth/logout").catch(() => {});
@@ -38,7 +41,7 @@ export default function SignupPage() {
     return (
       <div className="login-screen">
         <div className="login-card" role="status">
-          <div className="login-card__brand">Universa<em>POS</em></div>
+          <div className="login-card__brand">Universal <em>POS</em> System</div>
           <p><b>Your shop is ready.</b></p>
           <p className="muted">
             Download the desktop app and sign in as <b>{created}</b> with the
@@ -55,8 +58,8 @@ export default function SignupPage() {
   return (
     <div className="login-screen">
       <div className="login-card">
-        <div className="login-card__brand">Universa<em>POS</em></div>
-        <p className="muted">Register your shop — it takes less than a minute</p>
+        <div className="login-card__brand">Universal <em>POS</em> System</div>
+        <p className="muted">Create your shop. It takes less than a minute.</p>
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
@@ -92,7 +95,7 @@ export default function SignupPage() {
           </Button>
         </form>
         <p className="muted login-card__hint">
-          Already have a shop? <Link to="/download">Download the app</Link>
+          Already have a shop? {SITE ? <Link to="/login">Sign in</Link> : <Link to="/download">Download the app</Link>}
         </p>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, setActingBusiness, setUnauthorizedHandler } from "../api/client";
+import { clearAssistantHistory } from "../lib/assistantHistory";
 
 const AuthContext = createContext(null);
 
@@ -21,6 +22,7 @@ export function AuthProvider({ children }) {
 
   const clearLocalSession = useCallback(() => {
     clearActingBusiness();
+    clearAssistantHistory();
     setUser(null);
     setStatus("anonymous");
   }, []);

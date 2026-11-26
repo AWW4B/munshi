@@ -6,9 +6,9 @@ export function SiteShell({ title, children }) {
   return (
     <div className="lp">
       <header className="lp-header">
-        <Link to="/" className="lp-brand" aria-label="UniversaPOS home">
+        <Link to="/" className="lp-brand" aria-label="Universal POS System home">
           <span className="lp-brand__mark">U</span>
-          <span>Universa<em>POS</em></span>
+          <span>Universal <em>POS</em> System</span>
         </Link>
         <nav className="lp-nav" aria-label="Main">
           <Link to="/">Home</Link>

@@ -9,7 +9,7 @@ from .. import audit
 from ..security import role_of
 from .backup import (create_backup, restore_backup, rolling_daily_backup,
                      safe_backup_path)
-from ..routers.deps import (current_user, owner_only, super_only, biz_id,
+from ..routers.deps import (current_user, owner_only, super_only, backup_admin, biz_id,
                             is_secret_key, redact_sensitive,
                             redact_audit_details)
 
@@ -124,7 +124,7 @@ def put_settings(payload: dict = Body(...), user=Depends(owner_only),
 
 # ---------------- Global backups (platform only) ----------------
 @router.get("/api/backups")
-def list_backups(user=Depends(super_only), conn=Depends(get_db)):
+def list_backups(user=Depends(backup_admin), conn=Depends(get_db)):
     rolling_daily_backup(conn)
     items = []
     for row in conn.execute("SELECT * FROM backups ORDER BY id DESC"):
@@ -139,7 +139,7 @@ def list_backups(user=Depends(super_only), conn=Depends(get_db)):
 
 
 @router.post("/api/backups")
-def new_backup(payload: dict = Body(default={}), user=Depends(super_only),
+def new_backup(payload: dict = Body(default={}), user=Depends(backup_admin),
                conn=Depends(get_db)):
     fn = create_backup(conn, kind="manual", note=payload.get("note") or "")
     audit.log(conn, user["id"], "create", "backup", None, {"file": fn})
@@ -147,7 +147,7 @@ def new_backup(payload: dict = Body(default={}), user=Depends(super_only),
 
 
 @router.post("/api/backups/{filename}/restore")
-def do_restore(filename: str, user=Depends(super_only)):
+def do_restore(filename: str, user=Depends(backup_admin)):
     try:
         safety = restore_backup(filename)
     except FileNotFoundError:
@@ -160,7 +160,7 @@ def do_restore(filename: str, user=Depends(super_only)):
 
 
 @router.get("/api/backups/{filename}/download")
-def download(filename: str, user=Depends(super_only)):
+def download(filename: str, user=Depends(backup_admin)):
     try:
         path = safe_backup_path(filename)
     except ValueError:
@@ -206,7 +206,7 @@ def dashboard(user=Depends(current_user), conn=Depends(get_db)):
     biz = biz_id(user)
     sales_today = conn.execute(
         "SELECT COALESCE(SUM(total),0) t, COUNT(*) c FROM sales "
-        "WHERE status='completed' AND business_id=? AND created_at LIKE ?",
+        "WHERE status IN ('completed','partial','returned') AND business_id=? AND created_at LIKE ?",
         (biz, today + "%",)).fetchone()
     expenses_today = conn.execute(
         "SELECT COALESCE(SUM(amount),0) t FROM expenses WHERE business_id=? "
@@ -222,7 +222,7 @@ def dashboard(user=Depends(current_user), conn=Depends(get_db)):
         "WHERE s.business_id=? ORDER BY s.id DESC LIMIT 8",
         (biz,)).fetchall()
     month = conn.execute(
-        "SELECT COALESCE(SUM(total),0) t FROM sales WHERE status='completed' "
+        "SELECT COALESCE(SUM(total),0) t FROM sales WHERE status IN ('completed','partial','returned') "
         "AND business_id=? AND created_at LIKE ?",
         (biz, today[:7] + "%",)).fetchone()
     return {"sales_today": sales_today["t"], "count_today": sales_today["c"],

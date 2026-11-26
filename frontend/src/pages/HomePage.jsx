@@ -160,9 +160,9 @@ export default function HomePage() {
   return (
     <div className="lp">
       <header className="lp-header">
-        <Link to="/" className="lp-brand" aria-label="UniversaPOS home">
+        <Link to="/" className="lp-brand" aria-label="Universal POS System home">
           <span className="lp-brand__mark">U</span>
-          <span>Universa<em>POS</em></span>
+          <span>Universal <em>POS</em> System</span>
         </Link>
 
         <nav className="lp-nav" aria-label="Main">
@@ -209,7 +209,7 @@ export default function HomePage() {
 
         <p className="lp-lead">
           <strong>Stop losing time</strong> to paper registers, missed stock counts
-          and scattered data. UniversaPOS puts selling, inventory, purchases,
+          and scattered data. Universal POS System puts selling, inventory, purchases,
           expenses and reporting in <strong>one place to work</strong> — while an
           AI assistant answers your questions in <strong>English, Urdu or Roman Urdu</strong>,
           straight from your own shop's data, typed or spoken.
@@ -290,7 +290,7 @@ export default function HomePage() {
           Your competitors made this switch. You haven't. Yet.
         </p>
         <h2 className="lp-h2">
-          Before UniversaPOS vs. <span className="lp-accent-rose">After UniversaPOS</span>
+          Before Universal POS System vs. <span className="lp-accent-rose">After Universal POS System</span>
         </h2>
         <p className="lp-sub">
           The same shop. The same team. A completely different day.
@@ -298,7 +298,7 @@ export default function HomePage() {
 
         <div className="lp-ba">
           <div className="lp-ba__col lp-ba__col--before">
-            <h3>Before UniversaPOS</h3>
+            <h3>Before Universal POS System</h3>
             <ul>
               {BEFORE.map((item) => (
                 <li key={item}><span aria-hidden>&#10007;</span>{item}</li>
@@ -306,7 +306,7 @@ export default function HomePage() {
             </ul>
           </div>
           <div className="lp-ba__col lp-ba__col--after">
-            <h3>After UniversaPOS</h3>
+            <h3>After Universal POS System</h3>
             <ul>
               {AFTER.map((item) => (
                 <li key={item}><span aria-hidden>&#10003;</span>{item}</li>
@@ -332,7 +332,7 @@ export default function HomePage() {
       </section>
 
       <section className="lp-section" id="about">
-        <p className="lp-eyebrow lp-eyebrow--center">The UniversaPOS transformation</p>
+        <p className="lp-eyebrow lp-eyebrow--center">The Universal POS System transformation</p>
         <h2 className="lp-h2 lp-h2--wide">
           Imagine running <span className="lp-accent-navy-strong">your entire business</span>
           from <span className="lp-accent-rose">one screen.</span>
@@ -524,7 +524,7 @@ export default function HomePage() {
           <h2 className="lp-h2">Stop paying for many tools that don't talk to each other.</h2>
           <p className="lp-body">
             Every time your team switches between apps, data gets lost and time
-            gets wasted. UniversaPOS replaces the disconnected stack - till,
+            gets wasted. Universal POS System replaces the disconnected stack - till,
             stock sheet, purchase book, expense folder and report template -
             with <strong>one system</strong> where everything is always in sync.
           </p>
@@ -539,7 +539,7 @@ export default function HomePage() {
         </div>
         <div className="lp-split__art" aria-hidden="true">
           <div className="lp-mock lp-mock--hud">
-            <div className="lp-mock__head"><span>UniversaPOS</span><span>Today</span></div>
+            <div className="lp-mock__head"><span>Universal POS System</span><span>Today</span></div>
             <div className="lp-hud">
               <div className="lp-hud__tile lp-hud__tile--rose"><b>Rs. 48,320</b><span>Sales today</span></div>
               <div className="lp-hud__tile"><b>37</b><span>Receipts</span></div>
@@ -602,7 +602,7 @@ export default function HomePage() {
           <h2 className="lp-h2">Happy with your current software? Take just the AI.</h2>
           <p className="lp-body">
             You don't have to move your shop to get the assistant. The{" "}
-            <strong>UniversaPOS AI Agent</strong> is a small app that connects
+            <strong>Universal POS System AI Agent</strong> is a small app that connects
             <strong> read-only</strong> to the database you already use —
             SQLite, MySQL, PostgreSQL, local or cloud (Supabase, Neon,
             Railway) — and answers your questions in{" "}
@@ -614,7 +614,7 @@ export default function HomePage() {
             <li>Auto-detects a local database, or connect a server / paste a cloud URL</li>
             <li>Test-connection step before anything is indexed</li>
             <li>Strictly read-only: single guarded SELECT queries, never edits</li>
-            <li>Use <strong>UniversaPOS AI</strong> (no key needed) or your own OpenAI key</li>
+            <li>Use <strong>Universal POS System AI</strong> (no key needed) or your own OpenAI key</li>
             <li>Nothing leaves your computer except the question and the table structure</li>
           </ul>
           <div className="lp-cta-row" style={{ marginTop: 14 }}>
@@ -776,7 +776,7 @@ export default function HomePage() {
               <li>AI answers from your existing database — read-only</li>
               <li>SQLite, MySQL, PostgreSQL, local or cloud</li>
               <li>English, Urdu and Roman Urdu, typed or spoken</li>
-              <li>UniversaPOS AI included — no API key needed</li>
+              <li>Universal POS System AI included — no API key needed</li>
               <li>AI-only account: no POS shop, no data uploaded</li>
               <li>Usage visible in your platform console</li>
             </ul>
@@ -815,7 +815,7 @@ export default function HomePage() {
           <div>
             <Link to="/" className="lp-brand lp-brand--dark">
               <span className="lp-brand__mark">U</span>
-              <span>Universa<em>POS</em></span>
+              <span>Universal <em>POS</em> System</span>
             </Link>
             <p>
               The point of sale that answers your questions - in English, Urdu
@@ -836,7 +836,7 @@ export default function HomePage() {
             <h4>Platform</h4>
             <a href="#multi">Multi-shop</a>
             <a href="#pricing">Pricing</a>
-            <a href="#why">Why UniversaPOS</a>
+            <a href="#why">Why Universal POS System</a>
             <a href="#contact">Contact</a>
           </div>
           <div>
@@ -849,7 +849,7 @@ export default function HomePage() {
           </div>
         </div>
         <p className="lp-footer__base">
-          &copy; {new Date().getFullYear()} UniversaPOS - built for shops that count every rupee.
+          &copy; {new Date().getFullYear()} Universal POS System - built for shops that count every rupee.
         </p>
       </footer>
     </div>

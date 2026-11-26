@@ -52,7 +52,7 @@ export default function AgentInstallPage() {
                   <path d="M3 12h18" />
                 </I>
               </span>
-              <h1 className="agi-title">UniversaPOS · AI Agent</h1>
+              <h1 className="agi-title">Universal POS System · AI Agent</h1>
             </div>
             <p className="agi-lede">
               A small local app for the computer that holds your POS database.

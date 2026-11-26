@@ -10,6 +10,8 @@ import { RequireAuth } from "./RequireAuth";
 // Route-level code splitting keeps the initial bundle small; the POS and
 // Builder are the heaviest screens and are rarely the landing page.
 const LoginPage = lazy(() => import("../pages/LoginPage"));
+const PhonesPage = lazy(() => import("../pages/admin/PhonesPage"));
+const SignupPage = lazy(() => import("../pages/SignupPage"));
 const DashboardPage = lazy(() => import("../pages/DashboardPage"));
 const PosPage = lazy(() => import("../pages/pos/PosPage"));
 const ReportsPage = lazy(() => import("../pages/ReportsPage"));
@@ -41,6 +43,7 @@ const withSuspense = (element) => (
 export const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/dashboard" replace /> },
   { path: "/login", element: withSuspense(<LoginPage />) },
+  { path: "/signup", element: withSuspense(<SignupPage />) },
   {
     // ---- Shop app (Owner + staff UI) ------------------------------------
     // Super admin passes only while acting as a shop (ShopGate bounces
@@ -62,6 +65,7 @@ export const router = createBrowserRouter([
       { path: "builder/:tableId", element: <OwnerGate>{withSuspense(<ListDesignerPage />)}</OwnerGate> },
       { path: "lists/:tname", element: withSuspense(<RecordListPage />) },
       { path: "lists/:tname/:recordId", element: withSuspense(<RecordDetailPage />) },
+      { path: "phones", element: <OwnerGate>{withSuspense(<PhonesPage />)}</OwnerGate> },
       { path: "users", element: <OwnerGate>{withSuspense(<UsersPage />)}</OwnerGate> },
       { path: "business", element: <OwnerGate>{withSuspense(<BusinessPage />)}</OwnerGate> },
       { path: "settings", element: <OwnerGate>{withSuspense(<SettingsPage />)}</OwnerGate> },
