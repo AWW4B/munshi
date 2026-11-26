@@ -60,7 +60,7 @@ export default function BackupsPage() {
               <td>{backup.filename}</td>
               <td>{backup.kind}</td>
               <td>{formatDateTime(backup.created_at)}</td>
-              <td>{Math.round(Number(backup.size_bytes ?? backup.size ?? 0) / 1024).toLocaleString()} KB</td>
+              <td>{Math.round(Number(backup.size ?? backup.size_bytes ?? 0) / 1024).toLocaleString()} KB</td>
               <td className="table-actions">
                 <Button variant="ghost" size="sm" onClick={() => restore(backup)}>
                   Restore

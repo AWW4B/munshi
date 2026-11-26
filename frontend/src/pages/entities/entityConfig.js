@@ -64,7 +64,8 @@ export function buildEntityPayload(entityKey, formState, customValues, isEdit = 
   for (const field of ENTITIES[entityKey].formFields) {
     if (field.createOnly && isEdit) continue;
     const value = formState[field.key];
-    if (value !== undefined) payload[field.key] = value;
+    // An empty picker means "none": the API rejects "" as a foreign key.
+    if (value !== undefined) payload[field.key] = field.type === "ref" && value === "" ? null : value;
   }
   if (Object.keys(customValues ?? {}).length > 0) {
     payload.custom = customValues;

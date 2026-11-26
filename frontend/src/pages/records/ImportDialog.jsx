@@ -28,9 +28,8 @@ export function ImportDialog({ tname, fields, onClose, onImported }) {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      fd.append("preview", "1");
-      if (dupField) fd.append("dup_field", dupField);
-      const result = await endpoints.importRecords(tname, fd);
+            if (dupField) fd.append("dup_field", dupField);
+      const result = await endpoints.importRecords(tname, fd, { preview: true });
       setPreview(result);
     } catch (err) {
       toast.error(err.message);

@@ -201,7 +201,7 @@ export function AppLayout() {
           shopName={settings?.shop_name}
           role={user?.role}
           isSuper={isSuper}
-          acting={acting}
+          actingId={acting}
           ownBizId={user?.business_id}
           onMenu={toggleNav}
           menuLabel={menuLabel}

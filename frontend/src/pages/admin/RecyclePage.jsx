@@ -11,7 +11,7 @@ export default function RecyclePage() {
 
   const restore = async (item) => {
     try {
-      await endpoints.restoreRecycleItem(item.restore_url);
+      await endpoints.restoreRecycleItem(item);
       toast.success("Restored");
       refetch();
     } catch (err) {
@@ -39,7 +39,7 @@ export default function RecyclePage() {
               <tr key={index}>
                 <td>{item.kind}</td>
                 <td>{item.label}</td>
-                <td>{formatDateTime(item.archived_at)}</td>
+                <td>{formatDateTime(item.when)}</td>
                 <td>
                   <Button variant="ghost" size="sm" onClick={() => restore(item)}>
                     Restore

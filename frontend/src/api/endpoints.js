@@ -69,7 +69,9 @@ export const endpoints = {
   restoreBackup: (filename) => api.post(`/api/backups/${encodeURIComponent(filename)}/restore`),
   listAudit: (params) => api.get(`/api/audit${buildQuery(params)}`),
   listRecycle: () => api.get("/api/recycle"),
-  restoreRecycleItem: (url) => api.post(url),
+  // Bin items carry only `table` + `id`: builder lists (cx_*) restore through /records.
+  restoreRecycleItem: ({ table, id }) =>
+    api.post(`/api/${table.startsWith("cx_") ? "records/" : ""}${encodeURIComponent(table)}/${id}/restore`),
 
   // ---- business builder ----------------------------------------------------
   listTables: () => api.get("/api/builder/tables"),
@@ -113,8 +115,9 @@ export const endpoints = {
   restoreTable: (tableId) => api.post(`/api/builder/tables/${tableId}/restore`),
   exportXlsxUrl: (tname) =>
     `/api/records/${encodeURIComponent(tname)}/export?format=xlsx`,
-  importRecords: (tname, formData) =>
-    api.post(`/api/records/${encodeURIComponent(tname)}/import`, formData),
+  // The API reads `preview` from the query string; anywhere else it imports for real.
+  importRecords: (tname, formData, { preview } = {}) =>
+    api.post(`/api/records/${encodeURIComponent(tname)}/import${preview ? "?preview=1" : ""}`, formData),
   recordHistory: (tname, id) =>
     api.get(`/api/records/${encodeURIComponent(tname)}/${id}/history`),
 

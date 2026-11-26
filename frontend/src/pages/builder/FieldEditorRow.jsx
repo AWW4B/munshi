@@ -16,7 +16,8 @@ export const CORE_RELATION_TARGETS = [
  */
 export function FieldEditorRow({ field, fieldTypes, relationTargets = [], onChange, onRemove, showRemove = true }) {
   const confirm = useConfirm();
-  const typeKeys = Object.keys(fieldTypes ?? { text: {} });
+  // The API sends a list of type names; Object.keys on it would offer "0", "1", ...
+  const typeKeys = Array.isArray(fieldTypes) ? fieldTypes : ["text"];
   const knownTarget = CORE_RELATION_TARGETS.some((t) => t.value === field.target)
     || relationTargets.some((t) => t.value === field.target);
 

@@ -49,6 +49,7 @@ export default function EntityPage({ entityKey }) {
     try {
       await endpoints.archiveEntity(entityKey, record.id);
       toast.success("Archived");
+      setEditing(null);
       refetch();
     } catch (err) {
       toast.error(err.message);

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { endpoints } from "../../api/endpoints";
 import { useToast } from "../../context/ToastContext";
-import { useConfirm } from "../../context/ConfirmContext";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
 import { FieldGroup, FieldInput } from "../../components/fields/FieldInput";
@@ -15,7 +14,6 @@ import { ENTITIES, buildEntityPayload } from "./entityConfig";
 export function EntityFormDialog({ entityKey, recordId, onClose, onSaved, onArchived }) {
   const config = ENTITIES[entityKey];
   const toast = useToast();
-  const confirm = useConfirm();
 
   const [record, setRecord] = useState(null);
   const [customFields, setCustomFields] = useState([]);
@@ -69,17 +67,6 @@ export function EntityFormDialog({ entityKey, recordId, onClose, onSaved, onArch
     } catch (err) {
       toast.error(err.message);
       setSaving(false);
-    }
-  };
-
-  const handleArchive = async () => {
-    if (await confirm({
-      title: "Move to recycle bin?",
-      message: "This record will be hidden but can be restored later.",
-      confirmLabel: "Archive",
-      danger: true,
-    })) {
-      onArchived(record);
     }
   };
 
@@ -146,7 +133,7 @@ export function EntityFormDialog({ entityKey, recordId, onClose, onSaved, onArch
 
       <div className="modal-actions">
         {recordId && (
-          <Button variant="ghost" onClick={handleArchive}>Archive</Button>
+          <Button variant="ghost" onClick={() => onArchived(record)}>Archive</Button>
         )}
         <Button onClick={handleSave} loading={saving}>Save</Button>
       </div>

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
+import { SITE } from "../lib/site";
 
 export default function LoginPage() {
   const { status, signIn } = useAuth();
@@ -64,9 +65,9 @@ export default function LoginPage() {
               Running the platform? Supervise agents with the platform
               administrator login, under <b>Admin → AI Agents</b>.
             </p>
-            <Link to="/agent/signup" className="login-note__link">
+            <a href={`${SITE}/agent/signup`} className="login-note__link">
               Create an AI-only account <span aria-hidden>&#8594;</span>
-            </Link>
+            </a>
           </div>
         )}
         {error && (
@@ -112,7 +113,7 @@ export default function LoginPage() {
           </Button>
         </form>
         <p className="muted login-card__hint">
-          New shop? <Link to="/signup">Register your shop</Link>
+          New shop? <a href={`${SITE}/signup`}>Register your shop</a>
         </p>
         <p className="muted login-card__hint login-card__hint--tiny">
           AI Agent customer? Sign in from the agent app on your shop computer —

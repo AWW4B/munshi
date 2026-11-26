@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { Link } from "react-router-dom";
 import "../styles/home.css";
 
 const FEATURE_LINKS = [
@@ -143,15 +142,10 @@ const SAMPLE_QUESTIONS = [
 ];
 
 export default function HomePage() {
-  const { status, user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeQuestion, setActiveQuestion] = useState(SAMPLE_QUESTIONS[0]);
   const [copied, setCopied] = useState(false);
   const [audience, setAudience] = useState("owner");
-
-  if (status === "authenticated") {
-    return <Navigate to={user?.role === "superadmin" ? "/admin" : "/dashboard"} replace />;
-  }
 
   const copyQuestion = async () => {
     try {
@@ -191,10 +185,12 @@ export default function HomePage() {
           <a href="#pricing">Pricing</a>
           <a href="#contact">Contact</a>
           <a href="#about">About</a>
+          <Link to="/guides">Docs</Link>
+          <Link to="/support">Support</Link>
         </nav>
 
         <div className="lp-header__actions">
-          <Link to="/login" className="lp-btn lp-btn--ghost lp-btn--sm">Login</Link>
+          <Link to="/download" className="lp-btn lp-btn--ghost lp-btn--sm">Download</Link>
           <Link to="/signup" className="lp-btn lp-btn--navy lp-btn--sm">Try for free</Link>
           <a href="#ai" className="lp-btn lp-btn--rose lp-btn--sm">See the AI</a>
         </div>
@@ -223,8 +219,8 @@ export default function HomePage() {
           <Link to="/signup" className="lp-btn lp-btn--rose lp-btn--lg">
             Create your shop <span aria-hidden>&#8594;</span>
           </Link>
-          <Link to="/login" className="lp-btn lp-btn--ghost lp-btn--lg">
-            Sign in to your shop
+          <Link to="/download" className="lp-btn lp-btn--ghost lp-btn--lg">
+            Download the app
           </Link>
         </div>
 
@@ -399,7 +395,7 @@ export default function HomePage() {
             <li>Find items fast, split payments, apply a discount or tax line</li>
             <li>Receipts with your shop name, footer note and <strong>custom sale fields</strong></li>
             <li>Every sale and return stays in the ledger - nothing is silently deleted</li>
-            <li>Works in any browser: phone, tablet or counter PC</li>
+            <li>A desktop app made for the counter PC</li>
           </ul>
           <a href="#ai" className="lp-link">See what the assistant can tell you <span aria-hidden>&#8594;</span></a>
         </div>
@@ -749,7 +745,7 @@ export default function HomePage() {
             <Link to="/signup" className="lp-btn lp-btn--rose lp-btn--block">
               Create your shop
             </Link>
-            <p className="lp-price__note">No credit card. No install.</p>
+            <p className="lp-price__note">No credit card.</p>
           </div>
 
           <div className="lp-price lp-price--featured">
@@ -797,7 +793,7 @@ export default function HomePage() {
       <section className="lp-contact" id="contact">
         <h2 className="lp-h2 lp-h2--light">Two ways in.</h2>
         <p className="lp-sub lp-sub--light">
-          Already running a shop? Sign in - your data is waiting. Opening one
+          Already running a shop? Get the desktop app and sign in. Opening one
           today? Register in a minute and the assistant will greet you with your
           first answer.
         </p>
@@ -805,12 +801,12 @@ export default function HomePage() {
           <Link to="/signup" className="lp-btn lp-btn--rose lp-btn--lg">
             Create your shop <span aria-hidden>&#8594;</span>
           </Link>
-          <Link to="/login" className="lp-btn lp-btn--light lp-btn--lg">
-            Sign in
+          <Link to="/download" className="lp-btn lp-btn--light lp-btn--lg">
+            Download the app
           </Link>
         </div>
         <p className="lp-contact__note">
-          No credit card · No installer · Works in the browser you already have
+          No credit card · Desktop app for Windows
         </p>
       </section>
 
@@ -847,7 +843,9 @@ export default function HomePage() {
             <h4>Get started</h4>
             <Link to="/signup">Create a shop</Link>
             <Link to="/agent/signup">Get the AI Agent only</Link>
-            <Link to="/login">Sign in</Link>
+            <Link to="/download">Download the app</Link>
+            <Link to="/guides">Docs</Link>
+            <Link to="/support">Support</Link>
           </div>
         </div>
         <p className="lp-footer__base">

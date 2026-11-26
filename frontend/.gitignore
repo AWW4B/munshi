@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-desktop
 *.local
 .DS_Store
 npm-debug.log*
+public/downloads/

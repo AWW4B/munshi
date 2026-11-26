@@ -129,6 +129,7 @@ export default function RecordDetailPage() {
           onSaved={() => {
             setEditing(false);
             recordQuery.refetch();
+            historyQuery.refetch();
           }}
         />
       )}
