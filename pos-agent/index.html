@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UniversaPOS — AI Agent</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--line:#e4e7ec;--ink:#101828;--muted:#667085;
+--brand:#0d9488;--brand-dark:#0b7c73;--tint:#e6f6f4;--navy:#10233f;--danger:#b42318;--amber:#b54708;--r:12px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+font:15px/1.55 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line);
+padding:12px 24px;display:flex;align-items:center;gap:12px}
+.brandmark{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;display:flex;
+align-items:center;justify-content:center;font-weight:800;font-size:17px}
+.brand b{font-size:16px;color:var(--navy);letter-spacing:.2px}
+.tag{font-size:12px;font-weight:600;color:var(--brand-dark);background:var(--tint);
+padding:3px 10px;border-radius:999px;margin-left:2px}
+.hspace{flex:1}.chip{font-size:12.5px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--bg)}
+.chip.ok{border-color:#abefc6;background:#ecfdf3;color:#067647}.chip.warn{border-color:#fedf89;background:#fffaeb;color:var(--amber)}
+main{max-width:960px;margin:0 auto;padding:28px 20px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;margin-bottom:16px}
+h1{font-size:21px;color:var(--navy);margin:0 0 4px}h2{font-size:17px;color:var(--navy);margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+label{display:block;font-size:13px;font-weight:600;color:var(--navy);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:9px 12px;border-radius:9px;border:1px solid var(--line);
+background:#fff;color:var(--ink);font:inherit;font-size:14px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--tint);border-color:var(--brand)}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:9px;padding:10px 18px;font:inherit;
+font-size:14px;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--brand-dark)}.btn:disabled{opacity:.55;cursor:default}
+.btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--brand);color:var(--brand-dark)}
+.btn.small{padding:6px 12px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:6px 0 14px;flex-wrap:wrap}
+.tab{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;font:inherit;
+font-size:13.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.tab.on{color:var(--brand-dark);border-bottom-color:var(--brand)}
+.hidden{display:none!important}
+.note{font-size:12.5px;color:var(--muted);margin-top:8px}
+.testbox{margin-top:10px;padding:10px 14px;border-radius:9px;font-size:13.5px;display:none}
+.testbox.ok{display:block;background:#ecfdf3;border:1px solid #abefc6;color:#067647}
+.testbox.bad{display:block;background:#fef3f2;border:1px solid #fecdca;color:var(--danger)}
+.err{color:var(--danger);font-size:13.5px;min-height:18px;margin:8px 0 0}
+.step{display:flex;gap:10px;align-items:center;padding:5px 0;font-size:14px;color:var(--muted)}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);flex:none}
+.step.running{color:var(--navy)}.step.running .dot{border-color:var(--brand);border-top-color:transparent;animation:spin 1s linear infinite}
+.step.done{color:var(--ink)}.step.done .dot{background:var(--brand);border-color:var(--brand)}
+@keyframes spin{to{transform:rotate(360deg)}}
+pre.log{background:var(--navy);color:#c7d7f0;font-size:12px;padding:12px;border-radius:9px;
+max-height:150px;overflow:auto;white-space:pre-wrap;margin:10px 0 0}
+.picker{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:8px 12px}
+.picker label{display:flex;gap:8px;align-items:center;font-weight:500;font-size:13.5px;margin:3px 0}
+.picker input{width:auto}
+.cnt{color:var(--muted);font-size:12px}
+.radio{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;
+padding:12px 14px;margin-top:8px;cursor:pointer}
+.radio.on{border-color:var(--brand);background:var(--tint)}
+.radio input{width:auto;margin-top:3px}
+.radio b{font-size:14px;color:var(--navy)}.radio .d{font-size:12.5px;color:var(--muted)}
+#chat{display:flex;flex-direction:column;gap:12px;margin:14px 0}
+.msg{padding:12px 15px;border-radius:12px;border:1px solid var(--line);background:#fff;white-space:pre-wrap;font-size:14.5px}
+.msg.u{background:var(--navy);color:#fff;border-color:var(--navy);align-self:flex-end;max-width:80%}
+.msg.a{align-self:flex-start;max-width:95%}
+.scroll{overflow-x:auto;margin-top:10px}
+table.data{border-collapse:collapse;font-size:13px;width:100%}
+table.data td,table.data th{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;white-space:nowrap}
+table.data th{color:var(--muted);font-weight:600;font-size:12px}
+code,pre.sql{font:12.5px/1.5 ui-monospace,Menlo,monospace;color:var(--muted);white-space:pre-wrap}
+details.sql{margin-top:8px}details.sql summary{cursor:pointer;font-size:12.5px;color:var(--brand-dark)}
+details.sql pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:6px}
+.sug{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.pill{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:13px;
+color:var(--navy);cursor:pointer}.pill:hover{border-color:var(--brand);color:var(--brand-dark)}
+.cmd{background:var(--navy);color:#8fe3d8;padding:10px 14px;border-radius:9px;font:12.5px ui-monospace,Menlo,monospace;
+overflow-x:auto;cursor:pointer;user-select:all;margin:6px 0 12px}
+footer{color:var(--muted);font-size:12.5px;text-align:center;padding:0 0 30px}
+</style></head><body>
+<header>
+  <div class="brandmark">U</div>
+  <div class="brand"><b>UniversaPOS</b></div>
+  <span class="tag">AI Agent</span>
+  <div class="hspace"></div>
+  <span id="chip-ai" class="chip">AI: —</span>
+  <span id="chip-db" class="chip">Not connected</span>
+</header>
+<main>
+
+<!-- ============ 1. database connection ============ -->
+<div class="card" id="connect-card">
+  <h1>Connect your shop database</h1>
+  <p class="sub">The agent reads your database <b>read-only</b> and keeps everything on this
+  computer — credentials are never sent to the platform. Only table structure and a few
+  sample values (with sensitive columns hidden) are used to build the local index.</p>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="auto" onclick="showConnTab('auto')">Auto-detect</button>
+    <button class="tab" data-tab="server" onclick="showConnTab('server')">Local server (MySQL · PostgreSQL)</button>
+    <button class="tab" data-tab="url" onclick="showConnTab('url')">Cloud / URL</button>
+  </div>
+
+  <div id="conn-auto">
+    <p style="margin:4px 0">Scan this computer for a SQLite POS database (.db / .sqlite).
+    Detected database servers on this machine: <b id="servers">checking…</b></p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" onclick="go({})">Scan this computer</button>
+    </div>
+  </div>
+
+  <div id="conn-server" class="hidden">
+    <div class="grid2">
+      <div><label>Database type</label>
+        <select id="f-dialect"><option value="mysql">MySQL / MariaDB</option><option value="postgres">PostgreSQL</option></select></div>
+      <div><label>Host</label><input id="f-host" value="127.0.0.1"></div>
+      <div><label>Port <span class="cnt">(blank = default)</span></label><input id="f-port" placeholder="3306 / 5432"></div>
+      <div><label>Database name</label><input id="f-database" placeholder="posdb"></div>
+      <div><label>Username <span class="cnt">(read-only user recommended)</span></label><input id="f-username"></div>
+      <div><label>Password</label><input id="f-password" type="password"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500">
+      <input type="checkbox" id="f-ssl" style="width:auto"> Use SSL/TLS</label>
+    <div class="row" style="margin-top:14px">
+      <button class="btn ghost" onclick="testConn('server')">Test connection</button>
+      <button class="btn" onclick="connectForm()">Connect &amp; scan</button>
+    </div>
+  </div>
+
+  <div id="conn-url" class="hidden">
+    <label>Connection URL</label>
+    <input id="u-url" placeholder="postgres://user:password@ep-xxx.eu-central-1.aws.neon.tech/neondb">
+    <p class="note">Works with cloud Postgres (Supabase, Neon, Railway — use the connection
+    pooler URL), local MySQL (<code>mysql+pymysql://user:pass@host/db</code>) or a SQLite file
+    path. SSL is enabled automatically for postgres URLs. Prefer a read-only user.</p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn ghost" onclick="testConn('url')">Test connection</button>
+      <button class="btn" onclick="connectUrl()">Connect &amp; scan</button>
+    </div>
+  </div>
+
+  <div id="testbox" class="testbox"></div>
+
+  <div id="steps" class="hidden" style="margin-top:18px">
+    <div class="step" id="s-scan"><span class="dot"></span>Finding your POS database</div>
+    <div class="step" id="s-pick"><span class="dot"></span>Choosing which tables the assistant may see</div>
+    <div class="step" id="s-schema"><span class="dot"></span>Reading the database schema</div>
+    <div class="step" id="s-index"><span class="dot"></span>Building the local search index</div>
+    <pre class="log" id="log"></pre>
+  </div>
+
+  <div id="picker" class="hidden" style="margin-top:16px">
+    <p style="margin:0 0 8px"><b>Which tables may the assistant read?</b>
+    Untick anything private (users, logins, audit logs).</p>
+    <div class="picker" id="tlist"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" onclick="build()">Build knowledge base</button>
+    </div>
+  </div>
+  <p class="err" id="err"></p>
+</div>
+
+<!-- ============ 2. AI account & source ============ -->
+<div class="card" id="ai-card">
+  <h2>AI engine</h2>
+  <p class="sub">Choose where the AI runs. With <b>UniversaPOS AI</b> you don't need your own
+  API key — sign in or create an AI account and usage is recorded in the platform admin console.
+  With <b>Local AI</b> you use your own OpenAI key and nothing is shared.</p>
+
+  <div id="ai-signedout">
+    <div class="tabs">
+      <button class="tab on" data-atab="in" onclick="showAuthTab('in')">Sign in</button>
+      <button class="tab" data-atab="up" onclick="showAuthTab('up')">Create AI account</button>
+    </div>
+    <div class="grid2">
+      <div><label>UniversaPOS platform URL</label><input id="a-url" value="http://127.0.0.1:8600"></div>
+      <div><label>Username</label><input id="a-username" autocomplete="username"></div>
+      <div><label>Password</label><input id="a-password" type="password" autocomplete="current-password"></div>
+      <div id="a-name-wrap" class="hidden"><label>Shop / business name</label><input id="a-name" placeholder="Khan Store"></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="a-go" onclick="authGo('in')">Sign in</button>
+    </div>
+    <p class="note">Creating an account makes you an <b>AI-only customer</b>: no shop data is
+    stored on the platform, and the admin console only sees your account name, database type
+    and AI usage.</p>
+  </div>
+
+  <div id="ai-signedin" class="hidden">
+    <div class="row">
+      <span class="chip ok" id="ai-user"></span>
+      <button class="btn ghost small" onclick="authOut()">Sign out</button>
+    </div>
+  </div>
+
+  <div style="margin-top:16px">
+    <label class="radio on" id="mode-platform">
+      <input type="radio" name="aimode" value="platform" checked onchange="pickMode('platform')">
+      <span><b>UniversaPOS AI</b> <span class="cnt">(recommended)</span>
+      <div class="d">Uses the platform key. Every question is logged in the UniversaPOS admin
+      console (question, SQL, tokens, cost). Your data stays on this machine.</div></span></label>
+    <label class="radio" id="mode-local">
+      <input type="radio" name="aimode" value="local" onchange="pickMode('local')">
+      <span><b>Local AI</b>
+      <div class="d">Use your own OpenAI key on this machine. Nothing is shared with the
+      platform.</div></span></label>
+    <div id="localkey" class="hidden" style="margin-top:10px">
+      <div class="row"><input id="key" type="password" placeholder="sk-..." style="max-width:340px">
+      <button class="btn ghost small" onclick="saveKey()">Save key</button></div>
+    </div>
+  </div>
+  <p class="err" id="ai-err"></p>
+</div>
+
+<!-- ============ 3. chat ============ -->
+<div id="chatbox" class="hidden">
+  <div class="card">
+    <h2>Ask about your data</h2>
+    <p class="sub" id="dbname"></p>
+    <div class="sug">
+      <button class="pill" onclick="askSuggestion(this.innerText)">What are the top selling products by quantity?</button>
+      <button class="pill" onclick="askSuggestion(this.innerText)">What is the total sales revenue collected?</button>
+      <button class="pill" onclick="askSuggestion(this.innerText)">Which products have the lowest stock available?</button>
+      <button class="pill" onclick="askSuggestion(this.innerText)">List all products with their current stock and price</button>
+    </div>
+  </div>
+  <div id="chat"></div>
+  <div class="card"><div class="row">
+    <input id="q" placeholder="Ask about sales, stock, customers… (English / اردو / Roman Urdu)">
+    <button class="btn" onclick="ask()">Ask</button>
+  </div></div>
+  <details class="card"><summary style="cursor:pointer;font-weight:600;color:var(--navy)">Business definitions (teach the assistant your terms)</summary>
+    <p class="note">One per line, e.g. <code>net sales = sum(total) minus discounts, excluding returns</code></p>
+    <textarea id="gloss" rows="5"></textarea>
+    <button class="btn small" style="margin-top:8px" onclick="saveGloss()">Save</button>
+  </details>
+  <div class="row" style="margin-top:4px">
+    <button class="btn ghost" onclick="relist()">Change tables</button>
+    <button class="btn ghost" onclick="disc()">Disconnect</button>
+  </div>
+</div>
+
+<!-- ============ 4. install elsewhere ============ -->
+<details class="card" id="install-guide"><summary style="cursor:pointer;font-weight:600;color:var(--navy)">Install the agent on another computer</summary>
+  <p class="sub" style="margin-top:8px">Copy a command below in the target computer's terminal.
+  It downloads Python, the agent, and scans that computer's POS database automatically.</p>
+  <div id="cmds"><p class="note">Loading installer commands…</p></div>
+  <p class="note">First run downloads the local ONNX embedding model (~90 MB).</p>
+</details>
+
+<footer>UniversaPOS AI Agent · read-only access · your data never leaves this machine</footer>
+<script>
+const $=id=>document.getElementById(id);
+let timer, STATUS=null;
+const esc=t=>String(t??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function api(p,b){const o=b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{};
+ const r=await fetch('/api/'+p,o);const j=await r.json();
+ if(!r.ok)throw new Error(j.detail||'Request failed');return j}
+
+/* ---------- tabs ---------- */
+function showConnTab(t){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));
+ ['auto','server','url'].forEach(k=>$('conn-'+k).classList.toggle('hidden',k!==t));$('testbox').className='testbox'}
+function showAuthTab(t){document.querySelectorAll('[data-atab]').forEach(x=>x.classList.toggle('on',x.dataset.atab===t));
+ $('a-name-wrap').classList.toggle('hidden',t!=='up');$('a-go').textContent=t==='up'?'Create AI account':'Sign in';$('a-go').dataset.mode=t}
+
+/* ---------- connection ---------- */
+function connSpec(){
+ if(!$('conn-server').classList.contains('hidden')){
+   return {dialect:$('f-dialect').value,host:$('f-host').value,port:$('f-port').value?Number($('f-port').value):null,
+     database:$('f-database').value,username:$('f-username').value,password:$('f-password').value,ssl:$('f-ssl').checked}}
+ if(!$('conn-url').classList.contains('hidden')){return {url:$('u-url').value,dialect:'sqlite'}}
+ return {}}
+async function testConn(){
+ const box=$('testbox');box.className='testbox';box.textContent='Testing connection…';
+ try{const r=await api('test',connSpec());
+  box.className='testbox ok';
+  box.innerHTML='<b>Connected.</b> '+esc(r.dialect)+' · '+esc(r.version)+' · '+r.tables+' tables — ready to connect.'}
+ catch(e){box.className='testbox bad';box.textContent='Connection failed: '+e.message}}
+async function connectForm(){await go(connSpec())}
+async function connectUrl(){await go({url:$('u-url').value})}
+async function go(spec){
+ $('err').textContent='';$('testbox').className='testbox';
+ $('steps').classList.remove('hidden');$('picker').classList.add('hidden');
+ try{await api('connect',spec);clearInterval(timer);timer=setInterval(poll,1000)}
+ catch(e){$('err').textContent=e.message}}
+async function poll(){
+ let s;try{s=await api('status')}catch(e){clearInterval(timer);$('err').textContent=e.message;return}
+ STATUS=s;renderChips(s);
+ for(const k in s.steps)$('s-'+k).className='step '+s.steps[k];
+ $('log').textContent=s.log.join('\n');
+ if(s.need_tables){clearInterval(timer);showPicker(s)}
+ if(s.need_url){clearInterval(timer);showConnTab('server');$('err').textContent='No local SQLite database found — connect a server or URL instead.'}
+ if(s.error){clearInterval(timer);$('err').textContent=s.error}
+ if(s.ready){clearInterval(timer);showReady(s)}}
+function showPicker(s){
+ $('picker').classList.remove('hidden');
+ const bad=/(log|audit|session|user|password|token|migration|sqlite_)/i;
+ $('tlist').innerHTML=s.tables.map(t=>'<label><input type="checkbox" value="'+esc(t.name)+'" '+
+  ((s.allowed.length?s.allowed.includes(t.name):!bad.test(t.name))?'checked':'')+'> '+esc(t.name)+
+  ' <span class="cnt">'+(t.rows??'?')+' rows</span></label>').join('')}
+async function build(){
+ const t=[...document.querySelectorAll('#tlist input:checked')].map(x=>x.value);
+ if(!t.length){$('err').textContent='Select at least one table';return}
+ $('picker').classList.add('hidden');$('err').textContent='';
+ await api('index',{tables:t});clearInterval(timer);timer=setInterval(poll,1000)}
+async function relist(){$('chatbox').classList.add('hidden');$('connect-card').classList.remove('hidden');
+ $('steps').classList.remove('hidden');await api('connect',{relist:true});clearInterval(timer);timer=setInterval(poll,1000)}
+async function disc(){await api('disconnect',{});location.reload()}
+
+/* ---------- auth & AI source ---------- */
+async function authGo(mode){
+ $('ai-err').textContent='';
+ const b={platform_url:$('a-url').value.trim(),username:$('a-username').value.trim(),password:$('a-password').value};
+ if(mode==='up')b.name=$('a-name').value.trim();
+ try{await api('auth/'+(mode==='up'?'signup':'login'),b);await refresh()}
+ catch(e){$('ai-err').textContent=e.message}}
+async function authOut(){try{await api('auth/logout',{})}catch(e){}await refresh()}
+async function pickMode(m){
+ $('ai-err').textContent='';
+ $('mode-platform').classList.toggle('on',m==='platform');$('mode-local').classList.toggle('on',m==='local');
+ $('localkey').classList.toggle('hidden',m!=='local');
+ try{await api('ai-source',{mode:m});await refresh()}
+ catch(e){$('ai-err').textContent=e.message;await refresh()}}
+async function saveKey(){try{await api('key',{key:$('key').value});$('ai-err').textContent='';await refresh()}catch(e){$('ai-err').textContent=e.message}}
+
+/* ---------- rendering ---------- */
+function renderChips(s){
+ const db=$('chip-db');
+ if(s.ready){db.textContent=s.db.length>34?s.db.slice(0,32)+'…':s.db;db.className='chip ok'}
+ else{db.textContent='Not connected';db.className='chip'}
+ const ai=$('chip-ai'),a=s.auth||{};
+ if(s.ai_mode==='platform'&&a.signed_in){ai.textContent='AI: UniversaPOS ('+a.username+')';ai.className='chip ok'}
+ else if(s.ai_mode==='platform'){ai.textContent='AI: UniversaPOS (not signed in)';ai.className='chip warn'}
+ else{ai.textContent='AI: local key';ai.className=s.has_local_key?'chip ok':'chip warn'}
+ $('servers').textContent=(s.servers&&s.servers.length)?s.servers.join(', '):'none detected'}
+function renderAuth(s){
+ const a=s.auth||{},inIn=s.ai_mode==='platform'&&a.signed_in;
+ $('ai-signedin').classList.toggle('hidden',!inIn);
+ $('ai-signedout').classList.toggle('hidden',inIn);
+ if(inIn){$('ai-user').textContent='Signed in: '+a.username+(a.platform_url?' · '+a.platform_url:'')}
+ if(a.platform_url)$('a-url').value=a.platform_url;
+ if(a.username)$('a-username').value=a.username;
+ document.querySelector('[name=aimode][value=platform]').checked=s.ai_mode==='platform';
+ document.querySelector('[name=aimode][value=local]').checked=s.ai_mode==='local';
+ $('mode-platform').classList.toggle('on',s.ai_mode==='platform');
+ $('mode-local').classList.toggle('on',s.ai_mode==='local');
+ $('localkey').classList.toggle('hidden',s.ai_mode!=='local')}
+function showReady(s){
+ $('gloss').value=s.glossary||'';$('connect-card').classList.add('hidden');
+ $('chatbox').classList.remove('hidden');
+ $('dbname').textContent='Connected: '+s.db+' · tables: '+s.allowed.join(', ');renderChips(s)}
+function add(cls,html){const d=document.createElement('div');d.className='msg '+cls;d.innerHTML=html;
+ $('chat').appendChild(d);d.scrollIntoView({behavior:'smooth',block:'end'});return d}
+function askSuggestion(t){$('q').value=t;ask()}
+async function good(b,q,sql){b.textContent='Saved ✓';b.disabled=true;
+ try{await api('feedback',{question:q,sql})}catch(e){b.textContent='Could not save'}}
+async function ask(){
+ const q=$('q').value.trim();if(!q)return;$('q').value='';
+ add('u',esc(q));const w=add('a','Thinking…');
+ try{const r=await api('ask',{question:q});let h=esc(r.answer);
+  if(r.rows&&r.rows.length){h+='<div class="scroll"><table class="data"><tr>'+r.columns.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr>'+
+   r.rows.slice(0,20).map(x=>'<tr>'+x.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table></div>';
+   if(r.rows.length>20)h+='<p class="note">Showing 20 of '+r.rows.length+' rows</p>'}
+  if(r.sql)h+='<details class="sql"><summary>SQL used (read-only)</summary><pre>'+esc(r.sql)+'</pre></details>';
+  w.innerHTML=h;
+  if(r.sql){const b=document.createElement('button');b.className='btn ghost small';b.style.marginTop='8px';
+   b.textContent='👍 Correct — remember this';b.onclick=()=>good(b,q,r.sql);w.appendChild(b)}}
+ catch(e){w.innerHTML='<span style="color:var(--danger)">'+esc(e.message)+'</span>'}}
+async function saveGloss(){try{await api('glossary',{text:$('gloss').value})}catch(e){$('err').textContent=e.message}}
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')ask()});
+
+/* ---------- installer commands ---------- */
+async function loadCmds(){
+ try{const s=await api('status');
+  const server=(s.main_server_url||'').replace(/\/$/,'');
+  const el=$('cmds');
+  if(!server){el.innerHTML='<p class="note">No installer server configured. Copy the pos-agent folder to the target computer and run run.sh / run.bat.</p>';return}
+  el.innerHTML='<div>Windows (PowerShell)</div><div class="cmd">irm "'+server+'/install.ps1" -Headers @{"ngrok-skip-browser-warning"="true"} | iex</div>'+
+   '<div>macOS / Linux</div><div class="cmd">SERVER_URL="'+server+'" bash &lt;(curl -sSL "'+server+'/install.sh")</div>'}
+ catch(e){$('cmds').innerHTML='<p class="note">Could not load installer commands.</p>'}}
+
+/* ---------- boot ---------- */
+async function refresh(){const s=await api('status');STATUS=s;renderChips(s);renderAuth(s);
+ if(s.ready){showReady(s);$('steps').classList.add('hidden')}
+ return s}
+refresh().then(s=>{loadCmds();
+ const params=new URLSearchParams(window.location.search);
+ if(!s.ready&&params.get('autoconnect')==='1'){
+  $('steps').classList.remove('hidden');
+  api('connect',{}).then(()=>{clearInterval(timer);timer=setInterval(poll,1000)})
+   .catch(e=>{$('err').textContent=e.message})}})
+ .catch(e=>{$('err').textContent=e.message});
+</script></body></html>

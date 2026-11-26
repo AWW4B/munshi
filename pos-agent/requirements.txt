@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+sqlalchemy
+openai
+numpy
+fastembed
+python-dotenv
+pymysql
+psycopg2-binary

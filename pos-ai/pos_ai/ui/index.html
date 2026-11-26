@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POS AI Assistant</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --bubble-user:#2563eb; --bubble-ai:#334155; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:system-ui,'Segoe UI',Roboto,'Noto Nastaliq Urdu',sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { padding:14px 20px; background:var(--panel); display:flex; align-items:center; gap:14px; flex-wrap:wrap; border-bottom:1px solid #334155; }
+  header h1 { font-size:1.05rem; font-weight:600; }
+  header .sub { color:var(--muted); font-size:.78rem; }
+  select { background:#0f172a; color:var(--text); border:1px solid #475569; border-radius:8px; padding:7px 10px; font-size:.85rem; }
+  #chat { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:12px; }
+  .msg { max-width:78%; padding:11px 15px; border-radius:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word; font-size:.95rem; }
+  .user { align-self:flex-end; background:var(--bubble-user); }
+  .ai { align-self:flex-start; background:var(--bubble-ai); }
+  .meta { align-self:flex-start; color:var(--muted); font-size:.72rem; padding:0 4px; }
+  details { margin-top:8px; font-size:.78rem; color:var(--muted); }
+  details pre { background:#0f172a; padding:8px; border-radius:8px; overflow-x:auto; margin-top:6px; direction:ltr; text-align:left; }
+  form { display:flex; gap:10px; padding:14px 20px; background:var(--panel); border-top:1px solid #334155; }
+  textarea { flex:1; resize:none; background:#0f172a; color:var(--text); border:1px solid #475569; border-radius:10px; padding:11px 14px; font-size:.95rem; min-height:46px; max-height:120px; font-family:inherit; }
+  textarea:focus { outline:1px solid var(--bubble-user); }
+  button { background:var(--bubble-user); color:#fff; border:0; border-radius:10px; padding:0 22px; font-size:.95rem; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  button.speak { background:#475569; padding:4px 10px; font-size:.75rem; margin-top:8px; border-radius:8px; }
+  button.mic { background:#475569; padding:0 16px; font-size:1rem; }
+  button.mic.rec { background:#b91c1c; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.6; } }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; padding:0 20px 10px; }
+  .chip { background:#0f172a; border:1px solid #475569; color:var(--muted); border-radius:999px; padding:5px 12px; font-size:.78rem; cursor:pointer; }
+  .chip:hover { color:var(--text); border-color:var(--bubble-user); }
+  .err { background:#7f1d1d; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🏪 POS AI Assistant</h1><div class="sub">English · اردو · Roman Urdu — ask anything about your shop data</div></div>
+  <select id="biz" aria-label="Current business"><option value="">Select a business…</option></select>
+</header>
+<div id="chat"></div>
+<div class="chips" id="chips"></div>
+<form id="f">
+  <textarea id="q" placeholder="Ask here… / یہاں پوچھیں… (Enter to send, Shift+Enter for newline)" rows="1"></textarea>
+  <button type="button" id="mic" class="mic" title="Voice question (Urdu/English)">🎙</button>
+  <button id="send">Ask</button>
+</form>
+<script>
+const chat = document.getElementById('chat'), form = document.getElementById('f'),
+      qBox = document.getElementById('q'), sendBtn = document.getElementById('send'),
+      bizSel = document.getElementById('biz');
+
+// Optional standalone bearer auth. The token stays in this tab's session storage.
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (url, options = {}) => {
+  const headers = new Headers(options.headers || {});
+  const token = sessionStorage.getItem('posAiKey');
+  if (token && String(url).startsWith('/api/')) headers.set('Authorization', 'Bearer ' + token);
+  let response = await nativeFetch(url, {...options, headers});
+  if (response.status === 401 && String(url).startsWith('/api/')) {
+    const entered = window.prompt('POS AI API key');
+    if (entered) {
+      sessionStorage.setItem('posAiKey', entered);
+      headers.set('Authorization', 'Bearer ' + entered);
+      response = await nativeFetch(url, {...options, headers});
+    }
+  }
+  return response;
+};
+
+const SAMPLES = [
+  'آج کی فروخت کتنی ہے؟',
+  'aaj ki sale kitni hai?',
+  'سب سے زیادہ فروخت والا پروڈکٹ کون سا ہے؟',
+  'Low stock products dikhao',
+  'اسٹاک ختم ہونے والے پروڈکٹس',
+  'What are the outstanding customer balances?'
+];
+const chips = document.getElementById('chips');
+SAMPLES.forEach(s => {
+  const c = document.createElement('button');
+  c.type = 'button'; c.className = 'chip'; c.textContent = s;
+  c.onclick = () => { qBox.value = s; ask(); };
+  chips.appendChild(c);
+});
+
+fetch('/api/businesses').then(r => r.json()).then(d => {
+  d.businesses.forEach(b => {
+    const o = document.createElement('option');
+    o.value = b.id; o.textContent = b.name + (b.active ? '' : ' (inactive)');
+    bizSel.appendChild(o);
+  });
+}).catch(() => {});
+
+function add(cls, text, extra) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls; d.dir = 'auto'; d.textContent = text;
+  if (extra) d.appendChild(extra);
+  chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+
+let busy = false;
+async function ask() {
+  const q = qBox.value.trim();
+  if (!q || busy) return;
+  if (!bizSel.value) { add('ai err', 'Please select a business first.'); return; }
+  busy = true; sendBtn.disabled = true;
+  add('user', q); qBox.value = ''; qBox.style.height = 'auto';
+
+  const thinking = add('ai', '…');
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({question: q, business_id: bizSel.value ? +bizSel.value : null})
+    });
+    const data = await res.json();
+    if (!res.ok) { thinking.className = 'msg ai err'; thinking.textContent = data.detail || 'Request failed'; }
+    else {
+      thinking.textContent = data.answer;
+      if (data.sql) {
+        const usage = data.usage || {};
+        const det = document.createElement('details');
+        det.innerHTML = '<summary>SQL used · ' + data.elapsed_ms + ' ms'
+          + (data.cached ? ' · cached' : '')
+          + ' · ' + (usage.llm_calls ?? '–') + ' LLM calls'
+          + ' · ' + (usage.tokens_in ?? 0) + '+' + (usage.tokens_out ?? 0) + ' tok'
+          + ' · $' + (usage.cost_usd ?? 0).toFixed(6)
+          + ' · tables: ' + (data.tables||[]).join(', ') + '</summary>';
+        const pre = document.createElement('pre'); pre.textContent = data.sql;
+        det.appendChild(pre); thinking.appendChild(det);
+      }
+      const speak = document.createElement('button');
+      speak.type = 'button'; speak.className = 'speak'; speak.textContent = '🔊 Sunao';
+      speak.onclick = () => tts(data.answer, speak);
+      thinking.appendChild(speak);
+    }
+  } catch (e) { thinking.className = 'msg ai err'; thinking.textContent = 'Network error: ' + e; }
+  busy = false; sendBtn.disabled = false; qBox.focus();
+}
+
+form.onsubmit = e => { e.preventDefault(); ask(); };
+qBox.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } };
+qBox.oninput = () => { qBox.style.height = 'auto'; qBox.style.height = Math.min(qBox.scrollHeight, 120) + 'px'; };
+qBox.focus();
+
+// ---- TTS: spoken answers ---------------------------------------------------
+let audioEl = null;
+async function tts(text, btn) {
+  if (audioEl && !audioEl.paused) { audioEl.pause(); if (btn) btn.textContent = '🔊 Sunao'; return; }
+  btn.textContent = '⏳ …'; btn.disabled = true;
+  try {
+    const res = await fetch('/api/tts', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text, business_id: bizSel.value ? +bizSel.value : null})
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'TTS failed');
+    audioEl = new Audio(URL.createObjectURL(await res.blob()));
+    audioEl.onended = () => { btn.textContent = '🔊 Sunao'; };
+    await audioEl.play();
+    btn.textContent = '⏸ Rokein';
+  } catch (e) { btn.textContent = '⚠ ' + e.message; }
+  btn.disabled = false;
+}
+
+// ---- STT: voice questions (MediaRecorder → /api/transcribe → auto-ask) ------
+const micBtn = document.getElementById('mic');
+let recorder = null, chunks = [];
+micBtn.onclick = async () => {
+  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    recorder = new MediaRecorder(stream);
+    chunks = [];
+    recorder.ondataavailable = ev => chunks.push(ev.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      micBtn.classList.remove('rec'); micBtn.textContent = '🎙';
+      const blob = new Blob(chunks, {type: recorder.mimeType || 'audio/webm'});
+      const fd = new FormData(); fd.append('file', blob, 'question.webm');
+      micBtn.textContent = '⏳'; micBtn.disabled = true;
+      try {
+        const res = await fetch('/api/transcribe', {method: 'POST', body: fd});
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Transcription failed');
+        qBox.value = data.text; qBox.style.height = 'auto';
+        qBox.style.height = Math.min(qBox.scrollHeight, 120) + 'px';
+        if (data.text) ask();
+      } catch (e) { add('ai err', '🎙 ' + e.message); }
+      micBtn.disabled = false; micBtn.textContent = '🎙';
+    };
+    recorder.start();
+    micBtn.classList.add('rec'); micBtn.textContent = '⏹';
+  } catch (e) { add('ai err', '🎙 Microphone unavailable: ' + e.message); }
+};
+</script>
+</body>
+</html>
