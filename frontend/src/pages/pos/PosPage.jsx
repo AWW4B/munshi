@@ -7,6 +7,16 @@ import { CartPanel } from "./CartPanel";
 import { CheckoutDialog } from "./CheckoutDialog";
 import { ReceiptDialog } from "./ReceiptDialog";
 
+/** All pages: a product that is not loaded cannot be found or scanned. */
+async function everyProduct() {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const reply = await endpoints.listEntity("products", { page, page_size: 200 });
+    items.push(...(reply.items ?? []));
+    if ((reply.items ?? []).length < 200 || items.length >= (reply.total ?? 0)) return { items };
+  }
+}
+
 /**
  * Point-of-sale screen: browse/scan products, build a cart, take payment
  * and print a receipt. Cart state is intentionally local — a sale only
@@ -17,10 +27,7 @@ export default function PosPage() {
   const [checkout, setCheckout] = useState(null);
   const [completedSaleId, setCompletedSaleId] = useState(null);
 
-  const productsQuery = useResource(
-    () => endpoints.listEntity("products", { page_size: 200 }),
-    [],
-  );
+  const productsQuery = useResource(() => everyProduct(), []);
   const categoriesQuery = useResource(
     () => endpoints.listCategories({ page_size: 200 }),
     [],

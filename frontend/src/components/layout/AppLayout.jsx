@@ -28,49 +28,41 @@ function useMediaQuery(query) {
   return matches;
 }
 
-const NAV_GROUPS = [
-  {
-    heading: null,
-    items: [
-      { to: "/dashboard", icon: "dashboard", label: "Dashboard" },
-      { to: "/pos", icon: "pos", label: "Sale" },
-    ],
-  },
-  {
-    heading: "Operations",
-    items: [
-      { to: "/sales", icon: "sales", label: "Sales" },
-      { to: "/purchases", icon: "purchases", label: "Purchases" },
-      { to: "/stock", icon: "stock", label: "Stock" },
-      { to: "/reports", icon: "reports", label: "Reports", staff: true },
-      { to: "/ai", icon: "ai", label: "AI Assistant" },
-    ],
-  },
-  {
-    heading: "Catalog & People",
-    items: [
-      { to: "/products", icon: "products", label: "Products" },
-      { to: "/customers", icon: "customers", label: "Customers" },
-      { to: "/suppliers", icon: "suppliers", label: "Suppliers" },
-      { to: "/expenses", icon: "expenses", label: "Expenses" },
-    ],
-  },
-  {
-    heading: "Manage",
-    owner: true,
-    items: [
-      { to: "/builder", icon: "builder", label: "Business Builder" },
-      { to: "/business", icon: "business", label: "Business" },
-      { to: "/users", icon: "users", label: "Users" },
-      { to: "/phones", icon: "agent", label: "Phones" },
-      { to: "/backups", icon: "backups", label: "Backups" },
-      { to: "/audit", icon: "audit", label: "Audit log" },
-      { to: "/recycle", icon: "recycle", label: "Recycle bin" },
-      { to: "/external", icon: "external", label: "External POS" },
-      { to: "/settings", icon: "settings", label: "Settings" },
-    ],
-  },
+// A few areas in the sidebar; each area's screens are tabs above the page.
+const AREAS = [
+  { label: "Home", icon: "dashboard", tabs: [
+    { to: "/dashboard", label: "Today" },
+    { to: "/ai", label: "Assistant" },
+  ] },
+  { label: "Sell", icon: "pos", tabs: [
+    { to: "/pos", label: "New sale" },
+    { to: "/sales", label: "Past sales" },
+  ] },
+  { label: "Stock", icon: "stock", tabs: [
+    { to: "/products", label: "Products" },
+    { to: "/stock", label: "Stock changes" },
+    { to: "/purchases", label: "Purchases" },
+    { to: "/suppliers", label: "Suppliers" },
+  ] },
+  { label: "Customers", icon: "customers", tabs: [{ to: "/customers", label: "Customers" }] },
+  { label: "Money", icon: "expenses", tabs: [
+    { to: "/expenses", label: "Expenses" },
+    { to: "/reports", label: "Reports", staff: true },
+  ] },
+  { label: "Manage", icon: "settings", owner: true, tabs: [
+    { to: "/settings", label: "Settings" },
+    { to: "/users", label: "Staff" },
+    { to: "/phones", label: "Phones" },
+    { to: "/business", label: "Business" },
+    { to: "/backups", label: "Backup & data" },
+    { to: "/builder", label: "Lists" },
+    { to: "/recycle", label: "Recycle bin" },
+    { to: "/audit", label: "Audit log" },
+    { to: "/external", label: "External POS" },
+  ] },
 ];
+
+const within = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`);
 
 /** Authenticated application chrome: sidebar, topbar, routed content. */
 export function AppLayout() {
@@ -94,6 +86,9 @@ export function AppLayout() {
       && window.localStorage.getItem(SHOP_COLLAPSE_KEY) === "1",
   );
   const location = useLocation();
+  const areas = AREAS.filter((area) => !area.owner || isOwner)
+    .map((area) => ({ ...area, tabs: area.tabs.filter((tab) => !tab.staff || isStaff) }));
+  const area = areas.find((a) => a.tabs.some((tab) => within(location.pathname, tab.to)));
 
   // Expose the active shop UI on <html> so the theme tokens also reach
   // portal content (modals) that renders outside this shell.
@@ -172,18 +167,9 @@ export function AppLayout() {
           </span>
         </div>
         <nav aria-label="Main">
-          {NAV_GROUPS.map(
-            (group) =>
-              (!group.owner || isOwner) && (
-                <div key={group.heading || "core"}>
-                  {group.heading && <div className="nav-heading">{group.heading}</div>}
-                  <NavSection
-                    items={group.items.filter((i) =>
-                      (!i.staff || isStaff) && (!i.superadmin || isSuper))}
-                  />
-                </div>
-              ),
-          )}
+          <NavSection items={areas.map((a) => ({
+            to: a.tabs[0].to, icon: a.icon, label: a.label, active: a === area,
+          }))} />
           {customNav.length > 0 && (
             <>
               <div className="nav-heading">Your lists</div>
@@ -210,6 +196,16 @@ export function AppLayout() {
           navExpanded={navExpanded}
         />
         <PageContainer>
+          {area && area.tabs.length > 1 && (
+            <nav className="area-tabs" aria-label={`${area.label} screens`}>
+              {area.tabs.map((tab) => (
+                <NavLink key={tab.to} to={tab.to}
+                  className={({ isActive }) => `area-tab${isActive ? " area-tab--active" : ""}`}>
+                  {tab.label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
           <Outlet />
         </PageContainer>
         <AssistantDock />
@@ -227,7 +223,7 @@ function NavSection({ items }) {
           to={item.to}
           title={item.label}
           className={({ isActive }) =>
-            `nav-link${isActive ? " nav-link--active" : ""}`
+            `nav-link${(item.active ?? isActive) ? " nav-link--active" : ""}`
           }
         >
           {item.dot ? (

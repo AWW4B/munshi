@@ -53,10 +53,12 @@ export const endpoints = {
   listExpenses: (params, options) =>
     api.get(`/api/expenses${buildQuery(params)}`, options),
   createExpense: (payload) => api.post("/api/expenses", payload),
+  reverseExpense: (id, replacement) => api.post(`/api/expenses/${id}/reverse`, { replacement }),
 
   // ---- users -------------------------------------------------------------
   listUsers: () => api.get("/api/users"),
   createUser: (payload) => api.post("/api/users", payload),
+  updateUser: (id, payload) => api.put(`/api/users/${id}`, payload),
 
   // ---- businesses (multi-tenant) --------------------------------------------
   listBusinesses: () => api.get("/api/businesses"),

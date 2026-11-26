@@ -90,7 +90,13 @@ def access(conn, business_id: int) -> dict:
     """{"online": bool, "state": not_requested|pending|approved|denied|revoked|None}"""
     key = token(conn, business_id)
     if not key:
-        return {"online": None, "state": "not_requested"}
+        try:
+            _call("/health")  # without internet, asking for access cannot work: say so
+        except Offline:
+            return {"online": False, "state": None}
+        except Refused:
+            pass
+        return {"online": True, "state": "not_requested"}
     try:
         state = _call("/v1/agent/access", key)["state"]
     except Offline:

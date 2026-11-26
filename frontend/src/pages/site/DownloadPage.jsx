@@ -15,10 +15,11 @@ export default function DownloadPage() {
       ) : (
         <p className="lp-body" role="status"><strong>The installer is not published yet.</strong></p>
       )}
+      <p className="lp-body">Needs Windows 10 (version 1809 or later) or Windows 11, 64-bit.</p>
       <ol>
         <li>Run the downloaded file. Windows may warn about an unknown publisher.</li>
-        <li><Link to="/signup">Create your shop</Link> if you do not have one.</li>
-        <li>Open Universal POS System and sign in with that username and password.</li>
+        <li>Open Universal POS System and create your shop there. No website account is needed.</li>
+        <li>Updating? Run the newer installer. Your shop's data stays on the computer.</li>
       </ol>
       <p className="lp-body">
         Using another POS already? The <Link to="/agent/install">AI Agent</Link> installs separately.

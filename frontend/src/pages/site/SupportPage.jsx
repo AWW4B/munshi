@@ -16,7 +16,7 @@ export default function SupportPage() {
         <dt>“This is an AI-only Agent account”</dt>
         <dd>Those accounts sign in inside the AI Agent app, not the POS app.</dd>
         <dt>I need a backup restored</dt>
-        <dd>Backups are handled by the platform administrator. Contact support.</dd>
+        <dd>The owner creates and restores backups in the app, under Manage, Backup &amp; data. One is also made each day the app starts.</dd>
       </dl>
       <p className="lp-body">Step-by-step help is in the <Link to="/guides">docs</Link>.</p>
       <h2>Contact us</h2>

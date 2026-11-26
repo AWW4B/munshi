@@ -88,8 +88,10 @@ export default function DashboardPage() {
   const seesProfit = user?.role !== "cashier";
 
   const dash = useResource(() => endpoints.dashboard());
+  // Reports are refused to cashiers: do not ask, and do not draw an empty chart.
   const summary = useResource(() =>
     endpoints.reportSummary({ from_d: dayKey(daysAgo(29)), to_d: dayKey(new Date()) }),
+    [seesProfit], { enabled: seesProfit },
   );
   const series = useResource(
     () =>
@@ -97,7 +99,7 @@ export default function DashboardPage() {
         from_d: dayKey(daysAgo(rangeDays - 1)),
         to_d: dayKey(new Date()),
       }),
-    [rangeDays],
+    [rangeDays], { enabled: seesProfit },
   );
 
   // All hooks must run unconditionally on every render — keep them above
@@ -169,7 +171,7 @@ export default function DashboardPage() {
         </>)}
       </KpiGrid>
 
-      <section className="card">
+      {seesProfit && <section className="card">
         <div className="card__head">
           <h3>Revenue · last {rangeDays} days</h3>
           <div className="segmented" role="group" aria-label="Chart period">
@@ -190,7 +192,7 @@ export default function DashboardPage() {
             <div>Completed sales will appear here as a daily trend.</div>
           </div>
         )}
-      </section>
+      </section>}
 
       <div className="two-column">
         <section className="card">

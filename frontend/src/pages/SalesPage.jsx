@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { endpoints } from "../api/endpoints";
-import { useResource } from "../hooks/useResource";
+import { useResource, useDebouncedValue } from "../hooks/useResource";
 import { useSettings } from "../context/SettingsContext";
 import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
@@ -16,10 +16,16 @@ export default function SalesPage() {
   const confirm = useConfirm();
   const [detailId, setDetailId] = useState(null);
   const [printingSaleId, setPrintingSaleId] = useState(null);
+  const [filter, setFilter] = useState({ q: "", date_from: "", date_to: "" });
+  const [page, setPage] = useState(1);
+  const q = useDebouncedValue(filter.q.trim(), 250);
   const { data, loading, error, refetch } = useResource(
-    (signal) => endpoints.listSales({ page_size: 50 }, { signal }),
-    [],
+    (signal) => endpoints.listSales({ ...filter, q, page, page_size: 25 }, { signal }),
+    [q, filter.date_from, filter.date_to, page],
   );
+  const narrow = (key) => (event) => { setPage(1); setFilter((f) => ({ ...f, [key]: event.target.value })); };
+  const filtering = Object.values(filter).some(Boolean);
+  const payment = useRef(null); // the key of the payment being sent: a retry must not pay twice
   const {
     data: detail,
     loading: detailLoading,
@@ -83,7 +89,10 @@ export default function SalesPage() {
       return;
     }
     try {
-      await endpoints.addSalePayment(detailId, { amount, method: "cash" });
+      const what = `${detailId}:${amount}`;
+      if (payment.current?.what !== what) payment.current = { what, key: crypto.randomUUID() };
+      await endpoints.addSalePayment(detailId, { amount, method: "cash", idempotency_key: payment.current.key });
+      payment.current = null;
       toast.success("Payment recorded");
       setPayBalance("");
       await Promise.all([refetch(), refetchDetail()]);
@@ -106,17 +115,25 @@ export default function SalesPage() {
     setPayBalance("");
   };
 
-  if (loading) return <Spinner />;
+  if (loading && !data) return <Spinner />;
   if (error) return <ErrorBanner error={error} onRetry={refetch} />;
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / 25));
 
   const sales = data?.items ?? [];
 
   return (
     <>
       <h2>Sales</h2>
+      <div className="filters">
+        <label>Receipt or customer<input type="search" value={filter.q} onChange={narrow("q")} /></label>
+        <label>From<input type="date" value={filter.date_from} onChange={narrow("date_from")} /></label>
+        <label>To<input type="date" value={filter.date_to} onChange={narrow("date_to")} /></label>
+      </div>
       {sales.length === 0 ? (
-        <EmptyState icon="🧾" title="No sales yet" hint="Completed sales appear here." />
+        <EmptyState icon="🧾" title={filtering ? "No sales match" : "No sales yet"}
+          hint={filtering ? "Change the search or the dates." : "Completed sales appear here."} />
       ) : (
+        <div className="table-wrap">
         <table className="data-table">
           <thead>
             <tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Total</th><th>Status</th></tr>
@@ -137,6 +154,14 @@ export default function SalesPage() {
             ))}
           </tbody>
         </table>
+        </div>
+      )}
+      {pages > 1 && (
+        <div className="pager">
+          <Button variant="ghost" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</Button>
+          <span role="status">Page {page} of {pages} ({data.total} sales)</span>
+          <Button variant="ghost" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Older</Button>
+        </div>
       )}
 
       {detailId && (detailLoading || detailError) && (

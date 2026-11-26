@@ -191,8 +191,7 @@ export default function HomePage() {
 
         <div className="lp-header__actions">
           <Link to="/download" className="lp-btn lp-btn--ghost lp-btn--sm">Download</Link>
-          <Link to="/signup" className="lp-btn lp-btn--navy lp-btn--sm">Try for free</Link>
-          <a href="#ai" className="lp-btn lp-btn--rose lp-btn--sm">See the AI</a>
+                    <a href="#ai" className="lp-btn lp-btn--rose lp-btn--sm">See the AI</a>
         </div>
       </header>
 
@@ -216,9 +215,6 @@ export default function HomePage() {
         </p>
 
         <div className="lp-cta-row">
-          <Link to="/signup" className="lp-btn lp-btn--rose lp-btn--lg">
-            Create your shop <span aria-hidden>&#8594;</span>
-          </Link>
           <Link to="/download" className="lp-btn lp-btn--ghost lp-btn--lg">
             Download the app
           </Link>
@@ -227,7 +223,7 @@ export default function HomePage() {
         <div className="lp-ask">
           <p className="lp-ask__hint">
             <span className="lp-ask__dot" aria-hidden />
-            Ask your shop a question — then try it for real, free, in your own shop.
+            Ask your shop a question — then try it in your own shop.
           </p>
           <div className="lp-ask__chips">
             {SAMPLE_QUESTIONS.map((q) => (
@@ -244,8 +240,8 @@ export default function HomePage() {
               onClick={copyQuestion}>
               {copied ? "Copied" : "Copy"}
             </button>
-            <Link to="/signup" className="lp-btn lp-btn--rose lp-btn--sm">
-              Ask it in your shop <span aria-hidden>&#8594;</span>
+            <Link to="/download" className="lp-btn lp-btn--rose lp-btn--sm">
+              Get the app <span aria-hidden>&#8594;</span>
             </Link>
           </div>
         </div>
@@ -499,7 +495,7 @@ export default function HomePage() {
             <li>Receipts, warnings and colours in your own language</li>
             <li>Archive a list instead of deleting history; the Recycle bin holds the rest</li>
           </ul>
-          <Link to="/signup" className="lp-link">Build your first list <span aria-hidden>&#8594;</span></Link>
+          <Link to="/download" className="lp-link">Get the app <span aria-hidden>&#8594;</span></Link>
         </div>
         <div className="lp-split__art" aria-hidden="true">
           <div className="lp-mock lp-mock--builder">
@@ -535,7 +531,7 @@ export default function HomePage() {
             <li>See the full picture of the business in one dashboard</li>
             <li>Staff roles instead of shared passwords: owner, manager, cashier</li>
           </ul>
-          <Link to="/signup" className="lp-link">Start with one shop, add the next later <span aria-hidden>&#8594;</span></Link>
+          <Link to="/download" className="lp-link">Get the app <span aria-hidden>&#8594;</span></Link>
         </div>
         <div className="lp-split__art" aria-hidden="true">
           <div className="lp-mock lp-mock--hud">
@@ -571,7 +567,7 @@ export default function HomePage() {
             <li>Transparent: the SQL, token count and cost sit under every answer</li>
             <li>The owner adds and controls the OpenAI key from inside the shop</li>
           </ul>
-          <Link to="/signup" className="lp-link">Try the assistant in your own shop <span aria-hidden>&#8594;</span></Link>
+          <Link to="/download" className="lp-link">Get the app <span aria-hidden>&#8594;</span></Link>
         </div>
         <div className="lp-split__art" aria-hidden="true">
           <div className="lp-chat">
@@ -684,16 +680,15 @@ export default function HomePage() {
             <li>The platform console lists every shop: owner, users, schema and AI spend</li>
             <li>The platform owner can browse any shop as its owner - no shared passwords</li>
             <li>Deactivating a shop blocks its logins and ends live sessions immediately</li>
-            <li>Self-service signup: a new shop registers and is isolated from minute one</li>
           </ul>
-          <Link to="/signup" className="lp-link">Register your shop <span aria-hidden>&#8594;</span></Link>
+          <Link to="/download" className="lp-link">Get the app <span aria-hidden>&#8594;</span></Link>
         </div>
         <div className="lp-split__art" aria-hidden="true">
           <div className="lp-mock">
             <div className="lp-mock__head"><span>Platform console</span><span>2 shops</span></div>
             <div className="lp-shop"><b>KHAN</b><span>Owner: ALI</span><em>3 users</em></div>
             <div className="lp-shop"><b>Al-Madina</b><span>Owner: Ahmed</span><em>2 users</em></div>
-            <div className="lp-shop lp-shop--ghost"><b>+ New shop</b><span>self-service signup</span><em>isolated</em></div>
+            <div className="lp-shop lp-shop--ghost"><b>+ New shop</b><span>set up in the app</span><em>isolated</em></div>
             <p className="lp-mock__foot">Each row is a separate ledger</p>
           </div>
         </div>
@@ -742,8 +737,8 @@ export default function HomePage() {
               <li>AI assistant in English, Urdu and Roman Urdu</li>
               <li>One owner plus manager and cashier logins</li>
             </ul>
-            <Link to="/signup" className="lp-btn lp-btn--rose lp-btn--block">
-              Create your shop
+            <Link to="/download" className="lp-btn lp-btn--rose lp-btn--block">
+              Download the app
             </Link>
             <p className="lp-price__note">No credit card.</p>
           </div>
@@ -760,8 +755,8 @@ export default function HomePage() {
               <li>Nightly backups and one-click restore</li>
               <li>Owner, manager and cashier roles per shop</li>
             </ul>
-            <Link to="/signup" className="lp-btn lp-btn--navy lp-btn--block">
-              Create your first shop
+            <Link to="/download" className="lp-btn lp-btn--navy lp-btn--block">
+              Download the app
             </Link>
             <p className="lp-price__note">
               Add shops from the console as you grow - billing is arranged with us, no surprise metering.
@@ -794,13 +789,9 @@ export default function HomePage() {
         <h2 className="lp-h2 lp-h2--light">Two ways in.</h2>
         <p className="lp-sub lp-sub--light">
           Already running a shop? Get the desktop app and sign in. Opening one
-          today? Register in a minute and the assistant will greet you with your
-          first answer.
+          today? Install the app and create your shop in it.
         </p>
         <div className="lp-cta-row lp-cta-row--center">
-          <Link to="/signup" className="lp-btn lp-btn--rose lp-btn--lg">
-            Create your shop <span aria-hidden>&#8594;</span>
-          </Link>
           <Link to="/download" className="lp-btn lp-btn--light lp-btn--lg">
             Download the app
           </Link>
@@ -841,7 +832,6 @@ export default function HomePage() {
           </div>
           <div>
             <h4>Get started</h4>
-            <Link to="/signup">Create a shop</Link>
             <Link to="/agent/signup">Get the AI Agent only</Link>
             <Link to="/download">Download the app</Link>
             <Link to="/guides">Docs</Link>
