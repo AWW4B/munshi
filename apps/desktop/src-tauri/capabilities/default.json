@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What the Munshi windows may ask the shell to do. The shop app (served by the shop server or a remote service) has no access to the shell at all.",
-  "windows": ["main", "shop-data", "devices"],
+  "windows": ["main"],
   "permissions": ["core:default"]
 }

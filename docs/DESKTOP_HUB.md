@@ -19,7 +19,7 @@ server over the shop's Wi-Fi after a short pairing. No phone needs its own setup
 The cloud service already had everything a business needs: accounts and roles, entries, approvals, stock corrections, the assistant, device
 identity and pairing (`devices/`). The shop server is **that same code**, run by the desktop with its database in the app's folder. So the
 desktop and every phone use one set of rules and one database, and the cloud stays a separate deployment. The production proxy and online
-service are not needed for any of this. Reaching the shop from outside its Wi-Fi is the one thing that needs them (see "Not built yet").
+service are not needed for any of this. Reaching the shop from outside its Wi-Fi is the one thing that needs them (see "Away from the shop Wi-Fi").
 
 ## Setting up (what the owner sees)
 
@@ -84,10 +84,23 @@ The words matched on both screens, the owner allowed it on the desktop's Phones 
 TLS with its client certificate and signed in. Removing it on the desktop locked it out. A payment recorded on a (simulated) phone appeared
 on the desktop's open Money page without a reload.
 
+## Away from the shop Wi-Fi (the relay)
+
+A phone that is already paired reaches the shop computer from any network through the Munshi cloud. The cloud is a byte pipe: TLS runs
+end to end between the phone and the shop computer's own listener, so the pinned certificate, the phone's client certificate and every
+device check apply unchanged, and the cloud sees only ciphertext (it never logs payloads).
+
+- The shop computer, once linked to the cloud, keeps a control WebSocket to `/v1/relay/hub` (agent credentials, retry 1 s up to 60 s). For
+  each phone the cloud asks it to open a stream socket and the computer joins it to its own listener (`hub/relay_client.py`).
+- The phone (`RelayTunnel.java`) tries the shop Wi-Fi first; if nothing answers it opens a loopback port tunnelled to `/v1/relay/phone/<hub id>`
+  and loads the shop over that. The first screen says "On the shop Wi-Fi", "Over the internet" or "Shop computer is off or offline".
+- Pairing is Wi-Fi only: relayed connections look like 127.0.0.1, and a linked computer answers pairing there with `pair_on_wifi` (403).
+- Limits: one computer per hub id (a second link gets 409), 32 phone connections per computer, 1 MiB frames, 300 s idle, per-IP rate limit.
+  The computer must be on and linked, and the cloud reachable. Throughput is bounded by the cloud server.
+- The reverse proxy must pass WebSocket upgrades for `/v1/relay/` (Caddy does by default).
+
 ## Not built yet
 
-- **Reaching the shop from outside its Wi-Fi.** This needs the Munshi online relay (the production proxy). When that exists, the phone
-  falls back to it with the same device identity. Until then the phone says it only works on the shop's Wi-Fi.
 - **Installers that include Python.** During development the desktop runs the server with the Python and repository folder set in Settings,
   Advanced. A release must bundle the service (for example a frozen executable as a Tauri sidecar) so owners never see these fields.
 - **The POS link in this mode.** The shop agent (POS reads) still connects to the cloud. Pointing it at the shop server on the same

@@ -1,0 +1,21 @@
+/* Page styles for the desktop console's views (Today, Records, tables). Tokens only; loaded after desktop.css. */
+
+/* KPI tiles: no border, no fill. Label above a 24px figure. Four at most, in one row. */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-5); margin-block-start: var(--s-4); }
+.kpi { display: grid; gap: var(--s-1); align-content: start; min-width: 0; }
+.kpi-label { font-size: var(--text-sm); color: var(--text-2); }
+.kpi-value { font-size: var(--text-xl); font-weight: 600; letter-spacing: var(--tracking-title, -0.02em); font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: var(--text-sm); color: var(--text-3); }
+
+/* One quiet line when the POS could not be read; never a page of its own. */
+.quiet-line { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--text-sm); color: var(--text-3); }
+
+/* Tables: 40px rows. */
+.data-table tbody tr { height: 40px; }
+.data-table tbody td { padding-block: var(--s-2); }
+
+/* A new table: one screen. Name and kind on one line, options under them. */
+.rec-builder { max-width: 760px; }
+.rec-cols .rec-col { grid-template-columns: minmax(0, 1fr) minmax(0, 220px) auto; }
+.rec-cols .rec-choices { grid-column: 1 / -1; }
+.rec-chat p { margin: 0 0 var(--s-2); }

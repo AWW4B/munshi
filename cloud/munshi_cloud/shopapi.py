@@ -22,6 +22,7 @@ from munshi_protocol import validate_spec
 
 from . import catalogue, reads
 from .api import AICONFIG, ASSISTANT, POS, MESSAGING, SHOP, STORE, TENANT_ROLES, USER, TOKEN, _error, _json_body, requires
+from .records import RECORDS
 from .posport import AgentError, AgentUnavailable
 from .llm import LLMError, LLMNotConfigured
 from .devices.auth import DEVICES
@@ -82,27 +83,32 @@ async def agent_reads(request: web.Request, specs: list[dict]) -> list[dict]:
     try:
         return list(await asyncio.gather(*(hub.query(shop["id"], spec) for spec in clean)))
     except AgentUnavailable:
-        raise Abort(503, OFFLINE)
+        if hub.agent is None:
+            raise Abort(503, OFFLINE)
+        raise Abort(502, "The POS file Munshi was pointed at cannot be found or opened. Choose the POS again in the shop data settings.")
     except AgentError as exc:
         raise Abort(502, str(exc))
 
 
+NO_ROWS = {"columns": [], "rows": []}
 OFFLINE = "Your shop computer is offline. Make sure it is on and connected to the internet."
 
 
-async def pos_reads(request: web.Request, specs: list[dict]) -> tuple[list[dict | None], str]:
-    """Like agent_reads, but a POS that cannot answer leaves every slot None and says why ("offline" or "error"),
-    so a screen can still show what Munshi itself holds (approvals, setup, its own entries)."""
+async def pos_reads(request: web.Request, specs: list[dict]) -> tuple[list[dict | None], dict]:
+    """Like agent_reads, but a POS that cannot answer leaves every slot None and says why: pos is
+    {"state": "ok" | "error" | "offline", "message": str | None}, so a screen can still show what Munshi itself holds."""
     try:
-        return await agent_reads(request, specs), "ok"
+        return await agent_reads(request, specs), {"state": "ok", "message": None}
     except Abort as abort:
         if abort.status not in (502, 503):
             raise
-        return [None] * len(specs), "offline" if abort.status == 503 else "error"
+        return [None] * len(specs), {"state": "offline" if abort.status == 503 else "error", "message": abort.message}
 
 
-def _pos_state(state: str) -> dict:
-    return {"state": state, "message": None if state == "ok" else OFFLINE if state == "offline" else "The shop computer could not read the POS just now."}
+def _own_records(request: web.Request) -> bool:
+    """True when the POS is Munshi's own records: what was recorded in Munshi is already in them, so it is listed once, from Munshi."""
+    agent = request.app[POS].agent
+    return agent is not None and (agent.state.get("source") or {}).get("kind") == "shop"
 
 
 def _approval_item(e: dict, limit: float) -> dict:
@@ -197,7 +203,7 @@ def _draft_from_fields(request: web.Request, fields: dict) -> dict:
         raise Abort(422, "Add the price for each item.")
     note = text("note", 300) or (text("method", 30) if kind in {"payment_received", "payment_made"} else "")
     return request.app[SHOP].create_draft(tenant_id=request[USER]["tenant_id"], shop_id=_shop(request)["id"], user_id=request[USER]["id"], kind=kind, party=party,
-                                          lines=lines, amount=amount, on_credit=False, note=note, source="form", heard="", confidence=1.0)
+                                          lines=lines, amount=amount, on_credit=bool(fields.get("on_credit")) and kind == "sale", note=note, source="form", heard="", confidence=1.0)
 
 
 @endpoint(*WRITERS)
@@ -219,6 +225,39 @@ async def draft_entry(request: web.Request) -> web.Response:
     raise Abort(400, "Send text, or fields.")
 
 
+def _mirror(request: web.Request, entry_id: str) -> None:
+    """Copy an entry's current state into the shop's own records, so Today, reports and Ask read what was recorded in Munshi."""
+    records, e = request.app.get(RECORDS), request.app[SHOP].entry(request[USER]["tenant_id"], entry_id)
+    if records is None or e is None or e["status"] == "draft":
+        return
+    with records.db.tx() as c:
+        party = None
+        if e["party"].strip() and e["kind"] in ("sale", "payment_received"):      # customers are keyed by id in the records, so each named customer gets a row
+            row = c.execute("SELECT id FROM customers WHERE name = ? AND deleted_at IS NULL", (e["party"],)).fetchone()
+            party = row[0] if row else "cus_" + e["id"]
+            if not row:
+                c.execute("INSERT INTO customers (id, name, created_at, updated_at) VALUES (?,?,?,?)", (party, e["party"], e["created_at"], e["created_at"]))
+        c.execute("INSERT OR REPLACE INTO entries (id, kind, party_id, party_name, amount, paid, note, status, source, created_by, created_at, confirmed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (e["id"], e["kind"], party, e["party"], e["total"], e["paid"], e["note"], e["status"], e["source"], e["user_id"], e["created_at"], e["confirmed_at"]))
+        c.execute("DELETE FROM entry_items WHERE entry_id = ?", (e["id"],))
+        c.executemany("INSERT INTO entry_items (entry_id, product_name, quantity, unit_price, line_total) VALUES (?,?,?,?,?)",
+                      [(e["id"], l["product"], l["quantity"], l["price"], l["quantity"] * l["price"]) for l in e["lines"]])
+        if party:
+            _settle(c, request.app[SHOP].entries_for_party(request[USER]["tenant_id"], e["party"]))
+
+
+def _settle(c, entries: list[dict]) -> None:
+    """Every reader works out what a customer owes as sale amount minus paid, but Munshi records a payment received as an entry of
+    its own. So the customer's payments settle their oldest credit sales first, and those sales' paid figures say so.
+    shortcut: a payment larger than everything owed (an advance) is not carried in the records; the customer's ledger still shows it."""
+    left = sum(e["total"] for e in entries if e["kind"] == "payment_received")
+    for e in entries:                                                     # oldest first
+        if e["kind"] == "sale":
+            settled = e["paid"] + min(max(e["total"] - e["paid"], 0.0), left)
+            left -= settled - e["paid"]
+            c.execute("UPDATE entries SET paid = ? WHERE id = ?", (settled, e["id"]))
+
+
 @endpoint(*WRITERS)
 async def confirm_entry(request: web.Request) -> web.Response:
     shop, user = request.app[SHOP], request[USER]
@@ -233,6 +272,7 @@ async def confirm_entry(request: web.Request) -> web.Response:
         for e in batch:
             if e["id"] in wanted:
                 shop.confirm(user["tenant_id"], e["id"], user, limit)
+                _mirror(request, e["id"])
                 saved += 1
             else:
                 shop.set_status(user["tenant_id"], e["id"], "cancelled", allowed_from=("draft",))
@@ -241,6 +281,7 @@ async def confirm_entry(request: web.Request) -> web.Response:
     if entry["status"] != "draft":
         raise Abort(409, "This entry was already handled.")
     done = shop.confirm(user["tenant_id"], entry["id"], user, shop.settings(user["tenant_id"])["approvalLimit"])
+    _mirror(request, entry["id"])
     _audit(request, "entry.confirm", {"entry_id": entry["id"], "kind": entry["kind"], "total": entry["total"], "status": done["status"]})
     return web.json_response({"ok": True, "status": done["status"]})
 
@@ -256,6 +297,7 @@ async def undo_entry(request: web.Request) -> web.Response:
         raise Abort(409, "Only a saved entry can be undone.")
     if verdict == "late":
         raise Abort(409, "The time to undo this has passed.")
+    _mirror(request, request.match_info["entry_id"])
     _audit(request, "entry.undo", {"entry_id": request.match_info["entry_id"]})
     return web.json_response({"ok": True})
 
@@ -277,6 +319,7 @@ async def decide_approval(request: web.Request) -> web.Response:
                             allowed_from=("awaiting_approval",))
     if entry is None:
         raise Abort(404, "Nothing is waiting for approval under that id.")
+    _mirror(request, entry["id"])
     _audit(request, f"entry.{decision}", {"entry_id": entry["id"], "total": entry["total"]})
     return web.json_response({"ok": True})
 
@@ -287,10 +330,16 @@ async def list_entries(request: web.Request) -> web.Response:
     if kind not in MONEY_TABS:
         raise Abort(400, "kind must be sales, purchases, payments or expenses.")
     shop, tenant_id = request.app[SHOP], request[USER]["tenant_id"]
-    pos = None
+    pos, state = None, {"state": "ok", "message": None}
     if kind in {"sales", "purchases"}:
-        (pos,) = await agent_reads(request, [reads.spec_sales_list() if kind == "sales" else reads.spec_purchases_list()])
-    return web.json_response({"items": reads.entries(kind, pos, shop.entries(tenant_id, MONEY_TABS[kind]))})
+        (pos,), state = await pos_reads(request, [reads.spec_sales_list() if kind == "sales" else reads.spec_purchases_list()])
+        pos = None if _own_records(request) else pos
+    rows, records = shop.entries(tenant_id, MONEY_TABS[kind]), request.app.get(RECORDS)
+    if kind == "sales" and records is not None and _own_records(request):      # payments received settle sales in the shop's own records (_settle)
+        with records.db.reader() as c:
+            settled = dict(c.execute("SELECT id, paid FROM entries WHERE kind = 'sale'").fetchall())
+        rows = [{**r, "paid": settled.get(r["id"], r["paid"])} for r in rows]
+    return web.json_response({"items": reads.entries(kind, pos, rows), "pos": state})
 
 
 # ================================================================== customers
@@ -316,15 +365,18 @@ def _customer_list(request: web.Request, people: dict | None) -> list[dict]:
 @endpoint(*TENANT_ROLES)
 async def get_customers(request: web.Request) -> web.Response:
     (people,), state = await pos_reads(request, [reads.spec_customers()])
-    return web.json_response({"list": _customer_list(request, people), "partial": state != "ok", "pos": _pos_state(state)})
+    return web.json_response({"list": _customer_list(request, people), "partial": state["state"] != "ok", "pos": state})
 
 
 @endpoint(*TENANT_ROLES)
 async def get_ledger(request: web.Request) -> web.Response:
     shop, name = request.app[SHOP], _customer_name(request)
-    (sales,), state = await pos_reads(request, [reads.spec_ledger(name)])
+    if _own_records(request):           # the POS is Munshi's own records: its sales are the Munshi entries below, so they are listed once
+        sales, state = None, {"state": "ok", "message": None}
+    else:
+        (sales,), state = await pos_reads(request, [reads.spec_ledger(name)])
     sales = sales or {"columns": ["order_code", "sale_date", "total", "paid", "due"], "rows": []}
-    return web.json_response({"ledger": reads.ledger(sales, shop.entries_for_party(request[USER]["tenant_id"], name)), "partial": state != "ok", "pos": _pos_state(state)})
+    return web.json_response({"ledger": reads.ledger(sales, shop.entries_for_party(request[USER]["tenant_id"], name)), "partial": state["state"] != "ok", "pos": state})
 
 
 @endpoint(*OWNER)
@@ -343,11 +395,10 @@ async def set_credit_limit(request: web.Request) -> web.Response:
 
 @endpoint(*TENANT_ROLES)
 async def get_stock(request: web.Request) -> web.Response:
-    [stock_result] = await agent_reads(request, [reads.spec_stock()])
+    [stock_result], state = await pos_reads(request, [reads.spec_stock()])
     [expiring_result], _ = await pos_reads(request, [reads.spec_expiring()])      # batches with expiry dates are optional: a POS without them still shows its stock
-    if expiring_result is None:
-        expiring_result = {"columns": [], "rows": []}
-    return web.json_response(reads.stock(stock_result, expiring_result, request.app[SHOP].pending_adjustments(request[USER]["tenant_id"])))
+    out = reads.stock(stock_result or NO_ROWS, expiring_result or NO_ROWS, request.app[SHOP].pending_adjustments(request[USER]["tenant_id"]))
+    return web.json_response({**out, "pos": state})
 
 
 @endpoint(*WRITERS)
@@ -386,14 +437,16 @@ async def get_setup(request: web.Request) -> web.Response:
 async def get_today(request: web.Request) -> web.Response:
     """Each section stands on its own: with the POS down, the sections it feeds are null and the rest still arrive."""
     shop_row, shop, tenant_id = _shop(request), request.app[SHOP], request[USER]["tenant_id"]
-    (sales, receivable, low, expiring, people), state = await pos_reads(request, [reads.catalogue_spec("sales_today"), reads.catalogue_spec("total_receivables"),
-                                                                                  reads.catalogue_spec("low_stock"), reads.catalogue_spec("expiring_soon"), reads.spec_customers()])
+    (sales, receivable, low, people), state = await pos_reads(request, [reads.catalogue_spec("sales_today"), reads.catalogue_spec("total_receivables"),
+                                                                        reads.catalogue_spec("low_stock"), reads.spec_customers()])
+    [expiring], _ = await pos_reads(request, [reads.catalogue_spec("expiring_soon")])         # optional: a POS without expiry dates still has a Today page
+    expiring = expiring or NO_ROWS
     limit = shop.settings(tenant_id)["approvalLimit"]
-    out = {"pos": _pos_state(state), "sales": None, "receivable": None, "lowStock": None, "expiring": None,
+    out = {"pos": state, "sales": None, "receivable": None, "lowStock": None, "expiring": None,
            "customers": _customer_list(request, people),
            "approvals": {"items": [_approval_item(e, limit) for e in shop.approvals(tenant_id)]},
            "setup": {"steps": await _setup_steps(request, shop_row)}}
-    if state == "ok":
+    if state["state"] == "ok":
         s, r = (reads.rows_as_dicts(sales) or [{}])[0], (reads.rows_as_dicts(receivable) or [{}])[0]
         out.update({"sales": {"total": reads.num(s.get("total_sales")), "count": int(reads.num(s.get("number_of_sales"))), "credit": reads.num(s.get("on_credit"))},
                     "receivable": {"total": reads.num(r.get("total_owed")), "over60": reads.num(r.get("owed_over_60_days"))},
@@ -429,9 +482,11 @@ def _day(request: web.Request) -> date:
 async def get_daybook(request: web.Request) -> web.Response:
     day = _day(request)
     (sales, purchases), state = await pos_reads(request, [reads.spec_sales_on(day), reads.spec_purchases_on(day)])
+    if _own_records(request):
+        sales = purchases = None
     start = datetime(day.year, day.month, day.day).timestamp()
     cloud_rows = request.app[SHOP].entries_between(request[USER]["tenant_id"], start, (datetime(day.year, day.month, day.day) + timedelta(days=1)).timestamp())
-    return web.json_response({**reads.daybook(day, sales, purchases, cloud_rows), "partial": state != "ok", "pos": _pos_state(state)})
+    return web.json_response({**reads.daybook(day, sales, purchases, cloud_rows), "partial": state["state"] != "ok", "pos": state})
 
 
 @endpoint(*TENANT_ROLES)
@@ -441,15 +496,17 @@ async def get_reports(request: web.Request) -> web.Response:
     today = reads.shop_today()
     specs = [catalogue.build("sales_last_month" if period == "last" else "sales_this_month", {}), catalogue.build("sales_last_month", {}), reads.spec_top_products(period),
              reads.spec_daily_sales(), reads.spec_stock(), reads.spec_last_sold(), reads.spec_customers(), reads.spec_sales_same_days_last_month(today)]
-    current, previous, top, daily, stock_rows, last_sold, people, same_days = await agent_reads(request, specs)
+    got, state = await pos_reads(request, specs)
+    current, previous, top, daily, stock_rows, last_sold, people, same_days = [g or NO_ROWS for g in got]
     [expiring], _ = await pos_reads(request, [reads.spec_expiring()])                 # optional, as on the Stock page
-    expiring = expiring or {"columns": [], "rows": []}
+    expiring = expiring or NO_ROWS
     cur, prev = (reads.rows_as_dicts(current) or [{}])[0], (reads.rows_as_dicts(previous) or [{}])[0]
     same = (reads.rows_as_dicts(same_days) or [{}])[0]
     same_total = None if period == "last" else reads.num(same.get("total_sales"))
     customer_list = reads.customers(people, shop.credit_limits(tenant_id), shop.opted_out(tenant_id), normalise_phone)
     shaped_stock = reads.stock(stock_rows, expiring, {})
     return web.json_response({
+        "pos": state,
         "sales": {"current": reads.num(cur.get("total_sales")), "previous": None if period == "last" else reads.num(prev.get("total_sales")),
                   "sameDaysPrevious": same_total, "daysSoFar": None if period == "last" else today.day,
                   "count": int(reads.num(cur.get("number_of_sales"))), "credit": reads.num(cur.get("on_credit"))},

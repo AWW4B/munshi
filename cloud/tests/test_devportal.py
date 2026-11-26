@@ -279,6 +279,7 @@ async def test_request_list_filters_paging_and_shape(portal):
     assert status == 200 and out["total"] == 6 and out["page"] == 1 and len(out["items"]) == 2
     assert set(out["items"][0]) >= {"id", "created_at", "user_id", "tenant_id", "thread_id", "channel", "language", "status", "model", "provider", "input_tokens", "output_tokens", "ttft_ms", "total_ms", "retries"}
     assert (await get(portal, "/api/dev/requests?status=error"))[1]["total"] == 1
+    assert (await get(portal, "/api/dev/requests?status=failed"))[1]["total"] == 1                      # failed = error or offline, as the overview counts it
     assert (await get(portal, "/api/dev/requests?language=ur"))[1]["total"] == 3 and (await get(portal, "/api/dev/requests?channel=voice"))[1]["total"] == 2
     assert (await get(portal, "/api/dev/requests?user=u-ali"))[1]["total"] == 3 and (await get(portal, "/api/dev/requests?model=nothing"))[1]["total"] == 0
     assert (await get(portal, "/api/dev/requests?status=x'%20OR%201=1--"))[1]["total"] == 0           # filters are bound parameters
@@ -421,21 +422,3 @@ async def test_evals_can_be_started_from_the_portal_and_their_history_is_kept(po
     assert len(detail["results"]) == run["cases"] and {r["category"] for r in detail["results"]} >= {"language_id", "roman_urdu", "english"}
     assert (await get(portal, "/api/dev/evals/nope", "viewer"))[0] == 404
     assert portal.app[STORE]._one("SELECT COUNT(*) AS n FROM dev_audit WHERE action = 'eval.start'")["n"] >= 1
-
-
-async def test_the_live_stream_delivers_new_requests(portal):
-    async with portal.http.get(portal.url + "/api/dev/stream?interval=0.2", headers={"Authorization": f"Bearer {portal.dev['viewer']}"}) as r:
-        assert r.status == 200 and r.headers["Content-Type"].startswith("text/event-stream")
-        first = await asyncio.wait_for(r.content.readline(), 5)
-        assert first.startswith(b"data: ") and json.loads(first[6:])["items"] == []
-        await portal.ask("sales today")
-        seen = []
-        for _ in range(20):
-            line = await asyncio.wait_for(r.content.readline(), 5)
-            if line.startswith(b"data: "):
-                seen = json.loads(line[6:])["items"]
-                if seen:
-                    break
-        assert seen and seen[0]["status"] == "ok" and "query" not in seen[0]                          # metadata only, never text
-    async with portal.http.get(portal.url + "/api/dev/stream", headers={"Authorization": "Bearer nope"}) as r:
-        assert r.status == 401

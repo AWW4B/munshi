@@ -1,8 +1,10 @@
-// Records: the shop's own tables. Built with Munshi (a few questions, then a suggested table), from a file, or by hand; then used and
-// changed over time. They live in the shop's own database on the shop computer (cloud/munshi_cloud/records.py).
-import { h, icon, go, toast, openDialog, confirmDialog, emptyState, errorState, skeleton, setBusy, fmtMoney, fmtNumber, fmtDate, debounce, openMenu, askPin, field } from "/common/lib.js";
-import { t } from "/common/i18n.js";
-import { pageHead } from "../ui.js";
+// Records: the shop's own tables, and "Bring in a file" (old records from a spreadsheet, or a photo of a bill). A new table is one screen:
+// a name, then describe it, read a file or add columns by hand, all feeding the same editable column list.
+// Tables live in the shop's own database on the shop computer (cloud/munshi_cloud/records.py).
+import { h, icon, go, toast, openDialog, confirmDialog, emptyState, errorState, skeleton, setBusy, fmtMoney, fmtNumber, fmtDate, debounce, openMenu, askPin, field, seg } from "/common/lib.js";
+import { t, speechLang } from "/common/i18n.js";
+import { canSpeak, speak } from "/common/voice.js";
+import { pageHead, actionButton } from "../ui.js";
 
 const TYPES = [["text", "Text"], ["integer", "Whole number"], ["number", "Number"], ["money", "Amount (Rs)"], ["date", "Date"], ["boolean", "Yes / no"], ["choice", "One of a few options"]];
 const DESIGNERS = ["owner", "accountant"];
@@ -14,7 +16,8 @@ export default async function records(page, route, ctx) {
   const canDesign = DESIGNERS.includes(role);
   const canWrite = WRITERS.includes(role);
   const [first, ...rest] = route.segments;
-  if (first === "new") return builder(page, ctx, route.query.how || "munshi", canDesign);
+  if (first === "import") return importPage(page, ctx, route.query.mode === "scan" ? "scan" : "file", canWrite);
+  if (first === "new") return builder(page, ctx, canDesign);
   if (first) return tablePage(page, ctx, first, { canDesign, canWrite, isOwner: role === "owner", query: route.query });
   return listPage(page, ctx, { canDesign, isOwner: role === "owner" });
 }
@@ -46,19 +49,17 @@ async function listPage(page, ctx, { canDesign, isOwner }) {
   const body = h("div", { class: "stack-lg" }, skeleton(4));
   page.replaceChildren(pageHead({
     title: t("Records"), subtitle: t("Your own tables, for anything the shop keeps track of."),
-    actions: canDesign && h("button", { class: "btn btn-primary", type: "button", onclick: () => go("records/new") }, icon("plus", 18), t("New table")),
+    actions: h("div", { class: "row" },
+      ctx.canWrite && h("button", { class: "btn btn-secondary", type: "button", onclick: () => go("records/import") }, icon("upload", 18), t("Bring in a file")),
+      canDesign && h("button", { class: "btn btn-primary", type: "button", onclick: () => go("records/new") }, icon("plus", 18), t("New table"))),
   }), body);
   let data;
   try { data = await api(ctx).get("/api/records"); } catch (error) { body.replaceChildren(unavailable(error)); return; }
   const tables = data.tables;
-  const ways = canDesign && h("div", { class: "rec-ways" },
-    wayCard("ask", t("Build it with Munshi"), t("Answer a few questions. Munshi suggests a table you can change."), () => go("records/new?how=munshi"), true),
-    wayCard("upload", t("Start from a file"), t("A CSV file, for example saved from Excel or Google Sheets."), () => go("records/new?how=file")),
-    wayCard("edit", t("Set it up myself"), t("Name the table and its columns yourself."), () => go("records/new?how=manual")));
   if (!tables.length) {
-    body.replaceChildren(canDesign
-      ? h("div", { class: "stack" }, h("p", { class: "muted" }, t("Keep anything here: udhaar, suppliers, orders, staff, expiry dates. Pick how you want to start.")), ways)
-      : emptyState({ icon: "list", title: t("No tables yet"), body: t("The owner can make tables here for the shop.") }));
+    body.replaceChildren(emptyState({ icon: "list", title: t("No tables yet"),
+      body: canDesign ? t("Keep anything here: udhaar, suppliers, orders, staff, expiry dates.") : t("The owner can make tables here for the shop."),
+      action: canDesign && h("button", { class: "btn btn-primary", type: "button", onclick: () => go("records/new") }, icon("plus", 18), t("New table")) }));
     return;
   }
   body.replaceChildren(
@@ -66,7 +67,6 @@ async function listPage(page, ctx, { canDesign, isOwner }) {
       h("div", { class: "rec-card-title", dir: "auto" }, tb.label),
       tb.description && h("p", { class: "muted", dir: "auto" }, tb.description),
       h("div", { class: "faint" }, (tb.row_count === 1 ? t("1 row") : t("{n} rows", { n: fmtNumber(tb.row_count ?? 0) })), " · ", t("{n} columns", { n: tb.columns.length }))))),
-    canDesign && h("details", { class: "rec-more" }, h("summary", null, t("Another way to add a table")), ways),
     isOwner && h("p", { class: "faint" }, icon("lock", 14), " ", data.encryption === "sqlcipher" ? t("Kept encrypted on the shop computer.") : t("Kept on the shop computer."), " ",
       h("button", { class: "link-btn", type: "button", onclick: () => downloadBackup(ctx) }, t("Download a backup"))),
     isOwner && archivedSection(ctx));
@@ -114,11 +114,6 @@ async function deleteForGood(ctx, table) {
   setTimeout(() => typed.focus(), 30);
 }
 
-function wayCard(iconName, title, text, onClick, recommended = false) {
-  return h("button", { class: `rec-way${recommended ? " is-recommended" : ""}`, type: "button", onclick: onClick },
-    icon(iconName, 22), h("div", null, h("div", { class: "rec-card-title" }, title, recommended && h("span", { class: "tag tag-ok" }, t("Easiest"))), h("p", { class: "muted" }, text)));
-}
-
 async function downloadBackup(ctx) {
   const response = await fetch("/api/records/backup", { headers: { Authorization: `Bearer ${ctx.api.token.get()}` } });
   if (!response.ok) { toast(t("The backup could not be made."), { tone: "error" }); return; }
@@ -129,36 +124,30 @@ async function downloadBackup(ctx) {
   toast(t("Backup downloaded. Keep it somewhere safe, with your recovery key."));
 }
 
-// ------------------------------------------------------------------ the proposal editor (shared by every way of starting)
-function proposalEditor(proposal, { withSource = false } = {}) {
-  const state = { label: proposal.label || "", description: proposal.description || "", columns: (proposal.columns || []).map((c) => ({ ...c })) };
-  const name = h("input", { class: "input", value: state.label, maxlength: 80, dir: "auto", oninput: (e) => { state.label = e.target.value; } });
-  const desc = h("input", { class: "input", value: state.description, maxlength: 300, dir: "auto", placeholder: t("Optional"), oninput: (e) => { state.description = e.target.value; } });
+// ------------------------------------------------------------------ the column list (shared by a new table and "Change columns")
+function columnEditor(initial, onChange = () => {}) {
+  const columns = [];
   const list = h("div", { class: "rec-cols" });
-  const paint = () => list.replaceChildren(...state.columns.map((col, i) => columnRow(col, i)));
-  function columnRow(col, i) {
-    const choices = h("input", { class: "input", value: (col.choices || []).join(", "), placeholder: t("Options, separated by commas"), dir: "auto",
-      oninput: (e) => { col.choices = e.target.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean); } });
-    const kind = h("select", { class: "select", "aria-label": t("Kind of value"), onchange: (e) => { col.type = e.target.value; choicesWrap.hidden = col.type !== "choice"; } },
+  const paint = () => { list.replaceChildren(...columns.map(row)); onChange(); };
+  function row(col, i) {
+    const choicesWrap = h("div", { class: "rec-choices", hidden: col.type !== "choice" },
+      h("input", { class: "input", value: (col.choices || []).join(", "), placeholder: t("Options, separated by commas"), dir: "auto", "aria-label": t("Options"),
+        oninput: (e) => { col.choices = e.target.value.split(/[,،]/).map((x) => x.trim()).filter(Boolean); } }));
+    const kind = h("select", { class: "select", "aria-label": t("Kind of value"), onchange: (e) => { col.type = e.target.value; choicesWrap.hidden = col.type !== "choice"; onChange(); } },
       TYPES.map(([k, label]) => h("option", { value: k, selected: k === col.type }, t(label))));
-    const choicesWrap = h("div", { class: "rec-choices", hidden: col.type !== "choice" }, choices);
     return h("div", { class: "rec-col" },
-      h("input", { class: "input", value: col.label, maxlength: 80, dir: "auto", "aria-label": t("Column name"), oninput: (e) => { col.label = e.target.value; } }),
+      h("input", { class: "input", value: col.label, maxlength: 80, dir: "auto", "aria-label": t("Column name"), oninput: (e) => { col.label = e.target.value; onChange(); } }),
       h("div", { class: "select-wrap" }, kind, icon("chevron-down", 16)),
-      h("label", { class: "rec-req" }, h("input", { type: "checkbox", checked: !!col.required, onchange: (e) => { col.required = e.target.checked; } }), t("Must fill")),
-      h("button", { class: "btn btn-quiet btn-icon btn-sm", type: "button", "aria-label": t("Remove this column"), onclick: () => { state.columns.splice(i, 1); paint(); } }, icon("x", 16)),
-      choicesWrap,
-      (col.why || (withSource && col.source && col.source !== col.label)) && h("p", { class: "faint rec-why", dir: "auto" }, withSource && col.source ? t("From the file's column \"{name}\"", { name: col.source }) : col.why));
+      h("button", { class: "btn btn-quiet btn-icon btn-sm", type: "button", "aria-label": t("Remove this column"), onclick: () => { columns.splice(i, 1); paint(); } }, icon("x", 16)),
+      choicesWrap);
   }
-  paint();
-  const add = h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => { state.columns.push({ label: "", type: "text", required: false, choices: [] }); paint(); list.lastElementChild?.querySelector("input")?.focus(); } }, icon("plus", 16), t("Add a column"));
-  const el = h("div", { class: "stack" },
-    h("div", { class: "field" }, h("label", null, t("Table name")), name),
-    h("div", { class: "field" }, h("label", null, t("What it is for")), desc),
-    h("div", null, h("div", { class: "rec-col rec-col-head faint" }, h("span", null, t("Column")), h("span", null, t("Kind of value")), h("span"), h("span")), list), add);
+  const set = (next) => { columns.splice(0, columns.length, ...next.map((c) => ({ choices: [], ...c }))); paint(); };
+  const add = () => { columns.push({ label: "", type: "text", choices: [] }); paint(); list.lastElementChild?.querySelector("input")?.focus(); };
+  set(initial);
   return {
-    el, state,
-    value: () => ({ label: state.label.trim(), description: state.description.trim(), columns: state.columns.filter((c) => c.label.trim()).map((c) => ({ label: c.label.trim(), type: c.type, required: !!c.required, choices: c.type === "choice" ? c.choices : [], unit: c.unit || "" })) }),
+    el: h("div", { class: "stack" }, list, h("div", null, h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: add }, icon("plus", 16), t("Add a column")))),
+    set, add, columns,
+    value: () => columns.filter((c) => c.label.trim()).map((c) => ({ label: c.label.trim(), type: c.type, required: !!c.required, choices: c.type === "choice" ? c.choices : [], unit: c.unit || "" })),
   };
 }
 
@@ -208,66 +197,172 @@ function conversation(ctx, { tableId, onResult }) {
   return h("div", { class: "stack" }, log, chips, form);
 }
 
-// ------------------------------------------------------------------ making a new table
-function builder(page, ctx, how, canDesign) {
+// ------------------------------------------------------------------ making a new table: one screen
+function builder(page, ctx, canDesign) {
   const back = h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => go("records") }, t("Back to records"));
   const body = h("div", { class: "rec-builder stack-lg" });
-  const titles = { munshi: t("Build a table with Munshi"), file: t("Start from a file"), manual: t("Set up a table") };
-  page.replaceChildren(pageHead({ title: titles[how] || titles.munshi, actions: back }), body);
+  page.replaceChildren(pageHead({ title: t("New table"), actions: back }), body);
   if (!canDesign) { body.replaceChildren(emptyState({ icon: "lock", title: t("Only the owner or accountant can make tables") })); return; }
 
-  const showProposal = (proposal, { advice, fromFile } = {}) => {
-    const editor = proposalEditor(proposal, { withSource: !!fromFile });
-    const create = h("button", { class: "btn btn-primary btn-lg", type: "button" }, fromFile ? t("Create and bring in the rows") : t("Create table"));
-    create.addEventListener("click", async () => {
-      const value = editor.value();
-      if (!value.label || !value.columns.length) { toast(t("Give the table a name and at least one column."), { tone: "error" }); return; }
-      setBusy(create, true);
-      try {
-        const table = await api(ctx).post("/api/records/tables", value);
-        if (fromFile) await bringIn(ctx, table, fromFile.text, editor.state.columns);
-        toast(t("Table created."));
-        go(`records/${table.id}`);
-      } catch (error) { toast(error.message, { tone: "error" }); } finally { setBusy(create, false); }
-    });
-    return h("section", { class: "stack" }, advice && adviceBanner(advice), fromFile && sample(fromFile), editor.el, h("div", { class: "row" }, create));
-  };
+  let file = null;                                   // { text, plan } once a file has been read
+  const name = h("input", { class: "input", maxlength: 80, dir: "auto", "aria-label": t("Table name"), placeholder: t("Customers who owe me, Suppliers, Staff…") });
+  const previewHost = h("div");
+  const editor = columnEditor([], () => paintPreview());
+  const paintPreview = () => previewHost.replaceChildren(preview(editor.columns.filter((c) => c.label.trim()), file?.plan));
+  const apply = (proposal) => { if (!name.value.trim() && proposal.label) name.value = proposal.label; editor.set(proposal.columns || []); };
 
-  if (how === "manual") {
-    body.replaceChildren(showProposal({ label: "", columns: [{ label: "", type: "text", required: true, choices: [] }] }, { advice: "Start small. You can add columns later, and rename or hide them, without losing what you entered." }));
-    return;
-  }
-  if (how === "file") {
-    const file = h("input", { type: "file", accept: ".csv,text/csv,text/plain", class: "input" });
-    const result = h("div");
-    file.addEventListener("change", async () => {
-      const chosen = file.files?.[0];
-      if (!chosen) return;
-      if (chosen.size > 5 * 1024 * 1024) { toast(t("That file is too large (the limit is 5 MB)."), { tone: "error" }); return; }
-      const text = await chosen.text();
-      result.replaceChildren(skeleton(4));
-      try {
-        const plan = await api(ctx).post("/api/records/from-file", { csv: text, filename: chosen.name });
-        result.replaceChildren(showProposal(plan.proposal, { advice: "Munshi read the column names and guessed the kind of each value. Check them, then create the table.", fromFile: { text, plan } }));
-      } catch (error) { result.replaceChildren(errorState({ body: error.message })); }
-    });
-    body.replaceChildren(h("div", { class: "stack" },
-      h("p", { class: "muted" }, t("Choose a CSV file. The first row must name the columns. In Excel: File, Save As, CSV.")), file), result);
-    return;
-  }
-  const result = h("div");
+  /* Describe it: Munshi asks a short question when it needs to, then fills the column list. */
+  const history = [];
+  const says = h("div", { class: "rec-chat", "aria-live": "polite" });
+  const chips = h("div", { class: "row" });
+  const text = h("textarea", { class: "textarea", rows: 2, dir: "auto", maxlength: 600, "aria-label": t("Describe the table"), placeholder: t("For example: customers who owe me money, with their phone and the date") });
+  const suggest = actionButton(t("Suggest columns"), "ask", async () => {
+    const value = text.value.trim();
+    if (!value) { text.focus(); return; }
+    history.push({ role: "owner", text: value });
+    text.value = "";
+    chips.replaceChildren();
+    const reply = await api(ctx).post("/api/records/design", { conversation: history });
+    says.replaceChildren(reply.say && h("p", { dir: "auto" }, t(reply.say)), reply.question && h("p", { dir: "auto" }, h("b", null, t(reply.question))));
+    if (reply.proposal) { file = null; apply(reply.proposal); return; }
+    if (reply.question) {
+      history.push({ role: "munshi", text: reply.question });
+      chips.replaceChildren(...(reply.suggestions || []).map((x) => h("button", { class: "chip", type: "button", onclick: () => { text.value = x; suggest.click(); } }, t(x))));
+      text.focus();
+    } else says.replaceChildren(h("p", { class: "muted" }, t("Munshi could not suggest columns. Try again with a few words about what you keep.")));
+  }, { variant: "secondary" });
+  const describePane = h("div", { class: "stack" }, text, h("div", null, suggest), says, chips);
+
+  /* From a file: its headings and first rows become the columns. */
+  const picker = h("input", { type: "file", accept: ".csv,text/csv,text/plain", class: "input", "aria-label": t("Choose a CSV file") });
+  picker.addEventListener("change", async () => {
+    const chosen = picker.files?.[0];
+    if (!chosen) return;
+    if (chosen.size > 5 * 1024 * 1024) { toast(t("That file is too large (the limit is 5 MB)."), { tone: "error" }); return; }
+    const csv = await chosen.text();
+    try {
+      const plan = await api(ctx).post("/api/records/from-file", { csv, filename: chosen.name });
+      file = { text: csv, plan };
+      apply(plan.proposal);
+    } catch (error) { toast(error.message, { tone: "error" }); }
+  });
+  const filePane = h("div", { class: "stack" }, h("p", { class: "muted" }, t("Choose a CSV file. The first row must name the columns. In Excel: File, Save As, CSV.")), picker);
+
+  const panes = { describe: describePane, file: filePane, hand: null };
+  const source = h("div", { class: "stack" }, describePane);
+  const how = seg([{ id: "describe", label: t("Describe it") }, { id: "file", label: t("From a file") }, { id: "hand", label: t("Add columns by hand") }], "describe", (id) => {
+    source.replaceChildren(...(panes[id] ? [panes[id]] : []));
+    if (id === "hand" && !editor.columns.length) editor.add();
+  });
+
+  const create = h("button", { class: "btn btn-primary", type: "button" }, t("Create table"));
+  create.addEventListener("click", async () => {
+    const value = { label: name.value.trim(), description: "", columns: editor.value() };
+    if (!value.label || !value.columns.length) { toast(t("Give the table a name and at least one column."), { tone: "error" }); return; }
+    setBusy(create, true);
+    try {
+      const table = await api(ctx).post("/api/records/tables", value);
+      if (file) await bringIn(ctx, table, file.text, editor.columns);
+      toast(t("Table created."));
+      go(`records/${table.id}`);
+    } catch (error) { toast(error.message, { tone: "error" }); } finally { setBusy(create, false); }
+  });
+
   body.replaceChildren(
-    h("p", { class: "muted" }, t("Munshi asks a few short questions, then suggests a table. You can change everything before it is made, and later too.")),
-    conversation(ctx, { onResult: (reply) => result.replaceChildren(reply.proposal ? showProposal(reply.proposal, { advice: reply.advice }) : emptyState({ title: t("Munshi could not suggest a table. Try again with a few words about what you keep.") })) }),
-    result);
+    h("div", { class: "field" }, h("label", null, t("Table name")), name),
+    h("div", { class: "stack" }, how.el, source),
+    h("div", { class: "stack" }, h("h3", null, t("Columns")), editor.el),
+    h("div", { class: "stack" }, h("h3", null, t("How it will look")), previewHost),
+    h("div", { class: "row" }, create));
+  setTimeout(() => name.focus(), 30);
 }
 
-function sample({ plan }) {
-  if (!plan?.sample?.length) return null;
-  return h("div", { class: "table-wrap" }, h("table", { class: "table" },
-    h("thead", null, h("tr", null, plan.headings.map((x) => h("th", { dir: "auto" }, x)))),
-    h("tbody", null, plan.sample.slice(0, 3).map((r) => h("tr", null, plan.headings.map((_, i) => h("td", { dir: "auto" }, r[i] ?? "")))))),
-    h("p", { class: "faint" }, t("The first rows of your file. About {n} rows in all.", { n: fmtNumber(plan.row_estimate) })));
+/** The table as it will look: the column names, and the first rows of the file when one was read. */
+function preview(columns, plan) {
+  if (!columns.length) return h("p", { class: "muted" }, t("Add a column to see the table."));
+  const at = (c) => (c.source && plan ? plan.headings.indexOf(c.source) : -1);
+  const rows = plan?.sample?.length ? plan.sample.slice(0, 3) : null;
+  const num = (c) => (["money", "integer", "number"].includes(c.type) ? "num" : "");
+  return h("div", { class: "table-wrap" }, h("table", { class: "table is-compact" },
+    h("thead", null, h("tr", null, columns.map((c) => h("th", { dir: "auto", class: num(c) }, c.label, h("small", { class: "faint" }, ` ${typeName(c.type)}`))))),
+    h("tbody", null, rows
+      ? rows.map((r) => h("tr", null, columns.map((c) => h("td", { dir: "auto", class: num(c) }, at(c) >= 0 ? r[at(c)] ?? "" : ""))))
+      : h("tr", null, columns.map(() => h("td", { class: "faint" }, "…"))))));
+}
+
+// ------------------------------------------------------------------ Bring in a file: a spreadsheet of old records, or a photo of a bill or khata page
+function importPage(page, ctx, startMode, canWrite) {
+  const { data } = ctx;
+  let mode = startMode;
+  const stage = h("div", { class: "import-stage stack-lg" });
+  const modeSeg = seg([{ id: "file", label: t("A CSV file") }, { id: "scan", label: t("A photo of a bill or khata page") }], mode, (id) => { mode = id; choose(); });
+  page.replaceChildren(pageHead({ title: t("Bring in a file"), subtitle: t("Munshi reads it, tells you what it found, and saves only after you say yes."),
+    actions: h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => go("records") }, t("Back to records")) }), modeSeg.el, stage);
+  if (!canWrite) { stage.replaceChildren(emptyState({ icon: "lock", title: t("Only the owner, accountant or salesman can bring records in") })); return; }
+  choose();
+
+  function choose() {
+    const isFile = mode === "file";
+    const input = h("input", { type: "file", class: "sr-only", id: "import-file", accept: isFile ? ".csv,text/csv" : "image/*" });
+    const zone = h("label", { class: "dropzone", for: "import-file", tabindex: 0 }, icon(isFile ? "upload" : "camera", 28),
+      h("b", null, isFile ? t("Choose a file, or drop it here") : t("Choose a photo, or drop it here")),
+      h("span", { class: "muted" }, isFile ? t("A CSV with columns such as Date, Customer and Amount. In Excel: File, Save As, CSV.") : t("A bill, an invoice or a page from your khata")));
+    zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+    for (const type of ["dragover", "dragenter"]) zone.addEventListener(type, (e) => { e.preventDefault(); zone.classList.add("over"); });
+    for (const type of ["dragleave", "drop"]) zone.addEventListener(type, () => zone.classList.remove("over"));
+    zone.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) begin(e.dataTransfer.files[0]); });
+    input.addEventListener("change", () => input.files[0] && begin(input.files[0]));
+    stage.replaceChildren(zone, input, h("p", { class: "muted" }, t("Nothing is saved until you approve the summary.")));
+  }
+
+  async function begin(file) {
+    stage.replaceChildren(h("p", { class: "muted" }, mode === "file" ? t("Reading {name}…", { name: file.name }) : t("Reading the page…")), skeleton(4));
+    try {
+      if (mode === "file") summary((await data.importPreview(file)).data);
+      else scanned((await data.scanBill(file)).data);
+    } catch (error) {
+      stage.replaceChildren(errorState({ title: t("We could not read that"), body: error.message, onRetry: choose, actionLabel: t("Choose another file") }));
+    }
+  }
+
+  function summary(d) {
+    const f = d.found;
+    const spoken = t("I found {c} customers, {p} products and {s} sales. {i} things need a look before saving.", { c: fmtNumber(f.customers), p: fmtNumber(f.products), s: fmtNumber(f.sales), i: d.issues.length });
+    stage.replaceChildren(
+      h("div", null, h("h2", null, t("Here is what we found")),
+        h("div", { class: "figure-row import-found" }, [[t("Customers"), f.customers], [t("Products"), f.products], [t("Sales"), f.sales]].map(([label, n]) => h("div", null, h("div", { class: "stat-label" }, label), h("div", { class: "stat-value figure" }, fmtNumber(n))))),
+        canSpeak && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => speak(spoken, speechLang()) }, icon("speaker", 16), t("Read this to me"))),
+      h("div", null, h("h3", null, t("How your columns were matched")), h("div", { class: "table-wrap" }, h("table", { class: "table is-compact" },
+        h("thead", null, h("tr", null, h("th", null, t("In your file")), h("th", null, t("Becomes")), h("th", null, t("Example")), h("th", null, t("Match")))),
+        h("tbody", null, d.mapping.map((m) => h("tr", null, h("td", null, m.source), h("td", { class: "cell-main" }, t(m.target)), h("td", { class: "muted", dir: "auto" }, m.sample), h("td", null, h("span", { class: `tag ${m.confidence === "high" ? "tag-ok" : "tag-warn"}` }, m.confidence === "high" ? t("Sure") : t("Check"))))))))),
+      d.issues.length > 0 && h("div", null, h("h3", null, t("Needs a look")), h("ul", { class: "list" }, d.issues.map((i) => h("li", null, icon("alert", 18), h("div", { class: "grow" }, h("div", { class: "list-title" }, `${t(i.kind)} (${i.count})`), h("div", { class: "list-sub", dir: "auto" }, i.text)))))),
+      h("div", { class: "row" },
+        h("button", { class: "btn btn-secondary", type: "button", onclick: choose }, t("Choose a different file")),
+        actionButton(t("Looks right, continue"), "arrow-right", async () => { await api(ctx).post("/api/import/commit", { id: d.id }); done(); }, { variant: "primary" })));
+  }
+
+  function scanned(d) {
+    const picked = new Set(d.rows.map((r) => r.id));
+    const total = () => d.rows.filter((r) => picked.has(r.id)).reduce((a, r) => a + r.amount, 0);
+    const totalEl = h("b", { class: "num" }, fmtMoney(total()));
+    stage.replaceChildren(
+      h("div", null, h("h2", null, t("We read {n} lines", { n: d.rows.length })), h("p", { class: "muted" }, d.page)),
+      h("div", { class: "table-wrap" }, h("table", { class: "table is-compact" },
+        h("thead", null, h("tr", null, h("th"), h("th", null, t("Customer")), h("th", null, t("What")), h("th", { class: "num" }, t("Amount")), h("th", null, t("Confidence")))),
+        h("tbody", null, d.rows.map((r) => h("tr", null,
+          h("td", null, h("input", { type: "checkbox", checked: true, "aria-label": t("Include this line"), onchange: (e) => { e.target.checked ? picked.add(r.id) : picked.delete(r.id); totalEl.textContent = fmtMoney(total()); } })),
+          h("td", { class: "cell-main", dir: "auto" }, r.party), h("td", { dir: "auto" }, r.detail), h("td", { class: "num" }, fmtMoney(r.amount)),
+          h("td", null, h("span", { class: `tag ${r.confidence >= 0.8 ? "tag-ok" : "tag-warn"}` }, r.confidence >= 0.8 ? t("Sure") : t("Check this line")))))))),
+      h("div", { class: "spread" }, h("span", { class: "muted" }, t("Total of the lines you keep")), totalEl),
+      h("div", { class: "row" }, h("button", { class: "btn btn-secondary", type: "button", onclick: choose }, t("Try another photo")),
+        actionButton(t("Save these lines"), "check", async () => { await data.confirmScan(d.draft_id, [...picked]); done(); }, { variant: "primary" })));
+  }
+
+  function done() {
+    stage.replaceChildren(h("div", { class: "stack" },
+      h("div", { class: "done-mark" }, icon("check", 28)), h("h2", null, t("All done")), h("p", { class: "muted" }, t("Your records are in. Ask Munshi about them any time.")),
+      h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => go("customers") }, t("See customers")), h("button", { class: "btn btn-secondary", type: "button", onclick: () => go("daybook") }, t("Back to Today")))));
+  }
 }
 
 async function bringIn(ctx, table, text, editedColumns) {
@@ -419,19 +514,18 @@ function columnsDialog(ctx, table, done) {
     } }, t("Hide"));
     return { c, name, el: h("div", { class: "rec-colrow" }, name, h("span", { class: "faint" }, typeName(c.type)), hide) };
   });
-  const added = proposalEditor({ label: table.label, columns: [] });
+  const added = columnEditor([]);
   const save = h("button", { class: "btn btn-primary", type: "button" }, t("Save"));
   save.addEventListener("click", async () => {
     setBusy(save, true);
     try {
       for (const r of rows) if (r.name.value.trim() && r.name.value.trim() !== r.c.label) await api(ctx).post(`/api/records/tables/${table.id}/change`, { action: "rename_column", column_id: r.c.id, label: r.name.value.trim() });
-      for (const col of added.value().columns) await api(ctx).post(`/api/records/tables/${table.id}/change`, { action: "add_column", column: { ...col, required: false } });
+      for (const col of added.value()) await api(ctx).post(`/api/records/tables/${table.id}/change`, { action: "add_column", column: { ...col, required: false } });
       dialog.close(); toast(t("Table updated.")); done();
     } catch (error) { toast(error.message, { tone: "error" }); } finally { setBusy(save, false); }
   });
-  const newCols = added.el.lastElementChild.previousElementSibling;       // just the column list and its Add button
   const dialog = openDialog({ title: t("Change columns"), subtitle: table.label, wide: true, actions: [save],
-    body: h("div", { class: "stack" }, rows.map((r) => r.el), h("h3", null, t("New columns")), newCols, added.el.lastElementChild) });
+    body: h("div", { class: "stack" }, rows.map((r) => r.el), h("h3", null, t("New columns")), added.el) });
 }
 
 function importDialog(ctx, table, done) {

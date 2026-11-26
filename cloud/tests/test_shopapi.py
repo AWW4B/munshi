@@ -343,7 +343,7 @@ async def test_stock_shape_batches_and_pending_corrections(shop):
     assert (await shop.call("POST", "/api/stock/adjust", {"product_id": "", "change": 1}))[0] == 400
     assert (await shop.call("POST", "/api/stock/adjust", {"product_id": "x", "change": "1"}))[0] == 400
     status, out = await shop.call("GET", "/api/stock")
-    assert status == 200 and set(out) == {"items", "low", "expiring"}
+    assert status == 200 and set(out) == {"items", "low", "expiring", "pos"}
     amox = next(i for i in out["items"] if i["name"] == "Amoxil 500")
     assert set(amox) == {"id", "name", "sku", "category", "unit", "quantity", "low_stock_level", "price", "next_expiry", "batches", "pending_change"}
     assert amox["id"] == "MBS-1007|box" and amox["pending_change"] == -2.0 and amox["next_expiry"] == "2026-11-18"
@@ -405,7 +405,7 @@ async def test_dashboard_reads_never_touch_the_question_quota(make_env):
 
 async def test_reports_this_month(shop):
     status, out = await shop.call("GET", "/api/reports?period=this")
-    assert status == 200 and set(out) == {"sales", "topProducts", "daily", "slow", "insights"}
+    assert status == 200 and set(out) == {"pos", "sales", "topProducts", "daily", "slow", "insights"}
     assert out["sales"] == {"current": 310000.0, "previous": 500000.0, "sameDaysPrevious": 200000.0, "daysSoFar": TODAY.day, "count": 40, "credit": 90000.0}
     assert out["topProducts"][0] == {"name": "Panadol 500mg", "value": 482000.0, "quantity": 402.0}
     assert len(out["daily"]) == 14 and out["daily"][-1]["date"] == TODAY.isoformat() and out["daily"][-2]["value"] == 20000.0 and out["daily"][-1]["value"] == 0.0   # zero-filled
@@ -430,11 +430,11 @@ async def test_setup_steps_reflect_what_is_done(shop):
     assert steps["team"] is True and steps["pc"] is False and steps["wa"] is False and steps["import"] is False
 
 
-async def test_pos_only_reads_are_a_clean_503_when_the_shop_computer_is_offline(make_env):
+async def test_pos_only_reads_are_200_with_an_offline_state_when_there_is_no_agent(make_env):
     env = await make_env(FakeLLM(), results=lambda spec: AgentUnavailable())
     for path in ("/api/stock", "/api/reports", "/api/entries?kind=sales", "/api/entries?kind=purchases"):
         status, out = await env.call("GET", path)
-        assert status == 503 and "offline" in out["error"], path
+        assert status == 200 and out["pos"]["state"] == "offline", path
     assert (await env.call("GET", "/api/entries?kind=payments"))[0] == 200                                    # cloud-only lists do not need the shop computer
 
 

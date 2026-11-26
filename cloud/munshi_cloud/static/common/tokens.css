@@ -1,10 +1,11 @@
-/* Munshi design tokens: "Hisaab, drawn to scale".
-   Ink on paper. Colour carries meaning, never decoration, and never alone (every coloured mark also has a word, glyph or pattern):
-     in    money coming in (green, and green means nothing else)
-     out   money going out (a neutral blue)
-     owed  money owed to the shop (terracotta; older debt is drawn denser, not redder)
-     alert something needs attention (amber)
-   Actions are ink. Themes: light by default, dark from the system or from data-theme on <html>. */
+/* Munshi design tokens v2.
+   Spec and reasoning: docs/DESIGN.md.
+
+   Rules this file encodes:
+   - Near-monochrome neutrals plus ONE accent (blue). Green, amber and red exist only to state status, never as decoration.
+   - Dark mode is elevation by lightness: base #0f1012, each higher surface a step lighter. Never pure black. Accents are lighter and less saturated.
+   - Every legacy name (--paper, --ink, --rule, --in, --owed ...) is kept and points at the new semantic token, so existing screens keep working.
+   - Themes: light by default; dark from the system, or from data-theme="dark" on <html>; data-theme="light" forces light. */
 
 @font-face {
   font-family: "Source Sans 3";
@@ -33,58 +34,102 @@
 :root {
   color-scheme: light;
 
+  /* ---------- Type families ---------- */
   /* Latin first so digits and "Rs" always come from Source Sans, even inside Urdu text. */
   --font-sans: "Source Sans 3", "Segoe UI", system-ui, -apple-system, sans-serif;
-  /* Urdu is set in Nastaliq throughout; Naskh is only a fallback if the Nastaliq file fails to load. */
   --font-urdu: "Noto Nastaliq Urdu", "Source Sans 3", "Noto Naskh Arabic", "Segoe UI", serif;
   --font-urdu-read: var(--font-urdu);
-  /* Small and dense Urdu (table cells, stamps, captions) reads better in Naskh, which is shorter and more compact. */
+  /* Small, dense Urdu (table cells, badges, captions) is more legible in Naskh. */
   --font-urdu-compact: "Noto Naskh Arabic", "Source Sans 3", "Segoe UI", Tahoma, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 
-  /* Paper and ink */
-  --paper: #f8f9f7;
-  --sunken: #eef1ee;
-  --surface: #ffffff;
-  --ink: #14202b;
-  --ink-hover: #2a3946;
-  --ink-2: #4b5866;
-  --ink-3: #5f6b77;
-  --rule: #dde3e3;
-  --rule-strong: #c3ccd0;
-  --on-ink: #f8f9f7;
+  /* ---------- Colour: surfaces (light) ---------- */
+  --bg: #f8f8f6;              /* page */
+  --surface-1: #ffffff;       /* cards, sidebar, inputs */
+  --surface-2: #f1f1ee;       /* hover wells, segmented track, table header, skeleton */
+  --surface-3: #e7e7e3;       /* pressed, selected row, skeleton shimmer */
+  --seg-on: var(--surface-1);  /* selected item of a segmented control: raised in light, one step up in dark */
+  --border-subtle: #e6e6e2;   /* hairlines between rows and around cards */
+  --border-strong: #c6c6c0;   /* inputs, secondary buttons, dividers that must be seen (1.7:1 on white; inputs also differ in fill) */
 
-  /* Actions are ink; the soft tint marks selection and focus halos. */
+  /* Text. --text-3 is for hints and meta on --bg, --surface-1 or --surface-2 only (4.79:1 worst case). */
+  --text-1: #111214;
+  --text-2: #464a52;
+  --text-3: #666a73;
+
+  /* Accent (the only brand colour). Used for links, focus, selection, the mic, progress. */
+  --accent: #2d5bd6;
+  --accent-hover: #2349b3;
+  --accent-soft: #e6ecfb;
+  --accent-text: #2d5bd6;     /* accent as text on --bg / --surface-1 / --surface-2 */
+  --on-accent: #ffffff;
+  --focus-ring: #2d5bd6;
+
+  /* Status (state something, never decorate) */
+  --success: #177244;
+  --success-soft: #e3f3ea;
+  --warning: #8a5a00;
+  --warning-soft: #f8ecd2;
+  --danger: #c0332a;
+  --danger-soft: #fbe6e3;
+  --on-danger: #ffffff;
+
+  /* ---------- Legacy names (kept so existing CSS works) ---------- */
+  --paper: var(--bg);
+  --sunken: var(--surface-2);
+  --surface: var(--surface-1);
+  --ink: var(--text-1);
+  --ink-hover: #2c2e33;
+  --ink-2: var(--text-2);
+  --ink-3: var(--text-3);
+  --rule: var(--border-subtle);
+  --rule-strong: var(--border-strong);
+  --on-ink: var(--bg);
+
+  /* Primary action is ink (black in light, off-white in dark). Accent is for state, not for every button. */
   --action: var(--ink);
   --action-hover: var(--ink-hover);
-  --action-ink: #14202b;
-  --action-soft: #e2e8ec;
+  --action-ink: var(--ink);
+  --action-soft: var(--accent-soft);
   --on-action: var(--on-ink);
 
-  /* Meanings */
-  --in: #1d6b50;
-  --in-soft: #e2efe8;
-  --out: #2d4f86;
-  --out-soft: #e4eaf5;
-  --owed: #b0432a;
-  --owed-soft: #f7e5df;
-  --alert: #845600;
-  --alert-soft: #f5ead2;
+  /* Meanings: money in, money out, owed, attention. Folded onto the status set. */
+  --in: var(--success);
+  --in-soft: var(--success-soft);
+  --out: var(--accent-text);
+  --out-soft: var(--accent-soft);
+  --owed: var(--danger);
+  --owed-soft: var(--danger-soft);
+  --alert: var(--warning);
+  --alert-soft: var(--warning-soft);
 
-  --scrim: rgb(20 32 43 / 0.4);
-  --shadow-pop: 0 1px 2px rgb(20 32 43 / 0.06), 0 12px 32px -12px rgb(20 32 43 / 0.24);
-  --shadow-sheet: 0 -8px 40px -12px rgb(20 32 43 / 0.28);
+  /* Names the current CSS references but tokens.css never defined. */
+  --color-danger: var(--danger);
 
-  /* Type scale: fixed rem steps, ratio ~1.17. */
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-md: 1.0625rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 1.875rem;
-  --text-3xl: 2.375rem;
+  --scrim: rgb(17 18 20 / 0.42);
+  /* Two levels only. 1: raised card on hover, toasts. 2: menus, dialogs, popovers. */
+  --shadow-1: 0 1px 2px rgb(17 18 20 / 0.05);
+  --shadow-pop: 0 1px 2px rgb(17 18 20 / 0.06), 0 10px 28px -10px rgb(17 18 20 / 0.18);
+  --shadow-sheet: 0 -8px 32px -12px rgb(17 18 20 / 0.2);
 
-  /* Space: 4px base. */
+  /* ---------- Type scale: 12 / 13 / 14 / 16 / 20 / 24 / 32 / 44 ---------- */
+  --text-xs: 0.75rem;     /* 12  meta, badges, kbd */
+  --text-sm: 0.8125rem;   /* 13  secondary text, table headers, buttons sm */
+  --text-base: 0.875rem;  /* 14  desktop UI body, table cells, buttons */
+  --text-md: 1rem;        /* 16  reading body, phone body, inputs on phones, h4 */
+  --text-lg: 1.25rem;     /* 20  section titles, dialog titles */
+  --text-xl: 1.5rem;      /* 24  page titles, KPI values */
+  --text-2xl: 2rem;       /* 32  big figures, marketing h2 */
+  --text-3xl: 2.75rem;    /* 44  marketing h1, hero figure */
+
+  --lh-tight: 1.2;        /* headings 20 and up */
+  --lh-ui: 1.45;          /* UI text 12-14 */
+  --lh-body: 1.6;         /* running text 16 */
+  --urdu-scale: 1.12;     /* Urdu glyphs are set 12% larger than the Latin size they replace */
+  --tracking-display: -0.02em;
+  --tracking-title: -0.01em;
+
+  /* ---------- Space: 4px base ---------- */
   --s-1: 0.25rem;
   --s-2: 0.5rem;
   --s-3: 0.75rem;
@@ -94,70 +139,104 @@
   --s-7: 3rem;
   --s-8: 4.5rem;
 
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
+  /* ---------- Radius: one small, one medium, pill ---------- */
+  --radius-sm: 6px;      /* kbd, small tags, inline chips */
+  --radius: 10px;        /* buttons, inputs, cards, menus, dialogs */
+  --radius-lg: 10px;     /* legacy alias of --radius; do not introduce a third size */
+  --radius-sheet: 16px;  /* top corners of phone bottom sheets only */
+  --radius-pill: 999px;
 
-  /* Motion. Strong ease-out for entrances, drawer curve for sheets. Nothing above 300ms. */
+  /* ---------- Motion ---------- */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-press: 120ms;
-  --dur-fast: 160ms;
-  --dur: 220ms;
+  --dur-press: 100ms;
+  --dur-fast: 140ms;
+  --dur: 200ms;
+}
+
+/* Urdu: taller line boxes for Nastaliq, so ascenders and descenders are not clipped. */
+:lang(ur) {
+  --lh-tight: 1.7;
+  --lh-ui: 1.9;
+  --lh-body: 2.1;
+  --tracking-display: 0;
+  --tracking-title: 0;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --paper: #0e1318;
-    --sunken: #0a0e12;
-    --surface: #151c23;
-    --ink: #e7ebee;
-    --ink-hover: #c9d0d6;
-    --ink-2: #aab4bd;
-    --ink-3: #8a959f;
-    --rule: #26303a;
-    --rule-strong: #384552;
-    --on-ink: #0e1318;
-    --action-ink: #e7ebee;
-    --action-soft: #223040;
-    --in: #5cc29b;
-    --in-soft: #15291f;
-    --out: #93b2ea;
-    --out-soft: #172235;
-    --owed: #ef8b6d;
-    --owed-soft: #2e1a14;
-    --alert: #e3b24f;
-    --alert-soft: #2a2110;
-    --scrim: rgb(0 0 0 / 0.55);
-    --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
-    --shadow-sheet: 0 -8px 40px -12px rgb(0 0 0 / 0.6);
+
+    --bg: #0f1012;
+    --surface-1: #16171a;
+    --surface-2: #1c1d21;
+    --surface-3: #25262b;
+    --seg-on: var(--surface-3);
+    --border-subtle: #25262b;
+    --border-strong: #3d3f48;
+
+    --text-1: #ececee;
+    --text-2: #a9acb4;
+    --text-3: #868a94;     /* 4.87:1 on surface-2; not for use on surface-3 */
+
+    --accent: #8aa8f2;
+    --accent-hover: #a3bbf6;
+    --accent-soft: #18213a;
+    --accent-text: #8aa8f2;
+    --on-accent: #0f1012;
+    --focus-ring: #a3bbf6;
+
+    --success: #52bb87;
+    --success-soft: #14271d;
+    --warning: #d9a847;
+    --warning-soft: #2a2113;
+    --danger: #ee7d72;
+    --danger-soft: #2d1815;
+    --on-danger: #0f1012;
+
+    --ink-hover: #ffffff;
+
+    --scrim: rgb(0 0 0 / 0.6);
+    --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.07), 0 14px 36px -10px rgb(0 0 0 / 0.6);
+    --shadow-sheet: 0 -1px 0 rgb(255 255 255 / 0.07), 0 -12px 36px -12px rgb(0 0 0 / 0.6);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #0e1318;
-  --sunken: #0a0e12;
-  --surface: #151c23;
-  --ink: #e7ebee;
-  --ink-hover: #c9d0d6;
-  --ink-2: #aab4bd;
-  --ink-3: #8a959f;
-  --rule: #26303a;
-  --rule-strong: #384552;
-  --on-ink: #0e1318;
-  --action-ink: #e7ebee;
-  --action-soft: #223040;
-  --in: #5cc29b;
-  --in-soft: #15291f;
-  --out: #93b2ea;
-  --out-soft: #172235;
-  --owed: #ef8b6d;
-  --owed-soft: #2e1a14;
-  --alert: #e3b24f;
-  --alert-soft: #2a2110;
-  --scrim: rgb(0 0 0 / 0.55);
-  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
-  --shadow-sheet: 0 -8px 40px -12px rgb(0 0 0 / 0.6);
+
+  --bg: #0f1012;
+  --surface-1: #16171a;
+  --surface-2: #1c1d21;
+  --surface-3: #25262b;
+  --seg-on: var(--surface-3);
+  --border-subtle: #25262b;
+  --border-strong: #3d3f48;
+
+  --text-1: #ececee;
+  --text-2: #a9acb4;
+  --text-3: #868a94;
+
+  --accent: #8aa8f2;
+  --accent-hover: #a3bbf6;
+  --accent-soft: #18213a;
+  --accent-text: #8aa8f2;
+  --on-accent: #0f1012;
+  --focus-ring: #a3bbf6;
+
+  --success: #52bb87;
+  --success-soft: #14271d;
+  --warning: #d9a847;
+  --warning-soft: #2a2113;
+  --danger: #ee7d72;
+  --danger-soft: #2d1815;
+  --on-danger: #0f1012;
+
+  --ink-hover: #ffffff;
+
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.07), 0 14px 36px -10px rgb(0 0 0 / 0.6);
+  --shadow-sheet: 0 -1px 0 rgb(255 255 255 / 0.07), 0 -12px 36px -12px rgb(0 0 0 / 0.6);
 }

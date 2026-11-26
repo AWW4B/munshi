@@ -45,11 +45,11 @@ async def test_every_screen_read_runs_against_the_real_database(cloud, shop_db, 
         assert abs(ledger["ledger"][0]["balance"] - debtor["owed"]) < 1, (ledger["ledger"][0], debtor)        # the running balance ends at what they owe
 
         status, stock = await cloud.call("GET", "/api/stock", owner)
-        assert status == 200 and stock["items"] and set(stock) == {"items", "low", "expiring"}
+        assert status == 200 and stock["items"] and set(stock) == {"items", "low", "expiring", "pos"}
         assert all(isinstance(i["quantity"], float) and i["id"] for i in stock["items"])
 
         status, report = await cloud.call("GET", "/api/reports?period=this", owner)
-        assert status == 200 and len(report["daily"]) == 14 and set(report) == {"sales", "topProducts", "daily", "slow", "insights"}
+        assert status == 200 and len(report["daily"]) == 14 and set(report) == {"pos", "sales", "topProducts", "daily", "slow", "insights"}
         assert (await cloud.call("GET", "/api/reports?period=last", owner))[0] == 200
 
         for kind in ("sales", "purchases", "payments", "expenses"):
@@ -65,13 +65,13 @@ async def test_every_screen_read_runs_against_the_real_database(cloud, shop_db, 
         cloud.app[POS].agent = None
 
 
-async def test_pos_reads_are_503_and_munshi_sections_stay_when_the_agent_is_not_connected(cloud, tmp_path):
+async def test_pos_reads_say_offline_and_munshi_sections_stay_when_there_is_no_agent(cloud, tmp_path):
     staff = await cloud.login("ops", STAFF_PASSWORD)
     shop = await onboard(cloud, staff, "Bilal")                       # onboarded, but no agent has enrolled
     owner = await cloud.login(shop["owner"], OWNER_PASSWORD)
     for path in ("/api/stock", "/api/reports"):
         status, out = await cloud.call("GET", path, owner)
-        assert status == 503 and "offline" in out["error"]
+        assert status == 200 and out["pos"]["state"] == "offline" and "offline" in out["pos"]["message"]
     for path in ("/api/today", "/api/customers", "/api/daybook"):                 # what Munshi holds itself still arrives, marked partial
         status, out = await cloud.call("GET", path, owner)
         assert status == 200 and out["pos"]["state"] == "offline", path

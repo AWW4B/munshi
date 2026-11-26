@@ -9,7 +9,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from .api import ASSISTANT, LIMITER, MESSAGING, SHOP, STORE, TELEMETRY, TENANT_ROLES, USER, _error, _json_body
+from .api import ASSISTANT, CLOUD_AUTH, LIMITER, MESSAGING, SHOP, STORE, TELEMETRY, TENANT_ROLES, USER, _error, _json_body
 from .messaging import normalise_phone
 from .reminders import shop_display_name
 from .security import MAX_USERNAME_LENGTH, MIN_PASSWORD_LENGTH, hash_password, hash_token, new_enrollment_code
@@ -96,10 +96,40 @@ async def join(request: web.Request) -> web.Response:
         return _error(409, "That username is taken.")
     import asyncio
 
+    if CLOUD_AUTH in request.app:       # a shop computer keeps no passwords: the account is made on the Munshi server and only shadowed here
+        return await _join_through_cloud(request, invite_row, username, password, str(body.get("name", "")).strip()[:80])
     created = store.create_user(invite_row["tenant_id"], username, await asyncio.to_thread(hash_password, password), invite_row["role"])
     store.set_user_profile(created["id"], invite_row["phone"], str(body.get("name", "")).strip()[:80] or None)
     shop.use_invite(invite_row["id"])
     store.audit("team.join", {"user_id": created["id"], "role": invite_row["role"]}, actor_id=created["id"], tenant_id=invite_row["tenant_id"])
+    return web.json_response({"ok": True}, status=201)
+
+
+async def _join_through_cloud(request: web.Request, invite_row: dict, username: str, password: str, name: str) -> web.Response:
+    import aiohttp
+
+    from .cloudauth import NOT_A_PASSWORD
+    from .hub.pos import LINK
+
+    link, store, shop = request.app.get(LINK), request.app[STORE], request.app[SHOP]
+    if link is None or not link.linked:
+        return _error(503, "This shop computer is not linked to Munshi yet. The owner should sign in on it first.")
+    headers = {"Authorization": f"Bearer {link.data['token']}", "X-Munshi-Agent": link.data["agent_id"]}
+    payload = {"username": username, "password": password, "role": invite_row["role"], "phone": invite_row["phone"], "name": name}
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+            async with session.post(link.data["cloud_url"] + "/api/agent/team/member", json=payload, headers=headers) as resp:
+                data = await resp.json(content_type=None)
+                status = resp.status
+    except (aiohttp.ClientError, TimeoutError, ValueError):
+        return _error(503, "Munshi could not reach the server. Check this computer's internet connection and try again.")
+    if status != 201 or not isinstance(data, dict) or not data.get("user_id"):
+        return _error(status if status >= 400 else 502, (data.get("error") if isinstance(data, dict) else None) or "Munshi could not add this person.")
+    with store._tx() as c:
+        c.execute("INSERT INTO users (id, tenant_id, username, password_hash, role, active, failed_logins, locked_until, created_at, phone, display_name) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                  (data["user_id"], invite_row["tenant_id"], username, NOT_A_PASSWORD, invite_row["role"], 1, 0, 0, time.time(), invite_row["phone"], name or None))
+    shop.use_invite(invite_row["id"])
+    store.audit("team.join", {"user_id": data["user_id"], "role": invite_row["role"], "via": "munshi-server"}, actor_id=data["user_id"], tenant_id=invite_row["tenant_id"])
     return web.json_response({"ok": True}, status=201)
 
 

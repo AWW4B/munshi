@@ -1,41 +1,27 @@
-// Overview: the whole fleet in one glance, and only the things that need a person.
-import { h, icon, go, fmtNumber, ago } from "/common/lib.js";
-import { pageHead, loadInto, sectionHead, meter } from "/app/desktop/ui.js";
+// Overview: today's questions, usage against each plan, what each customer costs to serve, and AI quality.
+import { h, head, section, kpis, load, table, st, pct, num } from "/admin/console.js";
+import { barChart } from "/admin/charts.js";
+
+const money = (v, currency) => (currency === "USD" ? `$${v.toFixed(2)}` : `Rs ${Math.round(v).toLocaleString()}`);
 
 export default async function overview(page, route, ctx) {
-  const { data } = ctx;
-  const body = h("div");
-  page.replaceChildren(pageHead({ title: "Overview", subtitle: "How every customer and shop computer is doing right now." }), body);
-
-  await loadInto(body, ctx, async () => {
-    const [tenants, agents, usage, extras] = await Promise.all([data.tenants(), data.agents(), data.usage(), data.overviewExtras()]);
-    return { tenants: tenants.tenants, agents, usage, extras };
-  }, ({ tenants, agents, usage, extras }) => {
-    const online = agents.filter((a) => a.connected).length;
-    const queries = usage.reduce((a, u) => a + (u.queries || 0), 0);
-    const failed = usage.reduce((a, u) => a + (u.failed || 0), 0);
-    const active = tenants.filter((t) => t.status === "active").length;
-    const figure = (label, value, note, route) => h("button", { class: "stat-btn", type: "button", onclick: () => go(route) }, h("div", { class: "stat-label" }, label), h("div", { class: "stat-value" }, h("span", { class: "figure" }, value)), h("div", { class: "stat-note" }, note));
-
-    const attention = [];
-    for (const a of agents.filter((a) => !a.connected && a.status === "active")) attention.push({ icon: "monitor", text: `${a.shop_name} (${a.tenant_name}) is offline${a.last_seen ? `, last seen ${ago(a.last_seen)}` : ""}`, route: "agents" });
-    for (const u of usage.filter((u) => u.monthly_query_quota && u.queries / u.monthly_query_quota >= 0.8)) attention.push({ icon: "alert", text: `${u.name} has used ${Math.round((u.queries / u.monthly_query_quota) * 100)}% of its monthly questions`, route: "usage" });
-    for (const t of tenants.filter((t) => t.status === "suspended")) attention.push({ icon: "lock", text: `${t.name} is suspended`, route: "customers" });
-    const top = [...usage].sort((a, b) => b.queries - a.queries).slice(0, 6);
-    const maxQ = Math.max(...top.map((u) => u.queries), 1);
-
-    return h("div", null,
-      h("section", { class: "section first" }, h("div", { class: "figure-row" },
-        figure("Shop computers online", `${online} of ${agents.length}`, agents.length - online ? `${agents.length - online} not connected` : "All connected", "agents"),
-        figure("Active customers", fmtNumber(active), `${tenants.length - active} suspended`, "customers"),
-        figure("Questions this month", fmtNumber(queries), "across all customers", "usage"),
-        figure("Could not answer", queries ? `${Math.round((failed / queries) * 100)}%` : "0%", `${fmtNumber(failed)} of ${fmtNumber(queries)}`, "usage"))),
-      h("section", { class: "section" }, sectionHead("Needs attention"),
-        attention.length ? h("ul", { class: "list attention" }, attention.map((a) => h("li", null, h("button", { class: "attention-row", type: "button", onclick: () => go(a.route) }, h("span", { class: "attention-icon" }, icon(a.icon, 18)), h("span", { class: "grow" }, a.text), icon("chevron-right", 18))))) : h("p", { class: "muted" }, "Everything is running normally.")),
-      h("section", { class: "section" }, sectionHead("Busiest customers this month"),
-        top.length ? h("div", { class: "hbars" }, top.map((u) => h("div", { class: "hbar" }, h("span", { class: "hbar-name" }, u.name), meter(Math.max(0.02, u.queries / maxQ)), h("span", { class: "num hbar-val" }, fmtNumber(u.queries))))) : h("p", { class: "muted" }, "No questions yet this month.")),
-      h("section", { class: "section" }, sectionHead("Service health today", { preview: extras.preview }),
-        h("div", { class: "figure-row" },
-          [["Questions today", fmtNumber(extras.data.questionsToday)], ["Reply time (p95)", `${extras.data.p95Seconds} s`], ["Failed today", fmtNumber(extras.data.failedToday)], ["Entries rejected", `${(extras.data.confirmRejectRate * 100).toFixed(1)}%`]].map(([l, v]) => h("div", null, h("div", { class: "stat-label" }, l), h("div", { class: "stat-value" }, h("span", { class: "figure" }, v)))))));
+  const body = h("div", { class: "cx-body" });
+  page.append(head("Overview", "How Munshi is doing today."), body);
+  await load(body, async () => {
+    const [o, usage, billing, quality] = await Promise.all([ctx.api.get("/api/admin/overview"), ctx.api.get("/api/admin/usage"), ctx.api.get("/api/admin/billing"), ctx.api.get("/api/admin/quality")]);
+    return { o, usage, billing, quality };
+  }, ({ o, usage, billing, quality }) => {
+    const day = (i) => new Date(Date.now() - (6 - i) * 86400000).toLocaleDateString(undefined, { weekday: "short" });
+    const cost = new Map(billing.costPerTenant.map((c) => [c.name, c]));
+    return h("div", { class: "cx-body" },
+      kpis([{ label: "Questions today", value: num(o.questionsToday) }, { label: "Failed today", value: num(o.failedToday), bad: o.failedToday > 0 }, { label: "Reply time, p95", value: `${o.p95Seconds} s` },
+        { label: "Confirmations rejected, 7 days", value: pct(o.confirmRejectRate) }]),
+      h("div", { class: "chart-card" }, h("h3", null, "Questions, last 7 days"), barChart({ label: "Questions per day", height: 150, bars: o.series.map((value, i) => ({ label: day(i), value })) })),
+      section("Usage this month", table([{ label: "Customer", key: "name" }, { label: "Plan", key: "plan" },
+        { label: "Questions", render: (u) => [h("progress", { class: "bar", max: Math.max(1, u.monthly_query_quota), value: u.queries, "aria-label": "Share of the monthly quota used" }), `${num(u.queries)} of ${num(u.monthly_query_quota)}`] },
+        { label: "Failed", num: true, render: (u) => num(u.failed) }, { label: "AI-planned", num: true, render: (u) => num(u.llm_queries) }, { label: "Cost", num: true, render: (u) => money(cost.get(u.name)?.cost ?? 0, billing.currency) },
+        { label: "Plan price", num: true, render: (u) => (cost.get(u.name)?.price ? `Rs ${num(cost.get(u.name).price)}` : "Free pilot") }], usage, { empty: "No customers yet. Add one under Shops." }), billing.note || null),
+      section("AI quality", h("div", { class: "cx-stack" }, table([{ label: "Measure", key: "label" }, { label: "Now", num: true, key: "value" }, { label: "Target", key: "target" }, { label: "", render: (m) => st(m.ok ? "On target" : "Below target", m.ok ? "ok" : "bad") }], quality.metrics),
+        table([{ label: "Planner model", render: () => quality.versions.planner }, { label: "Catalogue", render: () => quality.versions.catalogue }, { label: "Prompt", render: () => quality.versions.prompt }, { label: "Speech", render: () => quality.versions.asr }], [{}]))));
   });
 }

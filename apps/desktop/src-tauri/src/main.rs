@@ -4,9 +4,7 @@
 //
 //  * The shop server is a child process (python -m munshi_cloud.hub). It prints one JSON line (ports, a per-start secret, the
 //    certificate fingerprint) and stops when its standard input closes. A supervisor thread restarts it if it dies.
-//  * "Phones" (devices.html) manages paired phones through the server's /local API, using the per-start secret. Only pages bundled
-//    in ../ui get that secret; the shop app (served by the server itself) has no access to this shell.
-//  * "Shop data" is a second window for the shop's own encrypted database (agent/munshi_agent/localdb), started the same way.
+//  * Everything else (Records, Phones, Settings) is a page of the shop app itself; the shell only starts, shows and stops it.
 //  * Closing the window keeps Munshi running in the tray (the computer serves the phones while it is on); Quit is in the tray menu.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -24,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, RunEvent, WindowEvent,
 };
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -59,36 +57,10 @@ impl Settings {
     }
 }
 
-#[derive(Serialize, Clone)]
-struct LocalInfo {
-    port: u16,
-    secret: String,
-    encryption: String,
-    /// Present only on the run that created the database. The window must show it to the owner once.
-    recovery_key: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
+/// The shop server's first output line. Only the address of its local listener is needed here: phones are managed in the shop app.
+#[derive(Deserialize, Clone)]
 struct HubInfo {
     local_port: u16,
-    lan_port: Option<u16>,
-    #[serde(default)]
-    lan_error: String,
-    secret: String,
-    hub_id: String,
-    fingerprint: String,
-    check_code: String,
-}
-
-#[derive(Serialize, Clone)]
-struct HubStatus {
-    wanted: bool,
-    running: bool,
-    starting: bool,
-    info: Option<HubInfo>,
-    error: String,
-    restarts: u32,
-    log: String,
 }
 
 #[derive(Default)]
@@ -103,19 +75,10 @@ struct Hub {
     info: Option<HubInfo>,
     wanted: bool,
     starting: bool,
-    error: String,
-    restarts: u32,
     recent_restarts: Vec<Instant>,
 }
 
-#[derive(Default)]
-struct LocalDb {
-    service: Service,
-    info: Option<LocalInfo>,
-}
-
 struct AppState {
-    db: Mutex<LocalDb>,
     hub: Mutex<Hub>,
     home: Mutex<Option<tauri::Url>>,
 }
@@ -179,34 +142,6 @@ fn valid_cloud_url(url: &str) -> bool {
         }
         Err(_) => false,
     }
-}
-
-#[derive(Serialize)]
-struct SettingsView {
-    #[serde(flatten)]
-    settings: Settings,
-    effective_mode: String,
-    data_dir: String,
-}
-
-#[tauri::command]
-fn get_settings(app: AppHandle) -> SettingsView {
-    let settings = load_settings(&app);
-    let effective_mode = settings.mode().to_string();
-    SettingsView { settings, effective_mode, data_dir: data_dir(&app).map(|d| d.display().to_string()).unwrap_or_default() }
-}
-
-#[tauri::command]
-fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
-    settings.cloud_url = settings.cloud_url.trim().trim_end_matches('/').to_string();
-    if !settings.cloud_url.is_empty() && !valid_cloud_url(&settings.cloud_url) {
-        return Err("The address must look like https://munshi.example.com (no password, no extra parts). Plain http:// works only for localhost.".into());
-    }
-    if settings.mode == "remote" && settings.cloud_url.is_empty() {
-        return Err("Enter the address of the Munshi service, or choose \"This computer is the shop's server\".".into());
-    }
-    let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    fs::write(data_dir(&app)?.join("settings.json"), text).map_err(|e| e.to_string())
 }
 
 /// The shop server keeps an incident log, but it cannot write to it when it did not start. The app leaves one line for it to take in
@@ -324,66 +259,21 @@ fn launch_hub(app: &AppHandle) -> Result<HubInfo, String> {
     let state = app.state::<AppState>();
     let mut hub = state.hub.lock().unwrap();
     hub.starting = false;
-    match result {
-        Ok((service, value)) => match serde_json::from_value::<HubInfo>(value) {
-            Ok(info) => {
-                hub.service = service;
-                hub.info = Some(info.clone());
-                hub.error.clear();
-                Ok(info)
-            }
-            Err(_) => {
-                let mut service = service;
-                stop_service(&mut service);
-                hub.error = "The shop server answered something unexpected.".into();
-                Err(hub.error.clone())
-            }
-        },
-        Err(e) => {
-            hub.error = e.clone();
-            Err(e)
+    let (mut service, value) = result?;
+    match serde_json::from_value::<HubInfo>(value) {
+        Ok(info) => {
+            hub.service = service;
+            hub.info = Some(info.clone());
+            Ok(info)
+        }
+        Err(_) => {
+            stop_service(&mut service);
+            Err("The shop server answered something unexpected.".into())
         }
     }
 }
 
-fn hub_status_of(app: &AppHandle) -> HubStatus {
-    let log = data_dir(app).map(|d| d.join("shop-server.log").display().to_string()).unwrap_or_default();
-    let state = app.state::<AppState>();
-    let mut hub = state.hub.lock().unwrap();
-    let running = alive(&mut hub.service);
-    HubStatus { wanted: hub.wanted, running, starting: hub.starting, info: if running { hub.info.clone() } else { None }, error: hub.error.clone(), restarts: hub.restarts, log }
-}
-
-#[tauri::command]
-fn start_hub(app: AppHandle) -> Result<HubInfo, String> {
-    launch_hub(&app)
-}
-
-#[tauri::command]
-fn hub_status(app: AppHandle) -> HubStatus {
-    hub_status_of(&app)
-}
-
-#[tauri::command]
-fn restart_hub(app: AppHandle) -> Result<HubInfo, String> {
-    {
-        let state = app.state::<AppState>();
-        let mut hub = state.hub.lock().unwrap();
-        stop_service(&mut hub.service);
-        hub.info = None;
-    }
-    launch_hub(&app)
-}
-
-#[tauri::command]
-fn stop_hub(state: State<AppState>) {
-    let mut hub = state.hub.lock().unwrap();
-    hub.wanted = false;
-    stop_service(&mut hub.service);
-    hub.info = None;
-}
-
-/// Restarts the shop server if it stops by itself, at most 5 times in 10 minutes (then it waits for the owner to press Restart).
+/// Restarts the shop server if it stops by itself, at most 5 times in 10 minutes (then the launcher's Try again starts it).
 fn supervise(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(3));
@@ -398,11 +288,9 @@ fn supervise(app: AppHandle) {
                 hub.recent_restarts.retain(|t| t.elapsed() < Duration::from_secs(600));
                 if hub.recent_restarts.len() >= 5 {
                     hub.wanted = false;
-                    hub.error = "The shop server stopped several times. Press Restart, or send the log file to Munshi support.".into();
                     false
                 } else {
                     hub.recent_restarts.push(Instant::now());
-                    hub.restarts += 1;
                     true
                 }
             }
@@ -440,75 +328,24 @@ fn show_home(app: &AppHandle) {
     }
 }
 
-fn open_window(app: &AppHandle, label: &str, page: &str, title: &str, size: (f64, f64)) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(label) {
+/// The tray's shortcuts: bring the window forward on a page of the shop app (Phones, Records, Settings). If the shop server cannot
+/// be reached, the launcher page says why and offers Try again.
+fn show_page(app: &AppHandle, page: Option<&str>) {
+    if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
-        return window.set_focus().map_err(|e| e.to_string());
+        let _ = window.set_focus();
     }
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
-        .title(title)
-        .inner_size(size.0, size.1)
-        .min_inner_size(720.0, 520.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn open_devices(app: AppHandle) -> Result<(), String> {
-    open_window(&app, "devices", "devices.html", "Munshi: phones", (980.0, 760.0))
-}
-
-#[tauri::command]
-fn open_shop_data(app: AppHandle) -> Result<(), String> {
-    open_window(&app, "shop-data", "tables.html", "Munshi: shop data", (1100.0, 760.0))
-}
-
-// ------------------------------------------------------------------ the shop's own database
-#[tauri::command]
-fn start_local_db(app: AppHandle, state: State<AppState>) -> Result<LocalInfo, String> {
-    let mut db = state.db.lock().unwrap();
-    if alive(&mut db.service) {
-        if let Some(info) = db.info.clone() {
-            return Ok(LocalInfo { recovery_key: None, ..info });
-        }
+    if open_shop(app.clone(), page.map(str::to_string)).is_err() {
+        show_home(app);
     }
-    let shop_dir = data_dir(&app)?.join("shop");
-    let (service, value) = spawn_python(&app, "munshi_agent.localdb", &["--dir".to_string(), shop_dir.display().to_string()], "shop-data.log")?;
-    let info = LocalInfo {
-        port: value["port"].as_u64().ok_or("No port from the database service.")? as u16,
-        secret: value["secret"].as_str().ok_or("No secret from the database service.")?.to_string(),
-        encryption: value["encryption"].as_str().unwrap_or("unknown").to_string(),
-        recovery_key: value["recovery_key"].as_str().map(|s| s.to_string()),
-    };
-    db.service = service;
-    db.info = Some(LocalInfo { recovery_key: None, ..info.clone() }); // the recovery key is handed out once, here
-    Ok(info)
-}
-
-#[tauri::command]
-fn local_db_info(state: State<AppState>) -> Option<LocalInfo> {
-    let mut db = state.db.lock().unwrap();
-    if alive(&mut db.service) { db.info.clone() } else { None }
-}
-
-#[tauri::command]
-fn stop_local_db(state: State<AppState>) {
-    let mut db = state.db.lock().unwrap();
-    stop_service(&mut db.service);
-    db.info = None;
 }
 
 fn stop_everything(app: &AppHandle) {
     let state = app.state::<AppState>();
-    {
-        let mut hub = state.hub.lock().unwrap();
-        hub.wanted = false;
-        stop_service(&mut hub.service);
-    }
-    let mut db = state.db.lock().unwrap();
-    stop_service(&mut db.service);
+    let mut hub = state.hub.lock().unwrap();
+    hub.wanted = false;
+    stop_service(&mut hub.service);
 }
 
 fn main() {
@@ -519,11 +356,8 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .manage(AppState { db: Mutex::new(LocalDb::default()), hub: Mutex::new(Hub::default()), home: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![
-            get_settings, save_settings, open_shop, start_hub, hub_status, restart_hub, stop_hub, open_devices,
-            start_local_db, local_db_info, stop_local_db, open_shop_data
-        ])
+        .manage(AppState { hub: Mutex::new(Hub::default()), home: Mutex::new(None) })
+        .invoke_handler(tauri::generate_handler![open_shop])
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 if let Ok(url) = window.url() {
@@ -545,23 +379,10 @@ fn main() {
             let quit = MenuItem::with_id(app, "quit", "Quit Munshi (the shop's phones will stop working)", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &phones, &data, &settings, &quit])?;
             let mut tray = TrayIconBuilder::new().tooltip("Munshi is running").menu(&menu).on_menu_event(|app, event| match event.id.as_ref() {
-                "open" => {
-                    show_home(app);
-                    let _ = open_shop(app.clone(), None);
-                }
-                "phones" => {
-                    let _ = open_devices(app.clone());
-                }
-                "data" => {
-                    // On the shop's own server the tables are in the shop app (Records); the separate window is for remote mode.
-                    if load_settings(app).mode() == "server" {
-                        show_home(app);
-                        let _ = open_shop(app.clone(), Some("records".into()));
-                    } else {
-                        let _ = open_shop_data(app.clone());
-                    }
-                }
-                "settings" => show_home(app),
+                "open" => show_page(app, None),
+                "phones" => show_page(app, Some("settings/team")),
+                "data" => show_page(app, Some("records")),
+                "settings" => show_page(app, Some("settings")),
                 "quit" => {
                     stop_everything(app);
                     app.exit(0);

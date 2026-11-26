@@ -17,6 +17,7 @@ from .aiconfig import AIConfig, load_ai_config
 from . import shared_state
 from .api import AICONFIG, ASSISTANT, LIMITER, LOGS, MESSAGING, POS, SHOP, SPEECH, STORE, TELEMETRY, RateLimiter, add_routes
 from .agentproxy import AGENT_LLM, add_agent_proxy_routes
+from .relay import add_relay_routes
 from .posport import PosPort
 from .clientip import client_ip_middleware
 from .db import open_logs_database
@@ -153,6 +154,7 @@ def create_app(settings: Settings, store: Store | None = None, ai_config: AIConf
         # The AI proxy shop computers use, with the key that lives only on this server; and how an owner links one.
         app[AGENT_LLM] = LLMClient(config.primary, "agent")
         add_agent_proxy_routes(app)
+        add_relay_routes(app)
     if not cloud:                          # the shop's books, its reminders and its own tables live on the shop computer
         add_shop_routes(app)
         add_reminder_routes(app)

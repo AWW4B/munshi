@@ -1,5 +1,5 @@
-// The platform's two live parts: the support and pilot forms, and the printed release facts (batch, date, seal) read from
-// releases.json. Pages print "Not yet published" and stay correct with JavaScript off. Text is only ever set with textContent.
+// The site's two live parts: the support form, and the release facts and download buttons read from releases.json.
+// Pages say "Not published yet" and stay correct with JavaScript off. Text is only ever set with textContent.
 for (const form of document.querySelectorAll("form#support")) {
   const result = form.querySelector("#result");
   const button = form.querySelector("button[type=submit]");
@@ -44,11 +44,11 @@ fetch("/site/releases.json", { cache: "no-store" })
       fill(`[data-batch="${platform}"]`, release.version);
       if (release.date) fill(`[data-released="${platform}"]`, String(release.date));
       if (release.sha256) fill(`[data-seal="${platform}"]`, String(release.sha256));
+      for (const facts of document.querySelectorAll(`[data-facts="${platform}"]`)) facts.hidden = false;
       for (const notes of document.querySelectorAll(`[data-notes="${platform}"]`)) {
         if (!Array.isArray(release.notes) || !release.notes.length) continue;
         const list = document.createElement("ul");
-        list.className = "ticks";
-        for (const line of release.notes) { const li = document.createElement("li"); li.textContent = String(line); list.append(li); }
+                for (const line of release.notes) { const li = document.createElement("li"); li.textContent = String(line); list.append(li); }
         notes.replaceChildren(list);
       }
       if (table && SAFE_URL.test(release.url || "")) {
@@ -61,6 +61,4 @@ fetch("/site/releases.json", { cache: "no-store" })
         }
       }
     }
-    const none = document.getElementById("dl-none");
-    if (none && latest.size) none.hidden = true;
   });

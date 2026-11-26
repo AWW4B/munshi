@@ -9,17 +9,18 @@ import { shopLink, onShopPc } from "/common/shopstate.js";
 import { bindPalette, openPalette } from "/app/desktop/palette.js";
 
 const NAV = [
-  { id: "daybook", label: "Day Book", icon: "book" },
+  { id: "today", label: "Today", icon: "book" },
   { id: "ask", label: "Ask", icon: "ask" },
   { id: "customers", label: "Customers", icon: "customers" },
   { id: "money", label: "Money", icon: "money" },
   { id: "stock", label: "Stock", icon: "stock" },
-  { id: "reports", label: "Reports", icon: "reports" },
   { id: "records", label: "Records", icon: "list" },
 ];
-const SCREENS = [...NAV, { id: "settings", label: "Settings", icon: "settings" }, { id: "import", label: "Bring in records", icon: "upload" }];
-const VIEWS = { daybook: "daybook", today: "daybook", ask: "ask", customers: "customers", money: "money", stock: "stock", reports: "reports", settings: "settings", import: "import", records: "records" };
-const TITLES = { daybook: "Day Book", ask: "Ask", customers: "Customers", money: "Money", stock: "Stock", reports: "Reports", settings: "Settings", import: "Bring in records", records: "Records" };
+const SCREENS = [...NAV, { id: "settings", label: "Settings", icon: "settings" }];
+// Which page module an address loads, and which sidebar item it lights up. Reports are the period tabs of Today; Import is part of Records.
+const VIEWS = { today: "daybook", daybook: "daybook", reports: "daybook", ask: "ask", customers: "customers", money: "money", stock: "stock", records: "records", import: "records", settings: "settings" };
+const ACTIVE = { daybook: "today", reports: "today", import: "records" };
+const TITLES = { daybook: "Today", ask: "Ask", customers: "Customers", money: "Money", stock: "Stock", settings: "Settings", records: "Records" };
 const STATUS_EVERY_MS = 30_000;
 
 export function startDesktop(root, ctx) {
@@ -45,6 +46,8 @@ export function startDesktop(root, ctx) {
     serverLight.setAttribute("aria-label", text);
   }
   let status = { shopComputer: { online: Boolean(shop?.online) }, approvals: 0, phonesWaiting: null, checkedAt: null };
+  // On the shop computer "online" means Munshi can read its POS; elsewhere it means the shop computer answers.
+  const linked = () => (onShopPc() && status.pos ? status.pos.state === "ok" : status.shopComputer.online);
   let statusError = false;
   let current = null;
   let cleanup = null;
@@ -99,7 +102,7 @@ export function startDesktop(root, ctx) {
       return;
     }
 
-    const online = status.shopComputer.online;
+    const online = linked();
     const side = h("aside", { class: "dx-side" },
       h("div", { class: "brand dx-brand" }, brandMark(), h("span", { class: "dx-label" }, "Munshi"), serverLight),
       h("div", { class: "dx-shop" },
@@ -117,7 +120,8 @@ export function startDesktop(root, ctx) {
   }
 
   function markCurrent() {
-    const name = current ? VIEWS[current.segments[0]] ?? "daybook" : null;
+    const first = current?.segments[0];
+    const name = current ? ACTIVE[first] ?? first : null;
     for (const [key, { a }] of links) {
       if (key === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
@@ -136,9 +140,12 @@ export function startDesktop(root, ctx) {
   let lastUrgent = "";
   function paintStrip() {
     const items = [];
-    if (!isCloud && !status.shopComputer.online) {
+    const pos = status.pos;
+    if (!isCloud && onShopPc() && pos?.state === "error") {
+      items.push({ key: "pos", tone: "owed", glyph: "alert", text: t("Munshi could not read your POS: {message}", { message: pos.message || "" }), action: [t("Check POS"), () => go("settings/data")] });
+    } else if (!isCloud && !linked()) {
       items.push({ key: "offline", tone: "owed", glyph: "alert", text: shopLink.banner(),
-        action: onShopPc() ? [t("Connect POS"), () => { location.hash = "#/settings/pos"; }] : [t("Check again"), () => checkStatus(true)] });
+        action: onShopPc() ? [t("Connect POS"), () => go("settings/data")] : [t("Check again"), () => checkStatus(true)] });
     }
     if (status.approvals) {
       items.push({ key: "approvals", tone: "alert", glyph: "pause", text: status.approvals === 1 ? t("1 entry is waiting for approval.") : t("{n} entries are waiting for approval.", { n: status.approvals }),
@@ -146,13 +153,13 @@ export function startDesktop(root, ctx) {
     }
     if (status.phonesWaiting) {
       items.push({ key: "phones", tone: "alert", glyph: "phone", text: status.phonesWaiting === 1 ? t("A phone is waiting to be allowed.") : t("{n} phones are waiting to be allowed.", { n: status.phonesWaiting }),
-        action: [t("Open Phones on the desktop app"), null] });
+        action: [t("Allow or deny"), () => go("settings/team")] });
     }
     if (statusError) items.push({ key: "status", tone: "alert", glyph: "info", text: t("Munshi could not check the shop's status just now."), action: [t("Check again"), () => checkStatus(true)] });
 
     strip.replaceChildren(...items.map((i) => h("div", { class: `dx-alert tone-${i.tone}`, dataset: { key: i.key } },
       icon(i.glyph, 18), h("p", null, i.text),
-      i.action && (i.action[1] ? h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: i.action[1] }, i.action[0]) : h("small", null, i.action[0])))));
+      i.action && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: i.action[1] }, i.action[0]))));
     const urgent = items.map((i) => i.key).join(",");
     if (urgent !== lastUrgent && items.length) announcer.textContent = items.map((i) => i.text).join(" ");
     lastUrgent = urgent;
@@ -166,7 +173,7 @@ export function startDesktop(root, ctx) {
         h("button", { class: "dx-status-btn", type: "button", onclick: () => setLang(getLang() === "ur" ? "en" : "ur") }, icon("globe", 14), getLang() === "ur" ? "English" : "اردو"));
       return;
     }
-    const online = status.shopComputer.online;
+    const online = linked();
     statusBar.replaceChildren(
       h("span", { class: "dx-status-item" }, icon(online ? "monitor" : "alert", 14), shopLink.short(online)),
       status.checkedAt && h("span", { class: "dx-status-item" }, icon("clock", 14), t("Checked at {time}", { time: timeText(status.checkedAt, getLang()) })),
@@ -180,10 +187,10 @@ export function startDesktop(root, ctx) {
     checkServer();
     try {
       const r = await data.status();
-      const wasOnline = status.shopComputer.online;
+      const wasOnline = linked();
       status = r.data;
       statusError = false;
-      if (wasOnline !== status.shopComputer.online) paintSide();
+      if (wasOnline !== linked()) paintSide();
       else paintBadges();
     } catch (error) {
       if (error?.status === 401) return;
@@ -191,7 +198,7 @@ export function startDesktop(root, ctx) {
     }
     paintStrip();
     paintStatusBar();
-    if (announce && !statusError && status.shopComputer.online) announcer.textContent = shopLink.short(true);
+    if (announce && !statusError && linked()) announcer.textContent = shopLink.short(true);
   }
 
   /* ---------- Pages ---------- */
@@ -210,7 +217,7 @@ export function startDesktop(root, ctx) {
       }
     }
     const first = route.segments[0];
-    if (!first || first === "today") { go("daybook", { replace: true }); return; }
+    if (!first) { go("today", { replace: true }); return; }
     const name = VIEWS[first] ?? "daybook";
     markCurrent();
     const sub = { segments: route.segments.slice(1), query: route.query };
@@ -277,7 +284,9 @@ export function startDesktop(root, ctx) {
   const onVisible = () => { if (!isCloud && document.visibilityState === "visible") checkStatus(); };
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("munshi:changed", changedElsewhere);
+  const onPhones = () => checkStatus();
   window.addEventListener("munshi:lang", relabel);
+  window.addEventListener("munshi:phones", onPhones);
   const unbindPalette = isCloud ? () => {} : bindPalette(ctx, SCREENS);
   const stopRoute = onRoute(render);
 
@@ -286,5 +295,6 @@ export function startDesktop(root, ctx) {
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("munshi:changed", changedElsewhere);
     window.removeEventListener("munshi:lang", relabel);
+    window.removeEventListener("munshi:phones", onPhones);
   };
 }

@@ -21,7 +21,8 @@ export default async function stock(page, route, ctx) {
 
   await loadInto(panel, ctx, () => data.stock(), ({ data: s }) => {
     const byName = new Map(s.items.map((p) => [p.name, p]));
-    if (!s.items.length) return stateBlock({ kind: "empty", title: t("No products yet"), body: t("Products appear here from your POS.") });
+    if (!s.items.length) return stateBlock({ kind: "empty", title: t("No products yet"), body: t("Products appear here from your POS."),
+      action: ctx.isOwner && h("button", { class: "btn btn-secondary", type: "button", onclick: () => go("settings/connections") }, t("Set up"), icon("arrow-right", 14)) });
     if (active === "low") return lowPanel(s.low.rows, byName);
     if (active === "expiring") return expiringPanel(s.expiring.rows, byName);
     return allPanel(s.items);
@@ -50,7 +51,6 @@ export default async function stock(page, route, ctx) {
         { key: "share", label: t("Against reorder level"), head: h("span", { class: "th-stack" }, t("Against reorder level"), h("span", { class: "scale-caption" }, h("bdi", { dir: "ltr" }, `0 – ${times(scale)}`))),
           sort: (r) => r.quantity / (r.low_stock_level || 1), cell: (r) => levelMeasure(r.quantity, r.low_stock_level || 1, scale) },
         { key: "level", label: t("Reorder at"), num: true, sort: (r) => r.low_stock_level, hideBelow: "md", cell: (r) => h("span", { class: "figure muted" }, numberText(r.low_stock_level)) },
-        { key: "act", label: "", cell: () => ctx.canWrite && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async () => (await import("../entry.js")).openEntry(ctx, { type: "purchase" }) }, t("Record a purchase")) },
       ],
     });
     return h("div", { class: "stack-lg" }, say({ sentence }), table.el,
@@ -117,7 +117,9 @@ export default async function stock(page, route, ctx) {
               { key: "left", label: t("Left"), num: true, sort: (b) => b.left, cell: (b) => h("span", { class: "figure" }, numberText(b.left)) },
             ] }).el, h("p", { class: "hint" }, t("Sell the batch that expires first.")))
           : h("p", { class: "muted" }, t("No dated batches for this product.")),
-        ctx.canWrite && h("div", null, h("button", { class: "btn btn-secondary", type: "button", onclick: () => adjust(p, dlg) }, icon("edit", 18), t("Correct the stock count")))),
+        ctx.canWrite && h("div", { class: "row" },
+          h("button", { class: "btn btn-secondary", type: "button", onclick: () => adjust(p, dlg) }, icon("edit", 18), t("Correct the stock count")),
+          h("button", { class: "btn btn-quiet", type: "button", onclick: async () => { dlg.close(); (await import("../entry.js")).openEntry(ctx, { type: "purchase" }); } }, icon("plus", 18), t("Record a purchase")))),
     });
   }
 

@@ -43,7 +43,7 @@ export function friendlyError(error) {
     case 402: return { title: t("Question limit reached"), body: t("Your plan's monthly questions are used up. Ask the Munshi team to raise it."), retry: false };
     case 429: return { title: t("Slow down a little"), body: t("Wait a minute and ask again."), retry: true };
     case 503: return onShopPc()
-      ? { title: t("Your POS is not connected"), body: t("Connect it in Settings, under Shop data & POS, to ask about sales and stock."), retry: false, offline: true }
+      ? { title: t("Your POS is not connected"), body: t("Connect it in Settings, under Data, to ask about sales and stock."), retry: false, offline: true }
       : { title: t("Your shop computer is offline"), body: t("Make sure it is switched on and connected to the internet."), retry: true, offline: true };
     case 502: case 504: return { title: t("The shop computer did not answer"), body: t("Please try again in a moment."), retry: true, offline: true };
     default: return { title: t("Something went wrong"), body: error.message, retry: true };

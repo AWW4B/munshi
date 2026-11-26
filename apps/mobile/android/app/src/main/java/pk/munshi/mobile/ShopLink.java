@@ -308,20 +308,27 @@ final class ShopLink {
         List<String> tried = new ArrayList<>();
         for (String address : addresses()) {
             tried.add(address);
-            JSONObject ok = tryAddress(address);
+            JSONObject ok = tryAddress(address, false);
             if (ok != null) return ok;
         }
         for (String address : discover()) {
             if (tried.contains(address)) continue;
-            JSONObject ok = tryAddress(address);
+            JSONObject ok = tryAddress(address, false);
             if (ok != null) return ok;
         }
-        throw new ShopLinkError("offline");
+        // Not on the shop Wi-Fi: through the Munshi cloud, over a loopback port (RelayTunnel). The pin and client certificate still apply.
+        if (tunnel == null) tunnel = new RelayTunnel(hubId());
+        tunnel.lastClose = 0;
+        JSONObject ok = tryAddress("127.0.0.1:" + tunnel.port(), true);
+        if (ok != null) return ok;
+        throw new ShopLinkError(tunnel.lastClose == RelayTunnel.HUB_OFFLINE ? "hub_offline" : "offline");
     }
 
-    private JSONObject tryAddress(String address) throws Exception {
+    private RelayTunnel tunnel;
+
+    private JSONObject tryAddress(String address, boolean viaInternet) throws Exception {
         try {
-            Reply hello = request(address, fingerprint(), "GET", "/v1/hub/hello", null, false, false, 2500);
+            Reply hello = request(address, fingerprint(), "GET", "/v1/hub/hello", null, false, false, viaInternet ? 10000 : 2500);
             if (!hubId().equals(hello.body.optString("hub_id"))) return null;
             if (!hello.body.optBoolean("paired", false)) {
                 String status = hello.body.optString("device_status", "");
@@ -331,10 +338,11 @@ final class ShopLink {
                 }
                 throw new ShopLinkError("This phone is paused. Ask the shop owner.");
             }
-            remember(address);
+            if (!viaInternet) remember(address);        // a loopback port changes every run: never kept
             if (!hello.body.optString("business").isEmpty()) prefs.edit().putString("business", hello.body.optString("business")).apply();
             JSONObject out = describe();
             out.put("url", "https://" + address + "/app/");
+            out.put("via", viaInternet ? "internet" : "wifi");
             return out;
         } catch (ShopLinkError e) {
             throw e;

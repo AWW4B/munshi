@@ -25,6 +25,7 @@ that the agent may send so the model can phrase an answer -- and how that is kep
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -236,6 +237,31 @@ async def agent_code(request: web.Request) -> web.Response:
     return web.json_response({"code": code, "shop_id": shop["id"], "expires_in_hours": 24})
 
 
+# ---------------------------------------------------------------------------- a team member added from a shop computer
+async def team_member(request: web.Request) -> web.Response:
+    """A shop computer redeemed an invitation: create that person on the server (it holds every password) in the agent's own shop."""
+    agent = await _authenticate(request)
+    if isinstance(agent, web.Response):
+        return agent
+    if not await request.app[LIMITER].allow(f"agent-team:{agent['id']}", 20, 3600):
+        return _error(429, "Too many team members added. Wait a while.")
+    from .account import ROLE_IDS
+    from .security import MAX_USERNAME_LENGTH, MIN_PASSWORD_LENGTH, hash_password
+
+    body, store = await _json_body(request), request.app[STORE]
+    username, password, role = str(body.get("username", "")).strip(), str(body.get("password", "")), str(body.get("role", ""))
+    if not 3 <= len(username) <= MAX_USERNAME_LENGTH or len(password) < MIN_PASSWORD_LENGTH:
+        return _error(400, f"Username must be 3-{MAX_USERNAME_LENGTH} characters and the password at least {MIN_PASSWORD_LENGTH}.")
+    if role not in ROLE_IDS.values():
+        return _error(400, "That role cannot be given to a team member.")
+    if store.user_by_username(username):
+        return _error(409, "That username is taken.")
+    created = store.create_user(agent["tenant_id"], username, await asyncio.to_thread(hash_password, password), role)
+    store.set_user_profile(created["id"], str(body.get("phone") or "") or None, str(body.get("name", "")).strip()[:80] or None)
+    store.audit("team.join", {"user_id": created["id"], "role": role, "via": "shop-computer"}, actor_id=created["id"], tenant_id=agent["tenant_id"])
+    return web.json_response({"user_id": created["id"], "username": username, "role": role}, status=201)
+
+
 def add_agent_proxy_routes(app: web.Application) -> None:
     _usage_store(app).extend(SCHEMA)
     r = app.router
@@ -244,4 +270,5 @@ def add_agent_proxy_routes(app: web.Application) -> None:
     r.add_post("/api/agent/enroll", enroll_agent)
     r.add_post("/api/agent/chat", chat)
     r.add_post("/api/agent/logs", logs)
+    r.add_post("/api/agent/team/member", team_member)
     r.add_post("/api/shop/agent-code", agent_code)

@@ -25,12 +25,12 @@ def test_registration_in_the_shared_login_is_gated_on_the_desktop_runtime():
 
 
 def test_the_console_login_is_neutral_and_cannot_register():
-    login, admin = text(STATIC / "app" / "login.js"), text(STATIC / "admin" / "main.js")
-    assert 'console: true, allowedRoles: OPERATOR_ROLES' in admin and 'const OPERATOR_ROLES = ["staff", "admin"]' in admin
-    for forbidden in ("This console is for", "Shop owners use the app", "for Munshi staff"):
+    login, admin, console = text(STATIC / "app" / "login.js"), text(STATIC / "admin" / "main.js"), text(STATIC / "admin" / "console.js")
+    assert 'title: "Munshi", login: (u, p) => api.login(u, p, { allowedRoles: OPERATOR_ROLES })' in admin and 'const OPERATOR_ROLES = ["staff", "admin"]' in admin
+    for forbidden in ("This console is for", "Shop owners use the app", "for Munshi staff", "For Munshi staff", "Staff console\", note"):
         assert forbidden not in admin and forbidden not in login, forbidden
     assert "<title>Munshi</title>" in text(STATIC / "admin" / "index.html")
-    assert 'isConsole ? t("Wrong username or password.")' in login
+    assert 'isConsole ? t("Wrong username or password.")' in login and 'err.status === 401 ? "Wrong username or password."' in console
     assert "signup" not in admin.lower() and "register" not in admin.lower()
 
 
@@ -65,12 +65,7 @@ def test_the_desktop_first_page_has_nothing_to_configure_and_opens_munshi_straig
         assert forbidden not in page, forbidden
     assert 'invoke("open_shop", { page: null })' in script and "openMunshi();" in script       # it opens the shared login and signup by itself
     assert "fetch(" not in script and "/api/auth/signup" not in script                         # the launcher cannot reach the server (its CSP forbids it); the web UI does
-    assert "developer.html" not in page and "developer.html" not in script.replace("is developer.html: nothing links to it", "")
-
-
-def test_the_old_desktop_launcher_survives_only_as_a_developer_page():
-    page = text(APPS / "desktop" / "ui" / "developer.html")
-    assert 'src="developer.js"' in page and 'name="mode"' in page and (APPS / "desktop" / "ui" / "developer.js").is_file()
+    assert not (APPS / "desktop" / "ui" / "developer.html").exists() and not (APPS / "desktop" / "ui" / "tables.html").exists()
 
 
 def test_the_desktop_uses_the_built_in_cloud_address_unless_a_developer_set_up_a_local_server():
@@ -142,7 +137,7 @@ def test_on_the_shop_computer_offline_means_no_pos_not_no_internet():
     shell, ui = text(STATIC / "app" / "desktop" / "shell.js"), text(STATIC / "app" / "desktop" / "ui.js")
     for source in (shell, ui):
         assert 't("Your shop computer is offline' not in source and 't("Shop computer offline")' not in source
-    assert 'onShopPc() ? [t("Connect POS"), () => { location.hash = "#/settings/pos"; }]' in shell          # and the banner leads to where it is fixed
+    assert 'onShopPc() ? [t("Connect POS"), () => go("settings/data")]' in shell                           # and the banner leads to where it is fixed
     answer = text(STATIC / "common" / "answer.js")
     assert 'case 503: return onShopPc()' in answer and 't("Your POS is not connected")' in answer
 

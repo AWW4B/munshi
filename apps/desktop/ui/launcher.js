@@ -1,7 +1,7 @@
 // Munshi Desktop's first page. A shop owner has nothing to choose or type here: the app opens the Munshi login and signup straight
 // away. Where the service lives is built into the app (BUILD_CLOUD_URL in src-tauri/src/main.rs), and the screens that follow are the
-// same ones the phone uses. The earlier launcher, with the server settings, is developer.html: nothing links to it.
-import { invoke } from "./common.js";
+// same ones the phone uses. A developer points the app at a source folder with scripts/dev-desktop.ps1, not here.
+const { invoke } = window.__TAURI__.core;
 
 const $ = (id) => document.getElementById(id);
 

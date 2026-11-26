@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<title>Help: Munshi</title>
+<meta name="description" content="Connect your POS, keep your own tables, set up your team, fix common problems, or write to us.">
+<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="ur" href="/ur/help">
+<link rel="preload" href="/common/fonts/sourcesans3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/common/tokens.css">
+<link rel="stylesheet" href="/common/base.css">
+<link rel="stylesheet" href="/site/assets/site.css">
+</head>
+<body class="pg-help">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="/"><img src="/app/icon.svg" alt="" width="28" height="28"><b>Munshi</b></a>
+  <nav aria-label="Main"><a href="/download">Download</a><a href="/help" aria-current="page">Help</a></nav>
+  <div class="actions"><a class="lang" href="/ur/help" hreflang="ur" lang="ur">اردو</a><a class="btn" href="/admin/">Login</a></div>
+</div></header>
+<main id="main">
+
+<header class="page-head wrap"><h1>Help</h1><p class="lead">Installing and pairing a phone are on the download page. The rest is here.</p></header>
+<div class="wrap"><nav class="toc" aria-label="On this page"><a href="#pos">Connect your POS</a><a href="#records">Your own tables</a><a href="#team">Team and approvals</a><a href="#trouble">Problems</a><a href="#contact">Write to us</a><a href="/download#install">Install</a><a href="/download#pair">Pair a phone</a></nav></div>
+<section class="wrap guide" id="pos"><h2>Connect your POS</h2><ol class="steps"><li><h3>Start the connector</h3><p>A technician starts the POS connector on the computer that holds the POS. It opens a setup screen on that computer only.</p></li><li><h3>Allow the search</h3><p>The connector looks for the POS database only after you press Allow once.</p></li><li><h3>Allow each read</h3><p>Every step shows what it will read. Nothing is read without your Allow once, and an approval expires after 60 seconds.</p></li><li><h3>Ask</h3><p>Balances, sales, stock and expiry now come from your POS, read-only. NexoPOS is read today; other POS systems go through discovery.</p></li></ol></section>
+<section class="wrap guide" id="records"><h2>Keep your own tables</h2><ol class="steps"><li><h3>Make a table</h3><p>Open Records, then New table. Build it with Munshi (a few questions), start from a CSV file, or set it up yourself.</p></li><li><h3>Check the proposal</h3><p>Change names, kinds and options before anything is created.</p></li><li><h3>Add rows</h3><p>Each kind is checked as you type: text, whole number, number, amount (Rs), date, yes/no, options.</p></li><li><h3>Back it up</h3><p>The owner can download a backup. It opens only with the recovery key. Tables live on the shop computer; Munshi&#x27;s online service never holds them.</p></li></ol></section>
+<section class="wrap guide" id="team"><h2>Team, roles and approvals</h2><ol class="steps"><li><h3>Invite someone</h3><p>Settings, Team, Invite someone. Give them the one-time code; it works for 7 days.</p></li><li><h3>Pick a role</h3><p>Owner: everything. Accountant: records and checks entries, designs Records tables. Salesman: records sales and payments. Viewer: looks and asks.</p></li><li><h3>Set the approval limit</h3><p>Entries above it, recorded by anyone but the owner, wait for the owner to approve.</p></li><li><h3>Set an owner PIN</h3><p>It is asked before changing a credit limit or deleting data. The server checks every permission; hiding a button is never the only protection.</p></li></ol></section>
+<section class="wrap guide" id="trouble"><h2>When something does not work</h2><ol class="steps"><li><h3>The phone says it cannot reach the shop computer</h3><p>Check that both are on the same Wi-Fi, that the shop computer is on, and that Munshi is allowed on private networks.</p></li><li><h3>POS figures say the shop computer is offline</h3><p>In the Desktop setup the POS connector is not linked yet. Entries, payments and Records still work.</p></li><li><h3>The microphone does not work</h3><p>Allow the microphone when asked, or type instead. Every screen works without voice.</p></li></ol></section>
+<section class="wrap guide" id="contact"><h2>Write to us</h2><p class="lead">A question, a problem, or you want to join the pilot. We reply on the contact you give.</p><form id="support" class="form" data-lang="en" data-sending="Sending…" data-thanks="Thank you. We have your message. Your reference is {ref}." data-error="That did not send. Please check the form and try again.">
+  <label for="s-name">Your name</label><input id="s-name" name="name" required maxlength="80" autocomplete="name">
+  <label for="s-contact">Email or phone number</label><input id="s-contact" name="contact" required maxlength="120" autocomplete="email" dir="ltr">
+  <label for="s-topic">What is it about?</label><select id="s-topic" name="topic"><option value="question">A question</option><option value="problem">Something is not working</option><option value="billing">Billing</option><option value="other">Joining the pilot, or something else</option></select>
+  <label for="s-message">How can we help?</label><textarea id="s-message" name="message" required minlength="10" maxlength="2000" rows="6"></textarea>
+  <div class="hp" aria-hidden="true"><label for="s-website">Website</label><input id="s-website" name="website" tabindex="-1" autocomplete="off"></div>
+  <button class="btn primary" type="submit">Send</button>
+  <p class="hint">We use what you send only to answer you.</p><p id="result" role="status"></p>
+</form></section>
+</main>
+<footer class="foot"><div class="wrap foot-row">
+  <span>© Munshi</span>
+  <nav aria-label="Legal"><a href="/help#contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+</div></footer>
+<script src="/site/assets/site.js" defer></script>
+</body>
+</html>

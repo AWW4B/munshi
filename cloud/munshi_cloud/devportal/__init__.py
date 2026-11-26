@@ -59,7 +59,6 @@ def setup(app: web.Application) -> None:
     r.add_get("/api/dev/users", handlers.users_list)
     r.add_post("/api/dev/users", handlers.users_create)
     r.add_post("/api/dev/users/{user_id}/active", handlers.users_active)
-    r.add_get("/api/dev/stream", handlers.stream)
 
     async def page(request: web.Request) -> web.FileResponse:
         if not ip_allowed(request.remote):

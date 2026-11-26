@@ -1,7 +1,6 @@
 // Desktop-only building blocks: page header, loading with honest states, section heads, shared buttons.
 import { h, icon, skeleton, toast, openDialog, field, setBusy, initials, fmtMoney, moneyEl, fmtDate } from "/common/lib.js";
 import { t } from "/common/i18n.js";
-import { shopLink } from "/common/shopstate.js";
 import { actionErrorText, friendlyError } from "/common/answer.js";
 import { stateBlock, stamp, measure, measureKey } from "/common/visual.js";
 import { niceMax } from "/common/scale.js";
@@ -40,13 +39,10 @@ export async function loadInto(host, ctx, load, render, { lines = 5, what } = {}
   }
 }
 
-/** When the POS could not be read but Munshi's own rows still came back: say so above them. */
+/** When the POS could not be read but Munshi's own rows still came back: one quiet line above them, never a page of its own. */
 export function partialNote(pos) {
   if (!pos || pos.state === "ok") return null;
-  return h("div", { class: "note tone-alert", role: "status" }, icon("alert", 16),
-    h("p", null, pos.state === "offline"
-      ? shopLink.note()
-      : t("The POS could not be read just now, so this shows only what was recorded in Munshi.")));
+  return h("p", { class: "quiet-line", role: "status" }, icon("info", 14), pos.message || t("The POS could not be read just now, so this shows only what was recorded in Munshi."));
 }
 
 export function sectionHead(title, { action, sub } = {}) {

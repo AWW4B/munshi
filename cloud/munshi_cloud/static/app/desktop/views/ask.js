@@ -7,7 +7,7 @@ import { measure, money } from "/common/visual.js";
 import { canListenAny, canRecord, canSpeak, listen, recordAudio, speak, stopSpeaking } from "/common/voice.js";
 import { actionErrorText, cellText, label, spokenText, friendlyError } from "/common/answer.js";
 import { resultToast } from "/common/data.js";
-import { pageHead } from "../ui.js";
+import { pageHead, actionButton } from "../ui.js";
 
 const ROWS_SHOWN = 8;
 
@@ -206,12 +206,12 @@ export default async function ask(page, route, ctx) {
     const explanation = h("div", { class: "explanation", hidden: true });
     const actions = h("div", { class: "answer-actions" },
       canSpeak && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => speak(spokenText(msg), speechLang()) }, icon("speaker", 16), t("Listen")),
-      hasRows && h("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: async (e) => {
+      hasRows && actionButton(t("Explain"), "info", async () => {
         const r = await data.explain("rows", explainText(msg));
         explanation.replaceChildren(icon("info", 16), h("p", null, r.data.text));
         explanation.hidden = false;
         speak(r.data.text, speechLang());
-      } }, icon("info", 16), t("Explain")),
+      }, { small: true }),
       hasRows && h("button", { class: "btn btn-quiet btn-sm", type: "button", onclick: () => downloadText("munshi-answer.csv", toCsv(msg.columns.map(label), msg.rows.map((r) => r.map((v, i) => cellText(v, msg.column_types?.[i]))))) }, icon("download", 16), t("Download")));
 
     return h("div", { class: "answer" },

@@ -12,6 +12,7 @@ from aiohttp import web
 from ..aiconfig import for_shop_computer, load_ai_config
 from .. import cloudauth
 from ..app import Settings, create_app
+from .relay_client import RelayClient
 from .server import DISCOVERY_PORT, Discovery, HubState, install
 from .tls import check_code
 
@@ -25,6 +26,7 @@ class RunningHub:
     state: HubState
     local_port: int
     discovery: object | None = None
+    relay: RelayClient | None = None
 
     def info(self) -> dict:
         fp = self.state.tls.server_fingerprint()
@@ -32,6 +34,8 @@ class RunningHub:
                 "secret": self.state.secret, "hub_id": self.state.hub_id, "fingerprint": fp, "check_code": check_code(fp)}
 
     async def stop(self) -> None:
+        if self.relay is not None:
+            await self.relay.stop()
         if self.discovery is not None:
             self.discovery.close()
         await self.runner.cleanup()
@@ -46,6 +50,8 @@ async def start(directory: str | Path, *, lan: bool = True, lan_host: str = "0.0
     if auth_url:        # accounts live on the Munshi server: this computer signs people in through it and never keeps a password
         cloudauth.install(app, auth_url)
     install(app, state)
+    relay = RelayClient(directory, state)
+    app.middlewares.insert(0, relay.no_pairing_over_relay)      # before the guard: relayed phones may not pair
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     local = web.TCPSite(runner, "127.0.0.1", 0)
@@ -69,6 +75,9 @@ async def start(directory: str | Path, *, lan: bool = True, lan_host: str = "0.0
     else:
         state.lan_error = "Phones are turned off on this computer."
     running = RunningHub(app=app, runner=runner, state=state, local_port=local_port)
+    if state.lan_listening:
+        running.relay = relay
+        await relay.start()
     if lan and discovery and state.lan_listening:
         try:
             transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(lambda: Discovery(state), local_addr=(lan_host, DISCOVERY_PORT))

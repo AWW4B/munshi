@@ -7,8 +7,7 @@ from conftest import FakeLLM
 from harness import make_env  # noqa: F401  (fixture)
 from munshi_cloud.api import STORE
 
-PAGES = ["", "apps", "app-desktop", "app-mobile", "app-connector", "app-shopapp", "downloads", "docs", "docs-install", "docs-pair", "docs-pos",
-         "docs-records", "docs-access", "docs-help", "integrations", "updates", "support", "privacy", "terms"]
+PAGES = ["", "download", "help", "privacy", "terms"]
 
 
 async def get(env, path):
@@ -35,7 +34,7 @@ async def test_every_public_page_is_served_in_both_languages_with_the_security_h
 
 async def test_all_links_between_pages_work_and_the_language_switch_stays_on_the_same_page(site):
     seen = set()
-    for start in ("/", "/ur/", "/apps", "/docs", "/ur/support", "/ur/app-desktop"):
+    for start in ("/", "/ur/", "/download", "/help", "/ur/help", "/ur/download"):
         _, text, _ = await get(site, start)
         for href in re.findall(r'href="(/[^"#]*)"', text):
             if href in seen:
@@ -43,19 +42,28 @@ async def test_all_links_between_pages_work_and_the_language_switch_stays_on_the
             seen.add(href)
             if href.startswith("/api/"):
                 continue
-            async with site.http.get(site.url + href) as r:         # fonts and icons are binary: only the status matters here
+            async with site.http.get(site.url + href, allow_redirects=False) as r:         # fonts and icons are binary: only the status matters here
                 assert r.status == 200, f"{start} links to {href} which answered {r.status}"
-    assert {"/apps", "/ur/apps", "/admin/", "/downloads", "/docs", "/docs-install", "/support", "/privacy", "/terms", "/ur/", "/app-desktop"} <= seen
-    _, en, _ = await get(site, "/docs-pair")
-    _, ur, _ = await get(site, "/ur/docs-pair")
-    assert 'href="/ur/docs-pair" hreflang="ur"' in en and 'href="/docs-pair" hreflang="en"' in ur
+    assert {"/download", "/ur/download", "/help", "/ur/help", "/admin/", "/privacy", "/terms", "/ur/"} <= seen
+    _, en, _ = await get(site, "/help")
+    _, ur, _ = await get(site, "/ur/help")
+    assert 'href="/ur/help" hreflang="ur"' in en and 'href="/help" hreflang="en"' in ur
+    _, ur_home, _ = await get(site, "/ur/")
+    assert 'href="/" hreflang="en"' in ur_home
 
 
-async def test_the_old_features_address_moves_to_apps(site):
-    async with site.http.get(site.url + "/features", allow_redirects=False) as r:
-        assert r.status == 301 and r.headers["Location"] == "/apps"
-    async with site.http.get(site.url + "/ur/features", allow_redirects=False) as r:
-        assert r.status == 301 and r.headers["Location"] == "/ur/apps"
+OLD = {"features": "/", "apps": "/", "app-shopapp": "/", "app-desktop": "/download", "app-mobile": "/download#android", "app-connector": "/help#pos", "downloads": "/download",
+       "updates": "/download#releases", "docs": "/help", "docs-install": "/download#install", "docs-pair": "/download#pair", "docs-pos": "/help#pos",
+       "docs-records": "/help#records", "docs-access": "/help#team", "docs-help": "/help#trouble", "integrations": "/help#pos", "support": "/help#contact"}
+
+
+async def test_every_old_address_moves_to_where_its_content_lives_now(site):
+    for old, new in OLD.items():
+        for prefix in ("", "/ur"):
+            async with site.http.get(site.url + f"{prefix}/{old}", allow_redirects=False) as r:
+                want = prefix + new if new != "/" or not prefix else "/ur/"
+                assert r.status == 301 and r.headers["Location"] == want, (prefix, old, r.status, r.headers.get("Location"))
+    assert (await get(site, "/downloads/Munshi-Setup.exe"))[0] == 404          # the file route is unchanged
 
 
 async def test_the_only_way_in_is_one_login_button_to_the_staff_console(site):
@@ -71,8 +79,8 @@ async def test_the_only_way_in_is_one_login_button_to_the_staff_console(site):
             assert hrefs.count("/admin/") == 1, f"{path}: exactly one link to the console, found {hrefs.count('/admin/')}"
             assert not [h for h in hrefs if h.startswith(("/app/", "/ur/app/", "/dev/", "/team", "/ur/team")) and h != "/app/icon.svg"], path
             assert "/dev/" not in text and "/api/admin" not in text, path
-            if page in ("", "apps", "app-desktop", "downloads", "docs", "integrations", "updates", "support", "privacy", "terms") and not prefix:
-                assert "password" not in text.lower().replace("hashed password", ""), path
+            if not prefix:
+                assert 'type="password"' not in text, path        # no sign-in form
 
 
 async def test_there_is_no_sign_in_page_any_more_and_the_old_address_goes_to_the_console(site):
@@ -227,16 +235,17 @@ def test_the_static_export_is_a_complete_data_free_folder(tmp_path):
     spec.loader.exec_module(module)
     out = tmp_path / "site"
     files = module.export(out, "https://api.example.com", "https://console.example.com")
-    for needed in ("index.html", "apps.html", "app-desktop.html", "docs-install.html", "support.html", "ur/index.html", "ur/support.html", "_headers", "robots.txt", "site/assets/site.js", "site/assets/site.css",
+    for needed in ("index.html", "download.html", "help.html", "ur/index.html", "ur/help.html", "_headers", "_redirects", "robots.txt", "site/assets/site.js", "site/assets/site.css",
                    "site/releases.json", "common/tokens.css", "common/base.css", "app/icon.svg"):
         assert needed in files and (out / needed).is_file(), needed
-    support = (out / "support.html").read_text(encoding="utf-8")
+    support = (out / "help.html").read_text(encoding="utf-8")
     assert 'data-api="https://api.example.com"' in support
     assert not (out / "team.html").exists() and not (out / "ur" / "team.html").exists()
-    for page in ("index.html", "support.html", "apps.html", "ur/index.html", "ur/support.html"):
+    for page in ("index.html", "help.html", "download.html", "ur/index.html", "ur/help.html"):
         text = (out / page).read_text(encoding="utf-8")
         assert text.count('href="https://console.example.com/admin/"') == 1, page                  # the one Login button, on the console's address
         assert 'href="/admin/"' not in text and "console.example.com/app/" not in text and "console.example.com/dev/" not in text, page
+    assert "/docs-pair /download#pair 301" in (out / "_redirects").read_text(encoding="utf-8")
     headers = (out / "_headers").read_text(encoding="utf-8")
     assert "connect-src 'self' https://api.example.com" in headers and "frame-ancestors 'none'" in headers and "X-Content-Type-Options: nosniff" in headers
     leaked = [p for p in out.rglob("*") if p.is_file() and p.suffix in {".py", ".sqlite", ".env", ".pem", ".key"}]

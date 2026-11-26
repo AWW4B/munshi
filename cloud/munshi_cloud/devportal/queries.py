@@ -46,7 +46,9 @@ def where(query, since: float, until: float, *, allow_text_search: bool = False,
     clauses, params = [f"{prefix}created_at >= ?", f"{prefix}created_at < ?"], [since, until]
     for key, column in FILTER_COLUMNS.items():
         value = query.get(key)
-        if value:
+        if key == "status" and value == "failed":      # the same definition the overview uses for "failed"
+            clauses.append(f"{prefix}status IN ('error', 'offline')")
+        elif value:
             clauses.append(f"{prefix}{column} = ?")
             params.append(value[:120])
     text = query.get("q")

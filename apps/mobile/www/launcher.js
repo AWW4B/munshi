@@ -60,10 +60,15 @@ async function pair(payload) {
 async function openShop() {
   say("Finding the shop computer…");
   try {
-    await ShopLink.open();
-    say("");
+    const found = await ShopLink.open();
+    say(found.via === "internet" ? "Over the internet" : "On the shop Wi-Fi", "ok");
   } catch (e) {
-    if (e.message === "offline") { say(""); show("offline"); return; }
+    if (e.message === "offline" || e.message === "hub_offline") {
+      say("");
+      $("offline-title").textContent = e.message === "hub_offline" ? "Shop computer is off or offline." : "Cannot reach your shop computer.";
+      show("offline");
+      return;
+    }
     say(e.message, "error");
     await render(await ShopLink.info());
   }

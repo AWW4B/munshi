@@ -44,7 +44,8 @@ def test_the_urdu_text_is_fetched_only_for_urdu_and_the_page_waits_for_it():
 
 def test_the_cloud_account_page_offers_only_what_the_cloud_can_do():
     settings = (STATIC / "app" / "desktop" / "views" / "settings.js").read_text(encoding="utf-8")
-    cloud = settings[settings.index("const CLOUD_SECTIONS"): settings.index("];", settings.index("const CLOUD_SECTIONS"))]
-    ids = re.findall(r'id: "(\w+)"', cloud)
-    assert ids == ["team", "connections", "plan", "activity"]                                  # no reminders, no data export/delete: they need the shop's books
+    hub = re.findall(r'id: "(\w+)"', settings[settings.index("const HUB_SECTIONS"): settings.index("];", settings.index("const HUB_SECTIONS"))])
+    assert hub == ["shop", "team", "data", "plan"]
+    assert "const CLOUD_SECTIONS = [HUB_SECTIONS[1], HUB_SECTIONS[3]];" in settings               # team and plan only: no shop data, export or delete on the cloud
+    assert "!isCloud && rem" in settings                                                       # and no reminders: they need the shop's books
     assert '!isCloud && block(t("Approval limit")' in settings and 'owner && !isCloud && block(t("Owner PIN")' in settings     # no 'undefined' fields

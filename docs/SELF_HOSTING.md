@@ -118,10 +118,7 @@ Munshi does not host it, copy it or back it up to any Munshi service. The module
   identifiers. Spreadsheet formulas in exported cells are neutralised. Archiving comes before deleting, and deleting needs the table's name typed back.
 - **Backup and restore:** a single `.munshibak` file the owner puts wherever they choose; it restores on a new PC with the recovery key.
 - **Delete everything:** destroys the key first, then overwrites and removes the files.
-- **Local API:** `munshi_agent.localdb.api.create_local_app` serves all of this on `127.0.0.1` with a per-start secret, for the desktop window.
-
-What is not done yet: the desktop window that uses it, asking the assistant questions about custom tables (this needs a protocol change so a
-shop can announce its custom datasets), and moving the shop records the cloud keeps today onto the PC.
+- **Where owners use it:** the Records page of the shop app. The shop server opens the database itself (`cloud/munshi_cloud/records.py`); there is no second process or window.
 
 ## 8. Updating
 

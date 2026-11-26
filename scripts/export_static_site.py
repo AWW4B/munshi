@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "cloud"))
 STATIC = ROOT / "cloud" / "munshi_cloud" / "static"
 SITE = STATIC / "site"
 
@@ -52,15 +53,18 @@ def export(out: Path, api: str, console: str) -> list[str]:
             text = page.read_text(encoding="utf-8")
             text = text.replace('<form id="support"', f'<form id="support" data-api="{api}"')
             text = text.replace('href="/admin/"', f'href="{console}/admin/"')       # the one Login button, in the header of every page
-            put(f"{prefix}{page.name}", text)              # features.html is served at /features by Cloudflare Pages and Netlify
-    for asset in sorted((SITE / "assets").iterdir()):
-        put(f"site/assets/{asset.name}", source=asset)
+            put(f"{prefix}{page.name}", text)              # download.html is served at /download by Cloudflare Pages and Netlify
+    for asset in sorted(p for p in (SITE / "assets").rglob("*") if p.is_file()):
+        put(f"site/assets/{asset.relative_to(SITE / 'assets').as_posix()}", source=asset)
     put("site/releases.json", source=SITE / "releases.json")
     for name in ("tokens.css", "base.css"):
         put(f"common/{name}", source=STATIC / "common" / name)
     for font in sorted((STATIC / "common" / "fonts").iterdir()):
         put(f"common/fonts/{font.name}", source=font)
     put("app/icon.svg", source=STATIC / "app" / "icon.svg")
+    from munshi_cloud.site import MOVED                                   # old addresses, the same list the service redirects
+    lines = [f"/{old} {new} 301" + chr(10) + f"/ur/{old} " + ("/ur" + new if new != "/" else "/ur/") + " 301" for old, new in MOVED.items()]
+    put("_redirects", chr(10).join(lines) + chr(10))
     put("robots.txt", "User-agent: *\nAllow: /\n")
     csp = f"default-src 'self'; img-src 'self' data:; connect-src 'self' {api}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     put("_headers", f"""/*

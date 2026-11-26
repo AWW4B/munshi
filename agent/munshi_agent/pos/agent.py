@@ -75,6 +75,9 @@ class PosAgent:
     # ---------------------------------------------------------------- the source
     def connector(self) -> Callable[[], AbstractContextManager]:
         source = self.state.get("source")
+        if not source and self.shop_reader is not None:       # an owner who never chose a POS uses Munshi's own records
+            self.use("shop")
+            source = self.state["source"]
         if not source:
             raise AgentUnavailable()
         if source["kind"] == "shop":

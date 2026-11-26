@@ -27,6 +27,42 @@
         ],
         "createdAt": "2026-11-18T04:51:09.889Z",
         "reason": "vendored NexoPOS upstream UI, imported in e54e054; not Munshi design work and not restyled by us"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "apps/desktop/ui/index.html"
+        ],
+        "createdAt": "2026-11-24T00:37:03.070Z",
+        "reason": "supervisor: the flagged motion is the indeterminate start-up bar shown only while the shop server starts; no content scrolls; reduced-motion fallback in app.css"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "cloud/munshi_cloud/static/app/index.html"
+        ],
+        "createdAt": "2026-11-24T00:37:03.214Z",
+        "reason": "supervisor: the page has no marquee; the detector matched the skeleton shimmer and live-recording indicators in its stylesheets, which are loading/recording state with reduced-motion handling"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "cloud/munshi_cloud/static/dev/index.html"
+        ],
+        "createdAt": "2026-11-24T03:23:24.006Z",
+        "reason": "supervisor: the page has no marquee; the detector matched the loading skeleton shimmer and spinner in common/components.css, which are loading state with reduced-motion handling"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "cloud/munshi_cloud/static/admin/index.html"
+        ],
+        "createdAt": "2026-11-24T03:28:31.000Z",
+        "reason": "supervisor: the page has no marquee; the detector matched the loading skeleton shimmer and spinner in common/components.css (console.css has no looping animation)"
       }
     ]
   }

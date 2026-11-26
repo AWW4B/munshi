@@ -4,7 +4,7 @@ One business, one computer, many phones. The desktop app starts this process; it
 (same code, same rules), with its database in the app's own folder, on two listeners:
 
   127.0.0.1:<random>   plain HTTP, for the desktop's own window and the device-management page. Nothing else on the network can reach it.
-                       /local/* (device management) additionally needs the per-start secret only the desktop shell knows.
+                       /local/* (device management) additionally needs the per-start secret only the desktop shell knows, or the signed-in owner's session.
   0.0.0.0:<lan port>   HTTPS for the shop's phones on the same Wi-Fi. Every request must come from a private network address, and
                        everything except the pairing steps needs a client certificate this server issued to an approved phone that is
                        still active. Staff pages, the operator API, the agent link and /local/* are not served here at all.
@@ -264,13 +264,16 @@ def _local_only(handler):
             return deny(404, "not_found", "Not found.")
         supplied = request.headers.get("Authorization", "")
         if not secrets.compare_digest(supplied, "Bearer " + request.app[HUB].secret):
-            return deny(401, "unauthorised", "Not authorised.")
+            # The signed-in owner of this shop may also manage phones from the app window (the local listener only, checked above).
+            user = request.app[STORE].session_user(supplied[7:]) if supplied.startswith("Bearer ") else None
+            if user is None or user["role"] != "owner":
+                return deny(401, "unauthorised", "Not authorised.")
         try:
             return await handler(request)
         except DeviceError as exc:
             return deny(exc.status, exc.code, exc.message)
     wrapper.__name__ = handler.__name__
-    wrapper.required_roles = ("shop-computer",)        # route inventory: callable only by the desktop shell (per-start secret)
+    wrapper.required_roles = ("shop-computer", "owner")        # route inventory: the desktop shell (per-start secret) or the signed-in owner
     return wrapper
 
 

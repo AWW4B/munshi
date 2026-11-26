@@ -7,10 +7,12 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main>
+<main class="launch">
+  <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15"/><path d="M19 46V19.5l13 14.5 13-14.5V46" fill="none" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <h1>Munshi</h1>
-  <p id="state">Opening Munshi…</p>
+  <p id="state" role="status">Opening Munshi…</p>
   <p id="detail" class="hint"></p>
+  <div class="progress" aria-hidden="true"></div>
   <div class="row" id="retry-box" hidden><button id="retry" class="primary" type="button">Try again</button></div>
 </main>
 <script type="module" src="launcher.js"></script>

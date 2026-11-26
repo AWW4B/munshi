@@ -410,3 +410,26 @@ async def test_a_typed_code_finds_the_pairing_without_its_id(shop):
     assert status == 200 and state["device_status"] == "pending"
     status, _ = await phone.signed("POST", "/v1/pairing/claim", {"pairing_id": "", "code": "ZZZZ-ZZZZ", "jwk": phone.jwk, "platform": "x"}, embed=True)
     assert status == 400
+
+
+async def test_local_api_accepts_the_owner_session_but_not_a_salesman_or_the_wifi(shop):
+    hub, desktop, phones, tmp = shop
+    await set_up(desktop)
+    await desktop.login()
+    owner = {"Authorization": f"Bearer {desktop.token}"}
+    async with desktop.http.get(desktop.url + "/local/devices", headers=owner) as r:
+        assert r.status == 200
+    async with desktop.http.post(desktop.url + "/local/pairing", json={"label": "Shop phone"}, headers=owner) as r:
+        assert r.status == 201
+    store = hub.app[__import__("munshi_cloud.api", fromlist=["STORE"]).STORE]
+    from munshi_cloud.security import hash_password
+    tenant = store._one("SELECT id FROM tenants LIMIT 1")
+    store.create_user(tenant["id"], "till", hash_password(PASSWORD), "salesman")
+    await desktop.login("till")
+    async with desktop.http.get(desktop.url + "/local/devices", headers={"Authorization": f"Bearer {desktop.token}"}) as r:
+        assert r.status == 401
+    # The Wi-Fi listener never answers /local/*, whatever the session.
+    phone = await pair(hub, desktop, phones, tmp, "Owner phone")
+    await desktop.login()
+    phone.token = desktop.token
+    assert (await phone.api("GET", "/local/devices"))[0] == 404

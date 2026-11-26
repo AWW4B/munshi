@@ -157,6 +157,7 @@ export function createData(api) {
     settings() { return resolve("/api/settings"); },
     saveSettings(patch) { return mutate("/api/settings", patch); },
     team() { return resolve("/api/team"); },
+    invite: (role, phone) => mutate("/api/team/invite", { role, phone }),
     setPin(pin, currentPin) { return mutate("/api/pin", { pin, ...(currentPin ? { current_pin: currentPin } : {}) }); },
     activity() { return resolve("/api/activity"); },
     plan() { return resolve("/api/plan"); },

@@ -37,8 +37,13 @@ def test_every_static_import_and_asset_reference_resolves():
                 problems.append(f"{path.relative_to(STATIC)} imports missing {spec}")
     for path in HTML:
         for ref in re.findall(r"""(?:href|src)=["'](/[^"']+)["']""", path.read_text(encoding="utf-8")):
+            ref, _, anchor = ref.partition("#")
             if not url_to_path(ref, path).is_file() and not ref.endswith("/") and ref not in SITE_ROUTES:
                 problems.append(f"{path.relative_to(STATIC)} references missing {ref}")
+            elif anchor and ref in SITE_ROUTES:       # a link to a section of a site page must land on that section
+                lang, name = ("ur", ref[4:]) if ref.startswith("/ur/") else ("en", ref[1:])
+                if f'id="{anchor}"' not in (STATIC / "site" / lang / f"{name}.html").read_text(encoding="utf-8"):
+                    problems.append(f"{path.relative_to(STATIC)} links to a missing section {ref}#{anchor}")
     for path in CSS:
         for ref in re.findall(r"""url\(["']?(/[^)"']+)""", path.read_text(encoding="utf-8")):
             if not url_to_path(ref, path).is_file():
@@ -47,12 +52,12 @@ def test_every_static_import_and_asset_reference_resolves():
 
 
 def test_routed_views_exist():
-    for name in ("daybook", "ask", "customers", "money", "stock", "reports", "settings", "import", "records"):
+    for name in ("daybook", "ask", "customers", "money", "stock", "settings", "records"):        # reports live in Today, import in Records
         assert (STATIC / "app" / "desktop" / "views" / f"{name}.js").is_file(), name
-    for name in ("overview", "customers", "agents", "usage", "messaging", "quality", "audit"):
+    for name in ("overview", "shops", "support", "audit"):
         assert (STATIC / "admin" / "views" / f"{name}.js").is_file(), name
     nav = re.findall(r'id: "(\w+)", label:', (STATIC / "dev" / "main.js").read_text(encoding="utf-8"))
-    assert len(nav) == 9, nav
+    assert len(nav) == 4, nav
     for name in nav:   # the developer portal (plugin) imports its views by name at runtime, so a typo would only show in a browser
         assert (STATIC / "dev" / "views" / f"{name}.js").is_file(), name
 
@@ -113,8 +118,14 @@ def test_colour_tokens_meet_wcag_aa():
     light, rest = css.split("@media (prefers-color-scheme: dark)")
     system_dark, chosen_dark = rest.split(':root[data-theme="dark"]')
 
-    def tokens(block):
-        return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", block))
+    def tokens(block):        # hex values, with aliases (--ink: var(--text-1)) resolved within the same block or the light base
+        raw = dict(re.findall(r"--([\w-]+):\s*([^;]+);", block))
+        seen = {**dict(re.findall(r"--([\w-]+):\s*([^;]+);", light)), **raw}
+        def value(name, depth=0):
+            v = seen.get(name, "").strip()
+            alias = re.fullmatch(r"var\(--([\w-]+)\)", v)
+            return value(alias.group(1), depth + 1) if alias and depth < 5 else v
+        return {k: value(k) for k in seen if re.fullmatch(r"#[0-9a-fA-F]{6}", value(k))}
 
     def lum(hex_color):
         channels = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]

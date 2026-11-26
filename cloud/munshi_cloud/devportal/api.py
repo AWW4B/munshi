@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 from dataclasses import replace
 
 from aiohttp import web
@@ -270,28 +269,3 @@ async def users_active(request: web.Request) -> web.Response:
     auth.set_active(target_id, body["active"])
     _audit(request, "developer.activate" if body["active"] else "developer.deactivate", target["username"])
     return web.json_response({"ok": True})
-
-
-# ---------------------------------------------------------------- near real time
-
-
-@requires_dev("dev_viewer")
-async def stream(request: web.Request) -> web.StreamResponse:
-    """Server-Sent Events: a batch of the newest requests every few seconds (metadata only, no text)."""
-    try:
-        interval = min(30.0, max(0.2, float(request.query.get("interval", 5))))
-    except ValueError:
-        interval = 5.0
-    response = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no"})
-    await response.prepare(request)
-    store, last = request.app[STORE], time.time()
-    try:
-        while True:
-            rows = store._all("SELECT id, created_at, status, language, model, total_ms, ttft_ms, input_tokens, output_tokens, channel FROM ai_requests WHERE created_at > ? ORDER BY created_at LIMIT 200", (last,))
-            if rows:
-                last = rows[-1]["created_at"]
-            await response.write(f"data: {json.dumps({'now': time.time(), 'items': rows})}\n\n".encode())
-            await asyncio.sleep(interval)
-    except (ConnectionResetError, asyncio.CancelledError):
-        pass
-    return response

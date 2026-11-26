@@ -1,6 +1,6 @@
 // Settings: what is set once and left alone, one section at a time. Every control here changes something the server uses;
 // settings nothing reads are not shown. Usage is shown as questions against the plan, never as tokens or provider costs.
-import { h, icon, seg, switchEl, field, select, openDialog, askPin, toast, toCsv, downloadText } from "/common/lib.js";
+import { h, icon, seg, switchEl, field, select, openDialog, askPin, toast, toCsv, downloadText, go } from "/common/lib.js";
 import { t, getLang, setLang } from "/common/i18n.js";
 import { getTheme, setTheme } from "/common/theme.js";
 import { resultToast } from "/common/data.js";
@@ -9,24 +9,19 @@ import { money, fig, measure, stateBlock, phrase } from "/common/visual.js";
 import { pageHead, loadInto, mono, actionButton } from "../ui.js";
 import { dataTable } from "../table.js";
 import { qrSvg } from "/common/qr.js";
+import { phonesSection } from "../phones.js";
 
 const HUB_SECTIONS = [
-  { id: "shop", label: "Your shop", icon: "shop" },
-  { id: "pos", label: "Shop data & POS", icon: "database" },
-  { id: "team", label: "Team and permissions", icon: "customers" },
-  { id: "reminders", label: "Reminders", icon: "bell" },
-  { id: "connections", label: "Connections", icon: "link" },
-  { id: "privacy", label: "Your data", icon: "shield" },
-  { id: "plan", label: "Plan and usage", icon: "card" },
-  { id: "activity", label: "Activity log", icon: "list" },
+  { id: "shop", label: "Shop", icon: "shop" },
+  { id: "team", label: "Team & phones", icon: "customers" },
+  { id: "data", label: "Data", icon: "database" },
+  { id: "plan", label: "Plan & activity", icon: "card" },
 ];
 
-const CLOUD_SECTIONS = [
-  { id: "team", label: "Team and permissions", icon: "customers" },
-  { id: "connections", label: "Connections", icon: "link" },
-  { id: "plan", label: "Plan and usage", icon: "card" },
-  { id: "activity", label: "Activity log", icon: "list" },
-];
+const CLOUD_SECTIONS = [HUB_SECTIONS[1], HUB_SECTIONS[3]];
+
+// Addresses from before the tabs were merged still land on the right tab.
+const LEGACY = { pos: "data", privacy: "data", reminders: "plan", connections: "plan", activity: "plan" };
 
 export default async function settings(page, route, ctx) {
   const { data } = ctx;
@@ -35,10 +30,11 @@ export default async function settings(page, route, ctx) {
   const isCloud = ctx.me.server_role === "cloud";
   const sectionsList = isCloud ? CLOUD_SECTIONS : HUB_SECTIONS;
   const defaultSection = sectionsList[0].id;
-  const active = sectionsList.some((s) => s.id === route.segments[0]) ? route.segments[0] : defaultSection;
+  const asked = LEGACY[route.segments[0]] ?? route.segments[0];
+  const active = sectionsList.some((s) => s.id === asked) ? asked : defaultSection;
   const host = h("div", { class: "settings-body" });
-  const nav = h("nav", { class: "subnav", "aria-label": t("Settings") }, sectionsList.map((s) => h("a", { href: `#/settings/${s.id}`, "aria-current": s.id === active ? "page" : null }, icon(s.icon, 18), t(s.label))));
-  page.replaceChildren(pageHead({ title: isCloud ? t("Account & Settings") : t("Settings") }), h("div", { class: "settings" }, nav, host));
+  const nav = h("nav", { class: "settings-tabs", "aria-label": t("Settings") }, sectionsList.map((s) => h("a", { href: `#/settings/${s.id}`, "aria-current": s.id === active ? "page" : null }, t(s.label))));
+  page.replaceChildren(pageHead({ title: isCloud ? t("Account & Settings") : t("Settings") }), nav, host);
 
   const saveBtn = (patch, label = t("Save")) => owner
     ? actionButton(label, null, async () => { const r = await data.saveSettings(typeof patch === "function" ? patch() : patch); resultToast(r, t("Saved")); }, { variant: "primary" })
@@ -91,13 +87,14 @@ export default async function settings(page, route, ctx) {
     const approval = h("input", { class: "input num", type: "text", inputmode: "decimal", value: String(s.approvalLimit), disabled: !owner, "aria-label": t("Approval limit") });
     const undo = h("input", { class: "input num", type: "text", inputmode: "numeric", value: String(s.undoMinutes), disabled: !owner, "aria-label": t("Minutes to undo") });
     const body = h("div");
-    loadInto(body, ctx, () => data.team(), ({ data: d }) => h("div", { class: "stack" },
+    const loadTeam = () => loadInto(body, ctx, () => data.team(), ({ data: d }) => h("div", { class: "stack" },
       dataTable({ caption: t("People who can use Munshi"), rows: d.items, rowKey: (m) => m.id, sort: { key: "name", dir: "asc" }, columns: [
         { key: "name", label: t("Name"), sort: (m) => m.name.toLowerCase(), cell: (m) => h("div", { class: "who" }, mono(m.name), h("div", null, h("div", { class: "cell-main", dir: "auto" }, m.name), m.phone && h("div", { class: "cell-sub" }, h("bdi", { dir: "ltr" }, m.phone)))) },
         { key: "role", label: t("Role"), sort: (m) => m.role, cell: (m) => t(m.role) },
         { key: "last", label: t("Last active"), sort: (m) => m.last_active, cell: (m) => (m.last_active ? `${dateText(m.last_active, lang)} ${timeText(m.last_active, lang)}` : h("span", { class: "faint" }, "-")) },
         { key: "status", label: t("Status"), cell: (m) => h("span", { class: "tag" }, t(m.status)) },
       ] }).el), { lines: 3 });
+    loadTeam();
     const numberPatch = () => {
       const limit = parseAmount(approval.value);
       const minutes = parseAmount(undo.value);
@@ -105,7 +102,8 @@ export default async function settings(page, route, ctx) {
       return { approvalLimit: limit, undoMinutes: Math.round(minutes) };
     };
     return h("div", { class: "stack-lg" },
-      block(t("People who can use Munshi"), body),
+      block(t("People who can use Munshi"), [body, owner && invite(loadTeam)]),
+      owner && !isCloud && block(t("Phones"), phonesSection(ctx), t("Phones on the shop's Wi-Fi that can use Munshi.")),
       !isCloud && block(t("Approval limit"), [h("p", { class: "muted" }, t("When anyone but the owner records something above this amount, it waits for the owner to approve.")),
         h("div", { class: "field-row" }, field({ label: t("Approval limit (Rs)"), control: approval }), field({ label: t("Minutes to undo a saved entry"), control: undo })),
         h("div", null, saveBtn(numberPatch))]),
@@ -114,6 +112,20 @@ export default async function settings(page, route, ctx) {
       h("details", { class: "roles" }, h("summary", null, t("What can each role do?")),
         h("dl", { class: "facts" }, h("dt", null, t("Owner")), h("dd", null, t("Everything, including approvals, the PIN and the team.")), h("dt", null, t("Accountant")), h("dd", null, t("Records and checks entries, designs and imports Records tables.")),
           h("dt", null, t("Salesman")), h("dd", null, t("Records sales and payments. Large entries wait for approval.")), h("dt", null, t("Read-only")), h("dd", null, t("Can look and ask questions. Cannot record or change anything.")))));
+  }
+
+  function invite(reload) {
+    const role = select({ options: ["Salesman", "Accountant", "Read-only"].map((r) => ({ value: r, label: t(r) })), value: "Salesman" });
+    const phone = h("input", { class: "input", type: "tel", dir: "ltr", placeholder: "0300 1234567", autocomplete: "off", "aria-label": t("Mobile number") });
+    return h("div", { class: "stack" }, h("div", { class: "field-row" }, field({ label: t("Role"), control: role }), field({ label: t("Mobile number"), control: phone })),
+      h("div", null, actionButton(t("Invite"), "plus", async () => {
+        const r = await data.invite(role.querySelector("select").value, phone.value.trim());
+        phone.value = "";
+        reload();
+        if (!r.data.code) { toast(t("Invitation sent.")); return; }
+        const dlg = openDialog({ title: t("Give this code to your team member"), subtitle: r.data.hint,
+          body: h("p", { class: "invite-code", dir: "ltr" }, r.data.code), actions: [h("button", { class: "btn btn-primary", type: "button", onclick: () => dlg.close() }, t("Done"))] });
+      }, { variant: "secondary" })));
   }
 
   function setPin(hasPin) {
@@ -130,7 +142,7 @@ export default async function settings(page, route, ctx) {
           const r = await data.setPin(pin, now);
           resultToast(r, t("PIN saved"));
           dlg.close();
-          paint();
+          go("settings/team", { replace: true });
         }, { variant: "primary" })] });
     setTimeout(() => (current ?? a).focus(), 30);
   }
@@ -202,7 +214,7 @@ export default async function settings(page, route, ctx) {
                 subtitle: t("Valid for 24 hours. Enter this on your shop computer."),
                 body: h("div", { class: "stack" },
                   h("p", { class: "invite-code", dir: "ltr", style: "font-size: 28px; font-weight: bold; text-align: center; letter-spacing: 2px;" }, code),
-                  h("p", { class: "hint" }, t("On your shop computer, open Munshi Desktop -> Settings -> Shop data & POS, and enter this code to connect."))
+                  h("p", { class: "hint" }, t("On your shop computer, open Munshi Desktop, then Settings > Data, and enter this code to connect."))
                 ),
                 actions: [h("button", { class: "btn btn-primary", type: "button", onclick: () => dlg.close() }, t("Done"))]
               });
@@ -514,11 +526,22 @@ export default async function settings(page, route, ctx) {
     return body;
   }
 
-  /* ---------- Your data ---------- */
-  function privacy() {
-    return h("div", { class: "stack-lg" },
+  /* ---------- Data ---------- */
+  async function downloadBackup() {
+    const response = await fetch("/api/records/backup", { headers: { Authorization: `Bearer ${ctx.api.token.get()}` } });
+    if (!response.ok) { toast(t("The backup could not be made."), { tone: "error" }); return; }
+    const name = (response.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "munshi-backup.munshibak";
+    const a = h("a", { href: URL.createObjectURL(await response.blob()), download: name });
+    document.body.append(a); a.click(); a.remove();
+    toast(t("Backup downloaded. Keep it somewhere safe, with your recovery key."));
+  }
+
+  function dataTab() {
+    return h("div", { class: "stack-lg" }, pos(),
       block(t("Your data"), [
+        row(t("Bring in a file"), t("Excel or CSV from your old records."), h("a", { class: "btn btn-secondary", href: "#/import" }, icon("upload", 18), t("Bring in a file"))),
         row(t("Download everything"), t("Customers, entries, settings and the activity log, as one file."), actionButton(t("Download"), "download", async () => { const r = await data.exportData(); resultToast(r, t("Your export has been downloaded.")); })),
+        owner && row(t("Back up"), t("A copy of your records you can keep safe or move to another computer."), actionButton(t("Back up now"), "download", downloadBackup)),
         owner && row(t("Delete everything"), t("Removes your records from Munshi. This cannot be undone."), h("button", { class: "btn btn-danger", type: "button", onclick: wipe }, icon("trash", 18), t("Delete all my data")))]),
       h("p", { class: "hint" }, t("Munshi never states a number that did not come from your records.")));
   }
@@ -581,17 +604,14 @@ export default async function settings(page, route, ctx) {
     return body;
   }
 
-  const sections = { shop, pos, team, reminders, connections, privacy, plan, activity };
-  const paint = () => {
-    if (isCloud) {
-      host.replaceChildren(sections[active]({}));
-    } else if (active === "pos") {
-      host.replaceChildren(sections.pos({}));
-    } else if (active === "connections" || active === "team" || active === "plan" || active === "activity" || active === "privacy") {
-      host.replaceChildren(sections[active]({}));
-    } else {
-      loadInto(host, ctx, () => data.settings(), ({ data: s }) => sections[active](s), { lines: 6 });
-    }
-  };
-  await paint();
+  function planTab() {
+    const rem = h("div");
+    if (!isCloud) loadInto(rem, ctx, () => data.settings(), ({ data: d }) => reminders(d), { lines: 4 });
+    return h("div", { class: "stack-lg" }, plan(), connections(), !isCloud && rem, block(t("Activity log"), activity()));
+  }
+
+  const sections = { shop, team, data: dataTab, plan: planTab };
+  // Shop and Team read the saved settings first; the other tabs load their own data.
+  if (!isCloud && (active === "shop" || active === "team")) loadInto(host, ctx, () => data.settings(), ({ data: s }) => sections[active](s), { lines: 6 });
+  else host.replaceChildren(sections[active]({}));
 }
