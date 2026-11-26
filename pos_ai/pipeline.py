@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import re
 import os
 import threading
 import time
@@ -134,16 +135,42 @@ RULES:
 7. Products may have Urdu names — match with LIKE '%...%' where sensible.
 8. If the question cannot be answered, reply {{"sql": null, "reason": "why"}} in the user's language.
 
-OUTPUT: JSON only — {{"sql": "<one sqlite SELECT>", "reason": ""}} or {{"sql": null, "reason": "<why>"}}."""
+OUTPUT: JSON only — {{"sql": "<one sqlite SELECT>", "label": "<short title of the result, in the user's language, no numbers>", "money": ["<result column names that are amounts of money, never counts or quantities>"]}}
+or {{"sql": null, "reason": "<why>"}}."""
 
 
-def _answer_prompt(lang: str) -> str:
-    return (
-        "You answer a shopkeeper's question about their POS data. "
-        f"Reply in {language.ANSWER_LANG[lang]} "
-        "Be brief, clear and friendly — no SQL jargon, no table names. "
-        "Format money cleanly. If rows are empty, say no matching data was found."
-    )
+# The model never words or computes a figure: results are shown by this code.
+NO_DATA = {"en": "No matching records were found.", "ur": "کوئی متعلقہ ریکارڈ نہیں ملا۔",
+           "roman_ur": "Koi matching record nahi mila."}
+_NOT_MONEY = re.compile(r"count|qty|quantity|number|units|_id$|^id$", re.I)
+
+
+def describe(cols, rows, lang: str, label, money, sql: str, currency: str = "") -> str:
+    """Turn query results into text deterministically."""
+    if not rows or all(v is None for v in rows[0]):
+        return NO_DATA.get(lang, NO_DATA["en"])
+    named = money if isinstance(money, list) else []
+    amounts = {c for c in cols if c in named and not _NOT_MONEY.search(c)
+               and not re.search(rf"count\s*\([^()]*\)\s*(?:as\s+)?{re.escape(c)}\b", sql or "", re.I)}
+
+    def show(col, value):
+        if value is None:
+            return "-"
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return str(value)
+        text = f"{value:,.2f}".removesuffix(".00") if isinstance(value, float) or col in amounts else f"{value:,}"
+        return f"{currency} {text}".strip() if col in amounts else text
+
+    title = label.strip() if isinstance(label, str) and label.strip() and not re.search(r"\d", label) else ""
+    if len(rows) == 1 and len(cols) == 1:
+        return f"{title or cols[0].replace('_', ' ')}: {show(cols[0], rows[0][0])}"
+    lines = [f"{title}:"] if title else []
+    for row in rows[:10]:
+        values = row.values() if isinstance(row, dict) else row
+        lines.append("• " + ", ".join(f"{c.replace('_', ' ')}: {show(c, v)}" for c, v in zip(cols, values)))
+    if len(rows) > 10:
+        lines.append(f"… ({len(rows)})")
+    return "\n".join(lines)
 
 
 def _usage(track: list) -> dict:
@@ -158,7 +185,8 @@ def _usage(track: list) -> dict:
 def ask(question: str, business_id: int | None = None,
         username: str | None = None, *, db_path: str | None = None,
         api_key: str | None = None, base_url: str | None = None,
-        model: str | None = None, allowed_tables: Iterable[str] | None = None) -> dict:
+        model: str | None = None, allowed_tables: Iterable[str] | None = None,
+        currency: str = "") -> dict:
     """Run one isolated request.
 
     Integrations should pass session-derived business_id/username plus their
@@ -192,7 +220,7 @@ def ask(question: str, business_id: int | None = None,
 
         fingerprint = database_fingerprint(conn, path) + (int(business_id),)
         role_hash = hashlib.sha256(repr(role_scope).encode()).hexdigest()[:16] if role_scope is not None else "all"
-        namespace = repr(fingerprint) + "|" + role_hash + "|" + (model or config.OPENAI_MODEL)
+        namespace = repr(fingerprint) + "|" + role_hash + "|" + (model or config.OPENAI_MODEL) + "|" + currency
         cache_key = observability.QueryCache.key(question, business_id, namespace)
         cached_value = observability.CACHE.get(cache_key)
         if cached_value is not None:
@@ -220,7 +248,8 @@ def ask(question: str, business_id: int | None = None,
         schema_block = "\n\n".join(d["text"] for d in selected_docs)
         msgs = [
             {"role": "system", "content": _system_prompt(schema_block, biz)},
-            {"role": "user", "content": f"Question (original): {question}\nQuestion (term-expanded): {q_expanded}"},
+            {"role": "user", "content": f"Question (original): {question}\nQuestion (term-expanded): {q_expanded}"
+                f"\nWrite \"label\" and \"reason\" in: {language.ANSWER_LANG[lang]}"},
         ]
 
         cols, rows = [], []
@@ -251,11 +280,11 @@ def ask(question: str, business_id: int | None = None,
                     {"role": "user", "content": f"That SQL failed: {str(exc)[:300]}. Fix it and reply JSON again."},
                 ]
 
-        answer = llm([
-            {"role": "system", "content": _answer_prompt(lang)},
-            {"role": "user", "content": f"Question: {question}\nColumns: {cols}\nRows (first 50): {rows[:50]}"},
-        ], stage="answer", track=track, api_key=api_key, base_url=base_url,
-            model=model, business_id=business_id, username=username)
+        if rows and isinstance(rows[0], dict):
+            rows_in_order = [[r.get(c) for c in cols] for r in rows]
+        else:
+            rows_in_order = rows
+        answer = describe(cols, rows_in_order, lang, out.get("label"), out.get("money"), sql, currency)
         result = {
             "answer": answer, "sql": sql, "columns": cols, "rows": rows,
             "language": lang, "tables": tables,

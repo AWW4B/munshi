@@ -30,6 +30,8 @@ ROMAN_URDU_WORDS = {
 
 # How the answer step should phrase its reply, per detected language
 ANSWER_LANG = {
+    "pa": "Punjabi in Shahmukhi script (پنجابی).",
+    "ps": "Pashto (پښتو).",
     "ur": "Urdu (اردو, written in proper right-to-left Urdu script). Use Pakistani shopkeeping vocabulary, e.g. فروخت, گاہک, اسٹاک.",
     "roman_ur": "Roman Urdu (Urdu written in Latin letters, the way Pakistani shopkeepers type, e.g. 'Aaj ki sale 15,000 rupay thi').",
     "en": "English.",
@@ -43,6 +45,10 @@ def detect_language(text: str) -> str:
     """Detect 'ur' (Urdu script), 'roman_ur' (Roman Urdu) or 'en' (English)."""
     if not text or not text.strip():
         return "en"
+    if re.search(r"[ټډړږښځڅڼۍېۀ]", text):
+        return "ps"
+    if re.search(r"[\u0a00-\u0a7f]|(?:^|\s)(?:دا|دی|دیاں|نوں|وچ|اے|نیں|تے|کنا|کنی|کنے|دسو)(?=\s|$|؟)", text):
+        return "pa"
     urdu_chars = len(URDU_SCRIPT.findall(text))
     if urdu_chars >= 2 and urdu_chars >= len(text) * 0.10:
         return "ur"
