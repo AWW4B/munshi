@@ -1,0 +1,32 @@
+# Universal POS System
+
+One branch per module, plus `main` with everything. A module branch holds only that folder, at its root.
+
+| Folder / branch | What it is | Talks to |
+|---|---|---|
+| `universapos` | Shop server (FastAPI), React screens (desktop app and website), phone screen | `pos-ai` (imported), `cloud` (HTTP) |
+| `pos-ai` | Question-to-SQL engine and language handling | imported by `universapos` |
+| `desktop-app` | Windows app (Tauri) that shows the screens and runs the shop server | builds from `universapos` |
+| `mobile-app` | Android app: pairing and connection; its shop screen comes from `universapos/app/mobile` | `universapos`, `cloud` relay |
+| `cloud` | Online service: agent access, model proxy, phone relay | `universapos`, `mobile-app` |
+| `deploy` | Server install scripts and runbook | `universapos`, `cloud` |
+| `pos-agent` | Separate agent for other POS systems | standalone |
+
+## Working on one module
+
+When a task names a module, read and change only that folder. Read another module only when the task
+changes something between them (a route, a message format, a build path), and say so.
+
+On `main`: edit the folder, commit, then `python tools/modules.py sync`.
+
+On a module branch (its own folder, so `main` stays checked out):
+
+    git worktree add ../upos-cloud cloud
+    # edit and commit there, then from the main checkout:
+    python tools/modules.py sync cloud
+
+`sync` moves changes both ways and stops on a conflict. It never pushes. Push `main` and the branches that
+changed. Do not merge a module branch with `git merge`: its files sit at the root and would land in the wrong place.
+A module branch cannot build what needs a sibling folder; build and run from `main`.
+
+State and unverified items: `STATE.md` (on `main`). Server runbook: `deploy/SERVER.md`.

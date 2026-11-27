@@ -31,11 +31,11 @@ Audit by reading code, plus the app click-through done earlier the same day. **P
 ## Priority 2: desktop
 | # | Item | Status | Note |
 |---|---|---|---|
-|1|Shop creation in app; remove web registration|P|Website has no sign-up page or links; a non-local server refuses sign-up (`POS_WEB_SIGNUP=1` re-allows). **Website not deployed**: the live site is still the old one|
+|1|Shop creation in app; remove web registration|P|Website has no sign-up page or links; a non-local server refuses sign-up (`POS_WEB_SIGNUP=1` re-allows). Deployed 2026-11-27|
 |2|Fix functions (by area below)|Pa|Done: past sales search, dates, pages, once-only balance payment; checkout loads every product; expense filter, correct, reverse; staff edit, new password, switch off; cashier dashboard no longer asks for refused reports. Rest open (see Features)|
 |3|Offline|P|Whole click-through done with the online service unreachable; assistant shows Offline, Phones says Wi-Fi only. Unplugged-network run unverified|
 |4|Simpler navigation, Settings only settings|P|Six areas (Home, Sell, Stock, Customers, Money, Manage) with tabs. Demo data and business package moved to Manage, Backup & data|
-|5|Installer with local server and database|Pa|23 MB installer, rebuilt; website build offers it. Windows 10 1809+ or 11, 64-bit (from component requirements; only run on this Windows 11 PC). Website not deployed|
+|5|Installer with local server and database|Pa|23 MB installer on GitHub (`AWW4B/universal-pos-downloads` v0.2.0), linked from the live website; silent install, launch and uninstall checked. Windows 10 1809+ or 11, 64-bit (from component requirements; only run on this Windows 11 PC).|
 
 ## Features
 | Ref | Feature | Status | Gap |
@@ -137,5 +137,13 @@ printing on paper.
   `python -m app.localtime utc`. Sessions stay UTC. Checked in the app with a UTC+5 clock. Changing the computer's
   time zone later does not move existing records. The shared online server still uses UTC.
 - Existing pytest suite does not start on Windows (`/tmp/opencode` path in `tests/conftest.py`).
+- Released 2026-11-27: v0.2.0 (installer and Android APK) in the public downloads repository. The APK is a
+  non-debuggable build signed with this PC's development key (`~/.android/debug.keystore`): an update signed with
+  another key needs an uninstall first. Create a real signing key before any wider release.
+- Repository: `main` plus one branch per module (`tools/modules.py`, `CLAUDE.md`). Munshi moved to the private
+  repository `AWW4B/munshi-archive`.
+- Server: the old all-online version was replaced by the website build. Backup on the VM:
+  `/home/ubuntu/universapos-before-0.2.0-20261127.tar.gz` (contains the `DEV` shop and settings).
+- Website marketing text still describes the old online product (multi-shop, platform console, self-service).
 - Blocked: the owner creates the first platform account (command in `deploy/SERVER.md`).
 - Do not deploy the current website build to the old server: it has not been updated for this design.

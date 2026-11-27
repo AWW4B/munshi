@@ -23,6 +23,9 @@ android {
     }
     buildTypes {
         release {
+            // Test releases are signed with this computer's development key. Before a store release, create a real
+            // signing key and keep it safe: phones refuse an update signed with a different one.
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
