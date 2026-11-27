@@ -12,6 +12,8 @@
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
   .scroll { overflow-x: auto; }
+  tr.branch td { color: #4a5266; font-size: 14px; }
+  tr.branch td:first-child { padding-inline-start: 28px; }
   [role=alert] { color: #a3002f; }
 </style>
 <h1>Universal POS System: platform</h1>
@@ -24,10 +26,10 @@
 <section id="board" hidden>
   <p><span id="who"></span> <button id="refresh">Refresh</button> <button id="logout">Sign out</button></p>
   <div class="scroll"><table>
-    <thead><tr><th>Shop</th><th>Assistant access</th><th>AI calls</th><th>Tokens in / out</th><th>Cost (USD)</th><th>Decide</th></tr></thead>
+    <thead><tr><th>Business and shops</th><th>Assistant access</th><th>AI calls</th><th>Tokens in / out</th><th>Cost (USD)</th><th>Decide (whole business)</th></tr></thead>
     <tbody id="shops"></tbody>
   </table></div>
-  <p id="empty" hidden>No shop has registered yet.</p>
+  <p id="empty" hidden>No business has registered yet.</p>
   <div id="people" hidden>
     <h2>Developers who may approve</h2>
     <ul id="developers"></ul>
