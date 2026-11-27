@@ -133,9 +133,9 @@ RULES:
 5. Summary questions → aggregates; ranking questions → ORDER BY DESC + LIMIT; lists → LIMIT 200.
 6. "sales"/فروخت = sales.total; "stock"/اسٹاک = products.stock_qty; outstanding = customer balance.
 7. Products may have Urdu names — match with LIKE '%...%' where sensible.
-8. If the question cannot be answered, reply {{"sql": null, "reason": "why"}} in the user's language.
+8. If the question cannot be answered, reply {{"sql": null, "reason": "why"}} in English.
 
-OUTPUT: JSON only — {{"sql": "<one sqlite SELECT>", "label": "<short title of the result, in the user's language, no numbers>", "money": ["<result column names that are amounts of money, never counts or quantities>"]}}
+OUTPUT: JSON only — {{"sql": "<one sqlite SELECT>", "label": "<short title of the result, in English, no numbers>", "money": ["<result column names that are amounts of money, never counts or quantities>"]}}
 or {{"sql": null, "reason": "<why>"}}."""
 
 
@@ -249,7 +249,7 @@ def ask(question: str, business_id: int | None = None,
         msgs = [
             {"role": "system", "content": _system_prompt(schema_block, biz)},
             {"role": "user", "content": f"Question (original): {question}\nQuestion (term-expanded): {q_expanded}"
-                f"\nWrite \"label\" and \"reason\" in: {language.ANSWER_LANG[lang]}"},
+                f"\nWrite \"label\" and \"reason\" in: {language.ANSWER_LANG['en']}"},
         ]
 
         cols, rows = [], []
@@ -284,7 +284,7 @@ def ask(question: str, business_id: int | None = None,
             rows_in_order = [[r.get(c) for c in cols] for r in rows]
         else:
             rows_in_order = rows
-        answer = describe(cols, rows_in_order, lang, out.get("label"), out.get("money"), sql, currency)
+        answer = describe(cols, rows_in_order, "en", out.get("label"), out.get("money"), sql, currency)
         result = {
             "answer": answer, "sql": sql, "columns": cols, "rows": rows,
             "language": lang, "tables": tables,

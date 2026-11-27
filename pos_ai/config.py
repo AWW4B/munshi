@@ -57,9 +57,9 @@ PORT = int(os.getenv("POS_AI_PORT", "8610"))
 API_KEY = os.getenv("POS_AI_API_KEY", "")
 GLOSSARY_PATH = BASE_DIR / "urdu_glossary.json"
 
-STT_MODEL = os.getenv("POS_AI_STT_MODEL", "gpt-4o-mini-transcribe")
-TTS_MODEL = os.getenv("POS_AI_TTS_MODEL", "gpt-4o-mini-tts")
-TTS_VOICE = os.getenv("POS_AI_TTS_VOICE", "alloy")
+STT_MODEL = os.getenv("POS_AI_STT_MODEL", "gpt-transcribe")
+TTS_MODEL = os.getenv("POS_AI_TTS_MODEL", "gpt-realtime-2.1-mini")
+TTS_VOICE = os.getenv("POS_AI_TTS_VOICE", "marin")
 MAX_AUDIO_BYTES = int(os.getenv("POS_AI_MAX_AUDIO_MB", "25")) * 1024 * 1024
 MAX_QUESTION_CHARS = int(os.getenv("POS_AI_MAX_QUESTION_CHARS", "4000"))
 
