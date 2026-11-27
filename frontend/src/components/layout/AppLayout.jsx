@@ -33,6 +33,7 @@ const AREAS = [
   { label: "Home", icon: "dashboard", tabs: [
     { to: "/dashboard", label: "Today" },
     { to: "/ai", label: "Assistant" },
+    { to: "/ai-access", label: "Assistant access", staff: true },
   ] },
   { label: "Sell", icon: "pos", tabs: [
     { to: "/pos", label: "New sale" },

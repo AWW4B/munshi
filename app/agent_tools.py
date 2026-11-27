@@ -16,7 +16,8 @@ import time
 
 from fastapi import HTTPException
 
-from . import agent_page, agent_screens, agent_words
+from . import agent_help, agent_page, agent_screens, agent_words
+from .app_map import SCREENS, TASKS, where
 from .agent_words import WORDS, language
 from .db import get_setting
 from .routers import builder, catalog, expenses, inventory, people, reports, sales, udhaar
@@ -26,23 +27,6 @@ from .security import role_of
 EVERYONE = ("cashier", "manager", "owner", "superadmin")
 STAFF = ("manager", "owner", "superadmin")
 OWNER = ("owner", "superadmin")
-
-# path, name shown, who may open it, spoken names
-SCREENS = (
-    ("/dashboard", "Dashboard", EVERYONE, "dashboard|home|ڈیش بورڈ|ډشبورډ"),
-    ("/pos", "Sale", EVERYONE, "sale|new sale|checkout|pos|counter|nayi sale|نئی فروخت"),
-    ("/sales", "Sales", EVERYONE, "sales|receipts|bills|فروخت|پلور"),
-    ("/purchases", "Purchases", EVERYONE, "purchases|khareedari|خریداری|پیرودنه"),
-    ("/stock", "Stock", EVERYONE, "stock|inventory|maal|اسٹاک|سٹاک"),
-    ("/products", "Products", EVERYONE, "products|items|saman|سامان|توکي"),
-    ("/customers", "Customers", EVERYONE, "customers|gahak|گاہک|پیرودونکي"),
-    ("/suppliers", "Suppliers", EVERYONE, "suppliers|سپلائرز"),
-    ("/expenses", "Expenses", EVERYONE, "expenses|kharcha|kharche|اخراجات|خرچہ|خرچے|لګښتونه"),
-    ("/reports", "Reports", STAFF, "reports|report|رپورٹ|رپورٹس|راپور|راپورونه"),
-    ("/users", "Users", OWNER, "users|staff|staff accounts|صارفین"),
-    ("/backups", "Backups", OWNER, "backups|backup|بیک اپ"),
-    ("/settings", "Settings", OWNER, "settings|setting|ترتیبات"),
-)
 
 # tool -> who may use it, the screen that shows the result
 ACTIONS = {
@@ -59,23 +43,8 @@ ACTIONS = {
 }
 TOOLS = ("help", "open_screen", "guide", "query", "balance", "explain", *ACTIONS)
 
-# Security-sensitive or destructive work is never done here: the screen opens and the person acts.
-_SENSITIVE = (
-    (r"(delete|remove|deactivate|block|create|add|change).*\b(user|account|staff member|cashier|manager)\b"
-     r"|password|permission|\brole\b|پاس ورڈ", "/users", "Users", OWNER),
-    (r"restore.*backup|backup.*restore|erase|reset (the )?(shop|database)|delete (all|everything|database)",
-     "/backups", "Backups", OWNER),
-    (r"\b(void|refund|return|cancel)\b.*\b(sale|receipt|bill)\b", "/sales", "Sales", EVERYONE),
-    (r"\b(delete|archive|remove)\b (the )?(product|item)\b", "/products", "Products", STAFF),
-    (r"\b(delete|archive|remove)\b (the )?(customer|supplier)\b", "/customers", "Customers", STAFF),
-    (r"\b(delete|drop|archive|remove)\b .*\b(list|table|field|column)\b", "/builder", "Business Builder", OWNER),
-)
 _GREETING = re.compile(r"(hi|hello|hey|salam|salaam|assalam ?o ?alaikum|aoa|السلام علیکم|سلام|ست سری اکال)")
 _HELP = re.compile(r"(help|what can you do|madad|kya kar sakte ho|مدد|آپ کیا کر سکتے ہیں|مرسته)")
-_OPEN = (
-    r"(?:please )?(?:open|go to|goto|show)(?: me)?(?: the)? (?P<name>.+?)(?: screen| page)?(?: please)?",
-    r"(?P<name>.+?) (?:kholo|kholen|kholein|khol do|dikhao|dikhayein|کھولو|کھولیں|کھولو جی|دکھاؤ|دکھائیں|وکھاؤ|پرانیزه|پرانیزئ|خلاص کړه)",
-)
 _YES = re.compile(r"(yes|y|confirm|ok|okay|haan|han|ji haan|ji|جی|ہاں|جی ہاں|ہاں جی|هو|سمه ده|ਹਾਂ)")
 _NO = re.compile(r"(no|n|cancel|stop|nahi|nahin|mat karo|نہیں|منسوخ|نہ|نه|لغوه|ਨਹੀਂ)")
 
@@ -134,6 +103,7 @@ ACTION_HINT = re.compile(
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 TTL = 300
+REPLY = "en"  # replies are written in English; the voice that reads them speaks Urdu
 _lock = threading.Lock()
 _pending: dict = {}   # user id -> the one unfinished request
 _recent: dict = {}    # (user id, "product" | "customer") -> {"name", "at"}
@@ -180,7 +150,7 @@ def _command_text(text: str) -> str:
 
 
 def _help(role: str) -> dict:
-    names = ", ".join(name for _, name, roles, _ in SCREENS if role in roles)
+    names = ", ".join(where(s["path"]) for s in SCREENS if role in s["roles"])
     can = ["record an expense (\"add expense 500 for tea\")", "add a customer", "receive a payment (\"Ali ne 500 diye\")",
            "make a sale (\"sell 2 rice to Ali on udhaar\")", "tell you what a customer owes"]
     if role in STAFF:
@@ -191,32 +161,18 @@ def _help(role: str) -> dict:
     return {"tool": "help", "answer":
             f"I can open a screen (say \"open stock\"): {names}. I can also {', '.join(can)}. "
             "I always ask you to confirm before changing anything, and you can watch and stop me. "
+            "Ask \"how do I …\" and I show you which buttons to press. "
             "When the assistant is online I answer other questions about your data."}
 
 
 def route(text: str, role: str):
-    """Help, screens and sensitive requests: no data is touched."""
+    """Help, screens, instructions and sensitive requests: no data is touched."""
     said = _clean(text.replace(",", " ")).lower()
     if _GREETING.fullmatch(said):
         return {"tool": "help", "answer": "Hello. " + _help(role)["answer"]}
     if _HELP.fullmatch(said):
         return _help(role)
-    for pattern, path, name, allowed in _SENSITIVE:
-        if re.search(pattern, said):
-            if role not in allowed:
-                return {"tool": "guide", "answer": "Your role cannot do that."}
-            return {"tool": "guide", "path": path, "answer":
-                    f"I do not do this for you. I am opening {name}: please make the change there yourself."}
-    for pattern in _OPEN:
-        match = re.fullmatch(pattern, said)
-        if not match:
-            continue
-        for path, name, roles, spoken in SCREENS:
-            if match["name"] in spoken.split("|"):
-                if role not in roles:
-                    return {"tool": "help", "answer": f"Your role cannot open {name}."}
-                return {"tool": "open_screen", "path": path, "answer": f"Opening {name}."}
-    return None
+    return agent_help.route(said, role, parse(text) is not None)
 
 
 _ADD = r"add|receive|increase|plus|jama|barha\w*|شامل|جمع|بڑھا\w*"
@@ -328,7 +284,7 @@ def ledger_answer(text: str, user, conn):
         found = _find(conn, business, "customers", name) if name else []
         if not found:
             continue  # another pattern may split the words correctly
-        words, money = WORDS[language(text)], currency(conn, business)
+        words, money = WORDS[REPLY], currency(conn, business)
         if wanted == "balance" and len(found) > 1:
             return {"tool": "balance", "answer": "\n".join(
                 words["owes"].format(c["name"], f"{money} {_show(c['balance'])}") for c in found)}
@@ -638,14 +594,18 @@ def handle(text: str, user, conn, on_screen: bool = False, page: dict | None = N
         return {"tool": "cancelled", "answer": WORDS[waiting["lang"]]["cancel"]}
     known = route(text, role)
     command = None if known else parse(text)
+    if not known and not command:
+        asked = agent_help.control(said, page)
+        if asked:
+            return asked
     if not known and not command and page and agent_page.asks_about_screen(text):
         return agent_page.explain(text, page)
     answering = bool(waiting and "need" in waiting)
     if not known and not command and not answering:
-        known = explain(text, user, conn) or ledger_answer(text, user, conn)
+        known = explain(text, user, conn) or ledger_answer(text, user, conn) or agent_help.short_task(said, role)
     if known or command:
         _pending.pop(uid, None)  # a new request replaces the unfinished one
-        return known or prepare(command[0], command[1], user, conn, language(text))
+        return known or prepare(command[0], command[1], user, conn, REPLY)
     if not answering:
         return None
     args, need, answer = json.loads(json.dumps(waiting["args"])), waiting["need"], _command_text(text)
@@ -667,6 +627,20 @@ def handle(text: str, user, conn, on_screen: bool = False, page: dict | None = N
     return prepare(waiting["tool"], args, user, conn, waiting["lang"])
 
 
+def _model_guide(chosen: dict, text: str, role: str):
+    """The model only picks which entry of the app map answers; the words come from the map."""
+    tool, args = chosen.get("tool"), chosen.get("args") or {}
+    if tool == "guide":
+        task = next((t for t in TASKS if t["key"] == args.get("task")), None)
+        return agent_help.guide(task, role) if task else agent_help.fallback(text, role)
+    if tool == "screen":
+        target = next((s for s in SCREENS if s["path"] == args.get("path")), None)
+        return agent_help.locate(target, role) if target else agent_help.fallback(text, role)
+    if tool == "unknown":
+        return agent_help.fallback(text, role)
+    return None
+
+
 def model_command(text: str, llm, user, conn):
     """Let the model name a tool for other phrasings or languages. It decides nothing else:
     numbers must appear in the request, and the same checks and confirmation follow."""
@@ -680,11 +654,19 @@ def model_command(text: str, llm, user, conn):
         "record_purchase (goods bought for the shop): product, qty, cost_price, supplier. "
         "create_sale (goods sold to a buyer): lines (list of {product, qty}), customer, udhaar (true if unpaid). "
         "create_list: name, fields (list). Product and customer values are the words used in the request. "
-        'Copy values from the request; never invent or calculate one. Use "query" for questions or anything else.')
+        'Copy values from the request; never invent or calculate one. Use "query" only for questions about the figures '
+        'in the shop\'s records. Questions about using the app (how, where, which button, or a change to users, passwords, '
+        'phones, backups, settings or access): "guide" with args {"task": one of '
+        + ", ".join(f"{t['key']} = {t['title']}" for t in TASKS)
+        + '} or "screen" with args {"path": one of ' + ", ".join(f"{s['path']} = {s['name']}" for s in SCREENS)
+        + '}. Anything unrelated to this shop or app: "unknown".')
     try:
         chosen = json.loads(llm([{"role": "system", "content": prompt}, {"role": "user", "content": text}]))
+        answered = _model_guide(chosen, text, role_of(user))
+        if answered:
+            return answered
         tool, args = chosen.get("tool"), chosen.get("args") or {}
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, TypeError):
         return None
     if tool not in ACTIONS or not isinstance(args, dict):
         return None
@@ -715,8 +697,7 @@ def model_command(text: str, llm, user, conn):
             if isinstance(args["lines"], list) else []
     args = copied(args)
     # Punjabi and Pashto are recognised here from their own letters and words.
-    local, lang = language(text), chosen.get("language")
-    return prepare(tool, args, user, conn, local if local in ("pa", "ps") or lang not in WORDS else lang)
+    return prepare(tool, args, user, conn, REPLY)
 
 
 if __name__ == "__main__":  # self-check: python -m app.agent_tools
