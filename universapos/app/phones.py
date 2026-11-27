@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from . import cloud
-from .db import DATA_DIR, connect, utcnow
+from .db import DATA_DIR, connect, shop_now
 
 logger = logging.getLogger("universapos.phones")
 FOLDER = DATA_DIR / "phones"
@@ -181,7 +181,7 @@ def claim(payload: dict) -> dict:
             init(conn)
             conn.execute("INSERT INTO paired_devices(id,business_id,user_id,label,cert_sha256,created_at) "
                          "VALUES(?,?,?,?,?,?)", (device_id, current["business_id"], current["user_id"], label,
-                                                 fingerprint, utcnow()))
+                                                 fingerprint, shop_now()))
             conn.commit()
         finally:
             conn.close()
@@ -204,7 +204,7 @@ def device_for(fingerprint: str):
             user = conn.execute(
                 "SELECT u.* FROM users u JOIN businesses b ON b.id=u.business_id AND b.is_active=1 "
                 "WHERE u.id=? AND u.business_id=? AND u.is_active=1", (device["user_id"], device["business_id"])).fetchone()
-            conn.execute("UPDATE paired_devices SET last_seen=? WHERE id=?", (utcnow(), device["id"]))
+            conn.execute("UPDATE paired_devices SET last_seen=? WHERE id=?", (shop_now(), device["id"]))
             conn.commit()
         return dict(device), dict(user) if user else None
     finally:

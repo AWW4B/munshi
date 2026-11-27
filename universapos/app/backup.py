@@ -7,7 +7,7 @@ import shutil
 import sqlite3
 import datetime as dt
 
-from .db import BACKUP_DIR, DB_PATH, DATA_DIR, utcnow, BACKEND, table_exists
+from .db import BACKUP_DIR, DB_PATH, DATA_DIR, shop_now, BACKEND, table_exists
 
 
 def create_backup(conn, kind="manual", note="") -> str:
@@ -21,11 +21,11 @@ def create_backup(conn, kind="manual", note="") -> str:
         (BACKUP_DIR / filename).write_text(
             f"UniversaPOS runs on {BACKEND}. Take backups with the server's "
             f"native tool ({'mysqldump' if BACKEND == 'mysql' else 'pg_dump'}). "
-            f"Requested backup: kind={kind} note={note} at {utcnow()}\n")
+            f"Requested backup: kind={kind} note={note} at {shop_now()}\n")
         conn.execute(
             "INSERT INTO backups(filename, kind, note, created_at) "
             "VALUES(?,?,?,?)",
-            (filename, kind, note or f"{BACKEND}: use native dump", utcnow()))
+            (filename, kind, note or f"{BACKEND}: use native dump", shop_now()))
         return filename
     try:
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -36,7 +36,7 @@ def create_backup(conn, kind="manual", note="") -> str:
     shutil.copy2(DB_PATH, BACKUP_DIR / filename)
     conn.execute(
         "INSERT INTO backups(filename, kind, note, created_at) VALUES(?,?,?,?)",
-        (filename, kind, note, utcnow()),
+        (filename, kind, note, shop_now()),
     )
     return filename
 

@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import FileResponse
 
-from ..db import get_db, get_setting, utcnow, BACKUP_DIR, set_setting
+from ..db import get_db, get_setting, shop_now, BACKUP_DIR, set_setting
 from .. import audit
 from ..security import role_of
 from .backup import (create_backup, restore_backup, rolling_daily_backup,
@@ -41,7 +41,7 @@ def create_business(payload: dict = Body(...), user=Depends(super_only),
     try:
         cur = conn.execute(
             "INSERT INTO businesses(name, created_at) VALUES(?,?)",
-            (name, utcnow()))
+            (name, shop_now()))
     except Exception:
         raise HTTPException(400, "A business with that name already exists.")
     audit.log(conn, user["id"], "create", "business", cur.lastrowid,
@@ -202,7 +202,7 @@ def audit_list(page: int = 1, page_size: int = 50, q: str = "",
 # ---------------- Dashboard ----------------
 @router.get("/api/dashboard")
 def dashboard(user=Depends(current_user), conn=Depends(get_db)):
-    today = utcnow()[:10]
+    today = shop_now()[:10]
     biz = biz_id(user)
     sales_today = conn.execute(
         "SELECT COALESCE(SUM(total),0) t, COUNT(*) c FROM sales "

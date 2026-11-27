@@ -9,7 +9,7 @@ import json
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
-from ..db import get_db, utcnow
+from ..db import get_db, shop_now
 from .. import audit
 from ..builder import BuilderError, coerce_value
 
@@ -110,7 +110,7 @@ def submit(tname: str, request: Request, payload: dict = Body(...),
     conn.execute(
         f'INSERT INTO "{t["tname"]}"({collist}, created_at, updated_at, '
         f'created_by, is_archived) VALUES({ph},?,?,NULL,?)',
-        (*params, utcnow(), utcnow(), archived))
+        (*params, shop_now(), shop_now(), archived))
     audit.log(conn, None, "public_form", t["tname"], None,
               {"ip": ip, "values": vals,
                "approval": bool(cfg.get("require_approval"))})

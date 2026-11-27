@@ -21,6 +21,12 @@ export function formatDateTime(value) {
   return String(value).replace("T", " ").slice(0, 16);
 }
 
+/** YYYY-MM-DD on this computer's clock (toISOString would give the UTC day). */
+export function localDay(date = new Date()) {
+  const two = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
 /** Human label for an arbitrary cell value. */
 export function formatCell(value) {
   if (value === null || value === undefined) return "";

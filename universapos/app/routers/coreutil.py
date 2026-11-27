@@ -8,7 +8,7 @@ import math
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from ..db import get_db, utcnow, tx
+from ..db import get_db, shop_now, tx
 from .. import audit
 from ..routers.deps import current_user, biz_id
 from ..security import role_of
@@ -145,7 +145,7 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
         with tx(conn):
             cols, params = list(data.keys()), list(data.values())
             cols += ["business_id", "created_at", "updated_at"]
-            params += [biz_id(user), utcnow(), utcnow()]
+            params += [biz_id(user), shop_now(), shop_now()]
             ph = ",".join("?" * len(cols))
             collist = ",".join(f'"{c}"' for c in cols)
             cur = conn.execute(f"INSERT INTO {table}({collist}) VALUES({ph})", params)
@@ -155,7 +155,7 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
                     "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
                     "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                     (rid, opening_stock, "opening", "products", rid,
-                     user["id"], utcnow()))
+                     user["id"], shop_now()))
             if cvals:
                 cfields.save_cfield_values(conn, table, rid, cvals, user["id"])
             audit.log_record_change(conn, user["id"], "create", table, rid,
@@ -191,7 +191,7 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
                 conn.execute(
                     f"UPDATE {table} SET {sets}, updated_at=? "
                     "WHERE id=? AND business_id=?",
-                    (*data.values(), utcnow(), record_id, biz_id(user)))
+                    (*data.values(), shop_now(), record_id, biz_id(user)))
             if cvals:
                 cfields.save_cfield_values(conn, table, record_id, cvals, user["id"])
             audit.log_record_change(conn, user["id"], "update", table, record_id,
@@ -214,7 +214,7 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
             conn.execute(
                 f"UPDATE {table} SET is_archived=1, updated_at=? "
                 "WHERE id=? AND business_id=?",
-                (utcnow(), record_id, biz_id(user)))
+                (shop_now(), record_id, biz_id(user)))
             audit.log(conn, user["id"], "archive", table, record_id,
                       {"name": row["name"]}, business_id=biz_id(user))
         return {"ok": True}
@@ -231,7 +231,7 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
             conn.execute(
                 f"UPDATE {table} SET is_archived=0, updated_at=? "
                 "WHERE id=? AND business_id=?",
-                (utcnow(), record_id, biz_id(user)))
+                (shop_now(), record_id, biz_id(user)))
             audit.log(conn, user["id"], "restore", table, record_id, {},
                       business_id=biz_id(user))
         return {"ok": True}

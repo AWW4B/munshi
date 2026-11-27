@@ -12,6 +12,8 @@ import sqlite3
 import datetime as dt
 from pathlib import Path
 
+from . import localtime
+
 APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("POS_DATA_DIR", str(APP_DIR / "data")))
 DB_PATH = DATA_DIR / "universapos.db"
@@ -60,7 +62,14 @@ def _native_placeholders(sql: str) -> str:
 
 
 def utcnow() -> str:
+    """For machine deadlines such as session expiry."""
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def shop_now() -> str:
+    """For records people read: the shop's own time on a Shop PC, UTC on a shared server."""
+    zone = None if os.environ.get("POS_LOCAL") else dt.timezone.utc
+    return dt.datetime.now(zone).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _translate_sql(sql: str) -> str:
@@ -893,7 +902,7 @@ def init_db():
                 if version not in applied:
                     conn.execute(
                         "INSERT INTO schema_migrations(version, applied_at) VALUES(?,?)",
-                        (version, utcnow()),
+                        (version, shop_now()),
                     )
                 conn.execute("RELEASE app_tx")
             except Exception:
@@ -907,6 +916,9 @@ def init_db():
         except Exception:
             conn.execute("ROLLBACK TO app_tx")
             raise
+        if BACKEND == "sqlite" and os.environ.get("POS_LOCAL"):
+            conn.commit()
+            localtime.convert(DB_PATH, backup_dir=BACKUP_DIR)
         _seed_defaults(conn)
         conn.commit()
     finally:
@@ -926,7 +938,7 @@ def _seed_defaults(conn):
     if not conn.execute("SELECT 1 FROM businesses LIMIT 1").fetchone():
         conn.execute(
             "INSERT INTO businesses(name, created_at) VALUES(?,?)",
-            ("My Business", utcnow()),
+            ("My Business", shop_now()),
         )
     if not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
         import logging
@@ -941,7 +953,7 @@ def _seed_defaults(conn):
             "is_active, business_id, created_at, must_change_password) "
             "VALUES(?,?,?,?,1,1,?,1)",
             ("admin", hash_password(initial_password), "Platform Administrator",
-             sa["id"], utcnow()),
+             sa["id"], shop_now()),
         )
         if not configured:
             logging.getLogger("universapos").warning(
@@ -959,4 +971,4 @@ def _seed_defaults(conn):
             conn.execute(
                 "INSERT OR IGNORE INTO units(name, short, business_id, created_at, "
                 "updated_at) VALUES(?,?,?,?,?)",
-                (name, short, business["id"], utcnow(), utcnow()))
+                (name, short, business["id"], shop_now(), shop_now()))

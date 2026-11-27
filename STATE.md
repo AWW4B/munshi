@@ -132,8 +132,10 @@ printing on paper.
 - Next: Priority 2 item 2 remainder: supplier payments and payables, purchase orders and returns, split payment,
   line discount, hold/resume, categories screen, credit limit, other income, cash drawer and shifts, payment
   report. Then try the APK on a real phone. Within P1: streamed speech.
-- Found, not fixed: dates are stored and shown in UTC, so from midnight to 05:00 in Pakistan "today" is the
-  previous day. Fix needs a migration of stored times.
+- Dates (fixed): a Shop PC now stores and shows its own local time. An older database is converted
+  once at start, after a `before-local-time` backup; restored old backups are converted too. Undo:
+  `python -m app.localtime utc`. Sessions stay UTC. Checked in the app with a UTC+5 clock. Changing the computer's
+  time zone later does not move existing records. The shared online server still uses UTC.
 - Existing pytest suite does not start on Windows (`/tmp/opencode` path in `tests/conftest.py`).
 - Blocked: the owner creates the first platform account (command in `deploy/SERVER.md`).
 - Do not deploy the current website build to the old server: it has not been updated for this design.

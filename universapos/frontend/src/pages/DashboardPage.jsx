@@ -6,9 +6,9 @@ import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
 import { ErrorBanner } from "../components/ui/Feedback";
 import { Icon } from "../components/ui/Icon";
+import { localDay } from "../lib/format";
 import { PageHeader, KpiGrid } from "../components/ui/Layout";
 
-const dayKey = (d) => d.toISOString().slice(0, 10);
 const daysAgo = (n) => {
   const d = new Date();
   d.setDate(d.getDate() - n);
@@ -90,14 +90,14 @@ export default function DashboardPage() {
   const dash = useResource(() => endpoints.dashboard());
   // Reports are refused to cashiers: do not ask, and do not draw an empty chart.
   const summary = useResource(() =>
-    endpoints.reportSummary({ from_d: dayKey(daysAgo(29)), to_d: dayKey(new Date()) }),
+    endpoints.reportSummary({ from_d: localDay(daysAgo(29)), to_d: localDay(new Date()) }),
     [seesProfit], { enabled: seesProfit },
   );
   const series = useResource(
     () =>
       endpoints.reportSales({
-        from_d: dayKey(daysAgo(rangeDays - 1)),
-        to_d: dayKey(new Date()),
+        from_d: localDay(daysAgo(rangeDays - 1)),
+        to_d: localDay(new Date()),
       }),
     [rangeDays], { enabled: seesProfit },
   );
@@ -109,7 +109,7 @@ export default function DashboardPage() {
       (series.data?.items ?? []).map((r) => [r.period, r]),
     );
     return Array.from({ length: rangeDays }, (_, i) => {
-      const key = dayKey(daysAgo(rangeDays - 1 - i));
+      const key = localDay(daysAgo(rangeDays - 1 - i));
       const row = byPeriod[key];
       return { period: key, revenue: row?.revenue ?? 0, orders: row?.orders ?? 0 };
     });

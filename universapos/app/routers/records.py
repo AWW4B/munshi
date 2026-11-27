@@ -12,7 +12,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi import UploadFile, File, Form
 
-from ..db import get_db, utcnow
+from ..db import get_db, shop_now
 from .. import audit
 from ..builder import (
     BuilderError, coerce_value, table_row, fields_for, field_dict, table_dict,
@@ -228,7 +228,7 @@ def create_record(tname: str, payload: dict = Body(...),
     ph = ",".join("?" * len(cols))
     cur = conn.execute(
         f'INSERT INTO "{tname}"({collist}, created_at, updated_at, created_by) '
-        f"VALUES({ph},?,?,?)", (*params, utcnow(), utcnow(), user["id"]))
+        f"VALUES({ph},?,?,?)", (*params, shop_now(), shop_now(), user["id"]))
     rid = cur.lastrowid
     audit.log_record_change(conn, user["id"], "create", tname, rid, None,
                             row_values)
@@ -393,7 +393,7 @@ def update_record(tname: str, record_id: int, payload: dict = Body(...),
     if sets:
         conn.execute(
             f'UPDATE "{tname}" SET {", ".join(sets)}, updated_at=? WHERE id=?',
-            (*params, utcnow(), record_id))
+            (*params, shop_now(), record_id))
     audit.log_record_change(conn, user["id"], "update", tname, record_id,
                             old_values, new_values)
     row = conn.execute(f'SELECT * FROM "{tname}" WHERE id=?',
@@ -414,7 +414,7 @@ def archive_record(tname: str, record_id: int, user=Depends(current_user),
         raise HTTPException(404, "Record not found")
     _enforce_on_delete(conn, tname, record_id, t["business_id"])
     conn.execute(f'UPDATE "{tname}" SET is_archived=1, updated_at=? WHERE id=?',
-                 (utcnow(), record_id))
+                 (shop_now(), record_id))
     audit.log(conn, user["id"], "archive", tname, record_id,
               {"display": _display_for(conn, t, record_id)})
     return {"ok": True}
@@ -450,11 +450,11 @@ def _enforce_on_delete(conn, tname, record_id, business_id=None):
         if rule == "archive":
             conn.execute(
                 f'UPDATE "{f["from_tname"]}" SET is_archived=1, updated_at=? '
-                f'WHERE id IN ({ph})', (utcnow(), *ids))
+                f'WHERE id IN ({ph})', (shop_now(), *ids))
         elif f["ftype"] == "relation":
             conn.execute(
                 f'UPDATE "{f["from_tname"]}" SET "{f["col_name"]}"=NULL, '
-                f'updated_at=? WHERE id IN ({ph})', (utcnow(), *ids))
+                f'updated_at=? WHERE id IN ({ph})', (shop_now(), *ids))
         else:
             for row in ref:
                 remaining = [i for i in json.loads(row["ref"] or "[]")
@@ -462,7 +462,7 @@ def _enforce_on_delete(conn, tname, record_id, business_id=None):
                 conn.execute(
                     f'UPDATE "{f["from_tname"]}" SET "{f["col_name"]}"=?, '
                     "updated_at=? WHERE id=?",
-                    (json.dumps(remaining), utcnow(), row["id"]))
+                    (json.dumps(remaining), shop_now(), row["id"]))
 
 
 @router.post("/{tname}/{record_id:int}/restore")
@@ -471,7 +471,7 @@ def restore_record(tname: str, record_id: int, user=Depends(current_user),
     t, _, _ = _ctx(conn, tname, user)
     ensure_can(table_dict(conn, t), user, "delete")
     conn.execute(f'UPDATE "{t["tname"]}" SET is_archived=0, updated_at=? '
-                 "WHERE id=?", (utcnow(), record_id))
+                 "WHERE id=?", (shop_now(), record_id))
     audit.log(conn, user["id"], "restore", t["tname"], record_id, {})
     return {"ok": True}
 
@@ -492,7 +492,7 @@ def bulk_edit(tname: str, payload: dict = Body(...),
             _enforce_on_delete(conn, t["tname"], rid, t["business_id"])
         conn.execute(
             f'UPDATE "{t["tname"]}" SET is_archived=1, updated_at=? '
-            f"WHERE id IN ({ph})", (utcnow(), *ids))
+            f"WHERE id IN ({ph})", (shop_now(), *ids))
         audit.log(conn, user["id"], "bulk-archive", t["tname"], None,
                   {"count": len(ids)})
         return {"ok": True, "updated": len(ids)}
@@ -514,7 +514,7 @@ def bulk_edit(tname: str, payload: dict = Body(...),
             sets = ",".join(f'"{c}"=?' for c in assignments)
             conn.execute(
                 f'UPDATE "{t["tname"]}" SET {sets}, updated_at=? WHERE id=?',
-                (*assignments.values(), utcnow(), row["id"]))
+                (*assignments.values(), shop_now(), row["id"]))
         v = coerce_value(f, payload.get("value"))
         audit.log(conn, user["id"], "bulk-edit", t["tname"], None,
                   {"field": f["name"], "value": v, "count": len(rows)})
@@ -830,7 +830,7 @@ async def import_csv(tname: str, preview: int = 0,
         conn.execute(
             f'INSERT INTO "{t["tname"]}"({collist}, created_at, updated_at, '
             f'created_by) VALUES({ph},?,?,?)',
-            (*[vals.get(c) for c in cols], utcnow(), utcnow(), user["id"]))
+            (*[vals.get(c) for c in cols], shop_now(), shop_now(), user["id"]))
     audit.log(conn, user["id"], "import", t["tname"], None,
               {"rows": len(good), "skipped_dups": dup_count})
     return {"ok": True, "imported": len(good), "skipped_dups": dup_count}

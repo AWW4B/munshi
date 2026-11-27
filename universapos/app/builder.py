@@ -18,7 +18,7 @@ import sqlite3
 
 from . import audit
 from .backup import create_backup
-from .db import tx, utcnow, next_counter
+from .db import tx, shop_now, next_counter
 
 MAX_TABLES = 50
 MAX_FIELDS_PER_TABLE = 60
@@ -172,7 +172,7 @@ def schema_change(conn, user_id, action, entity, entity_id, before, after, ddl=N
                 conn.execute(stmt)
             conn.execute(
                 "INSERT INTO schema_migrations(version, applied_at) VALUES(?,?)",
-                (version, utcnow()),
+                (version, shop_now()),
             )
             conn.execute("RELEASE app_tx")
         except Exception:
@@ -209,7 +209,7 @@ def create_table(conn, user_id, name, fields, icon="table", color="#2563eb",
             "INSERT INTO bb_tables(name,tname,icon,color,description,"
             "business_id,created_at,created_by) VALUES(?,?,?,?,?,?,?,?)",
             (name.strip(), tname, icon, color, description, business_id,
-             utcnow(), user_id),
+             shop_now(), user_id),
         )
         table_id = cur.lastrowid
         # Metadata and every generated column share one transaction. A bad
@@ -284,7 +284,7 @@ def _create_field(conn, user_id, table_id, spec, order=0):
         "INSERT INTO bb_fields(table_id,name,col_name,ftype,settings,formula,"
         "display_order,created_at) VALUES(?,?,?,?,?,?,?,?)",
         (table_id, (spec.get("name") or "").strip(), col, ftype,
-         json.dumps(settings), spec.get("formula") or "", order, utcnow()),
+         json.dumps(settings), spec.get("formula") or "", order, shop_now()),
     )
     fid = cur.lastrowid
     if not t["display_field_id"]:
@@ -442,7 +442,7 @@ def archive_table(conn, user_id, table_id):
     schema_change(conn, user_id, "archive_table", "bb_table", table_id,
                   {"name": t["name"]}, {"archived": True})
     conn.execute("UPDATE bb_tables SET is_archived=1, archived_at=? WHERE id=?",
-                 (utcnow(), table_id))
+                 (shop_now(), table_id))
     audit.log(conn, user_id, "archive", "bb_table", table_id, {"name": t["name"]})
 
 
@@ -534,7 +534,7 @@ def purge_expired_archived_tables(conn, days: int = 30):
     `days` days. One auto-backup is taken before the batch; every purge is
     audited (user_id NULL = system job)."""
     import datetime as _dt
-    cutoff = (_dt.datetime.strptime(utcnow(), "%Y-%m-%d %H:%M:%S")
+    cutoff = (_dt.datetime.strptime(shop_now(), "%Y-%m-%d %H:%M:%S")
               - _dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     expired = conn.execute(
         "SELECT id, tname, name FROM bb_tables WHERE is_archived=1 "

@@ -11,7 +11,7 @@ import json
 
 from fastapi import HTTPException
 
-from ..db import utcnow
+from ..db import shop_now
 
 _savepoint_ids = itertools.count(1)
 
@@ -75,7 +75,7 @@ def begin_idempotent(conn, business_id, user_id, operation, key, payload):
     cur = conn.execute(
         "INSERT OR IGNORE INTO app_idempotency(business_id,user_id,operation,"
         "idem_key,request_hash,response_json,created_at) VALUES(?,?,?,?,?,NULL,?)",
-        (business_id, user_id, operation, key, request_hash, utcnow()))
+        (business_id, user_id, operation, key, request_hash, shop_now()))
     if cur.rowcount:
         return None
     row = conn.execute(

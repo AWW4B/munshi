@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 
-from ..db import utcnow
+from ..db import shop_now
 from .money import db_number, money, number
 
 ZERO = Decimal("0")
@@ -19,11 +19,11 @@ def post(conn, business_id, customer_id, sale_id, entry_type, amount, user_id, n
         "INSERT INTO customer_ledger(business_id,customer_id,sale_id,entry_type,amount,note,"
         "user_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
         (business_id, customer_id, sale_id, entry_type, db_number(money(amount)), note,
-         user_id, utcnow()))
+         user_id, shop_now()))
     conn.execute(
         "UPDATE customers SET balance=ROUND(COALESCE(balance,0)+?,2), updated_at=? "
         "WHERE id=? AND business_id=?",
-        (db_number(money(amount)), utcnow(), customer_id, business_id))
+        (db_number(money(amount)), shop_now(), customer_id, business_id))
 
 
 def sale_due(conn, sale) -> Decimal:
@@ -49,7 +49,7 @@ def apply_to_sale(conn, business_id, sale, amount, method, reference, user_id, n
     conn.execute("UPDATE sales SET paid=ROUND(COALESCE(paid,0)+?,2), status=? WHERE id=? AND business_id=?",
                  (db_number(amount), "completed" if amount == due else "partial", sale["id"], business_id))
     conn.execute("INSERT INTO payments(sale_id, method, amount, reference, created_at) VALUES(?,?,?,?,?)",
-                 (sale["id"], method, db_number(amount), reference, utcnow()))
+                 (sale["id"], method, db_number(amount), reference, shop_now()))
     if sale["customer_id"]:
         post(conn, business_id, sale["customer_id"], sale["id"], "payment", -amount, user_id, note)
 

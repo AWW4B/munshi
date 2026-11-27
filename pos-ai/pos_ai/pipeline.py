@@ -126,7 +126,7 @@ URDU / ROMAN-URDU GLOSSARY (term = english meaning):
 {language.glossary_block()}
 
 RULES:
-1. ONE read-only SELECT statement, SQLite syntax (date functions: date(), strftime()).
+1. ONE read-only SELECT statement, SQLite syntax (date functions: date(), strftime()). Stored times are local: write date('now','localtime'), never date('now').
 2. Use ONLY unqualified view names and columns listed above. If missing, return {{"sql": null}}.
 3. Resolve IDs to human-readable names with LEFT JOIN where those views are listed.
 4. Wrap money/decimal output in ROUND(col, 2), including inside aggregates.
