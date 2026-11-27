@@ -113,8 +113,10 @@ sudo systemctl start universapos
 
 ## Desktop installer and website text
 
-The Download button serves `universapos/frontend/public/downloads/UniversaPOS-setup.exe` from your PC; it is not in git.
-Rebuild it only if the address changes (see `desktop-app/README.md`, with `POS_SERVER` set to the new address).
+The Download buttons point at the newest release of the public repository
+[AWW4B/universal-pos-downloads](https://github.com/AWW4B/universal-pos-downloads) (files `UniversalPOS-setup.exe`
+and `UniversalPOS.apk`). For a new version, build both and publish a release with those two file names; the website
+needs no change.
 Set `VITE_SUPPORT_EMAIL` before `npm run build` to show a support contact.
 
 **New address** (any name pointing to the VM): run the installer with
