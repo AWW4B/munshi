@@ -11,6 +11,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const visible = (el) => el && el.offsetParent !== null;
 
 function scope(name) {
+  if (name === "nav") return document.querySelector("aside nav");
+  if (name === "tabs") return document.querySelector(".area-tabs");
   if (name !== "dialog") return document.querySelector("main") ?? document.body;
   const dialogs = document.querySelectorAll("[role=dialog]");
   return dialogs[dialogs.length - 1] ?? null;
@@ -29,7 +31,7 @@ async function until(find, what, stopped) {
 
 const label = (el) => el.textContent.replace(/\s+/g, " ").trim();
 
-function locate(step) {
+export function locate(step) {
   const root = scope(step.in);
   if (!root) return null;
   if (step.tile) {

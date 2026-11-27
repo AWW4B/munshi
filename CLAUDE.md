@@ -12,6 +12,11 @@ One branch per module, plus `main` with everything. A module branch holds only t
 | `deploy` | Server install scripts and runbook | `universapos`, `cloud` |
 | `pos-agent` | Separate agent for other POS systems | standalone |
 
+## Releases
+
+The assistant's map of the app (`universapos/app/app_map.py`) must match the screens in every release. A new version
+in `desktop-app/src-tauri/tauri.conf.json` needs the map reviewed and `APP_VERSION` raised, or the server build fails.
+
 ## Working on one module
 
 When a task names a module, read and change only that folder. Read another module only when the task

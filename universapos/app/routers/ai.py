@@ -14,11 +14,12 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import audit, db as app_db
-from .. import agent_tools, cloud
+from .. import agent_access, agent_help, agent_tools, cloud, speech_local
 from ..db import BACKEND, get_db, get_setting, set_setting
 from ..security import role_of
 from .deps import biz_id, current_user, owner_only
@@ -28,6 +29,8 @@ if POS_AI_DIR.is_dir() and str(POS_AI_DIR) not in sys.path:
     sys.path.insert(0, str(POS_AI_DIR))
 
 KEY_SETTING = "openai_api_key"
+STT_CONTEXT = ("A shopkeeper in Pakistan speaking Urdu, sometimes English, to a point-of-sale assistant: "
+               "sales, stock, expenses, customers and udhaar.")
 logger = logging.getLogger("universapos.ai")
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -77,6 +80,8 @@ LOCAL_STATES = {
     "pending": "Access was requested and is waiting for approval.",
     "denied": "Access was not approved. The Owner can request it again.",
     "revoked": "Access was withdrawn. The Owner can request it again.",
+    "blocked": "The business owner has switched the assistant off for this shop.",
+    "not_granted": "You have not been given the assistant. Ask your manager or the shop owner.",
 }
 
 
@@ -86,7 +91,23 @@ def _local() -> bool:
 
 def _local_state(conn, user) -> str:
     result = cloud.access(conn, biz_id(user))
-    return "offline" if result["online"] is False else result["state"]
+    if result["online"] is False:
+        return "offline"
+    if result["state"] != "not_requested":
+        cloud.remember_state(conn, biz_id(user), result["state"])
+    return result["state"]
+
+
+def _may_use(conn, user) -> None:
+    """Every use of the assistant on a shop computer: the business is approved and this
+    person has been let in. Works offline from the last answer."""
+    if not _local():
+        return
+    state = cloud.known_state(conn, biz_id(user))
+    if state != "approved":
+        raise HTTPException(403, LOCAL_STATES.get(state, "The assistant is not available."))
+    if not agent_access.allowed(conn, user):
+        raise HTTPException(403, LOCAL_STATES["not_granted"])
 
 
 def _require_ai(conn, user):
@@ -99,8 +120,7 @@ def _require_ai(conn, user):
         # checks this shop's approval on every one.
         state = _local_state(conn, user)
         if state != "approved":
-            raise HTTPException(503, f"I cannot answer questions yet. {LOCAL_STATES[state]} "
-                                     "I can still open screens: say \"help\".")
+            raise HTTPException(503, f"I cannot answer questions yet. {LOCAL_STATES[state]}")
         return (*engine, cloud.token(conn, biz_id(user)), cloud.proxy_url())
     if not _enabled(conn):
         raise HTTPException(503, "AI is disabled. The platform administrator can enable it.")
@@ -113,6 +133,48 @@ def _require_ai(conn, user):
 
 def _allowed_tables(user):
     return CASHIER_TABLES if role_of(user) == "cashier" else None
+
+
+# What a person may pick; the paid ones run online and are billed to the business.
+LISTEN_CHOICES = {"free": None, "good": "gpt-4o-mini-transcribe", "best": None}
+SPEAK_CHOICES = {"good": "gpt-4o-mini-tts", "best": None, "off": None}
+
+
+def voice_choice(conn, user) -> dict:
+    saved = (get_setting(conn, f"tenant:{biz_id(user)}:voice:{user['id']}", "") or "best,best").split(",")
+    listen, speak = (saved + ["best"])[:2]
+    return {"listen": listen if listen in LISTEN_CHOICES else "best",
+            "speak": speak if speak in SPEAK_CHOICES else "best"}
+
+
+@router.get("/voice")
+def voice(user=Depends(current_user), conn=Depends(get_db)):
+    return {**voice_choice(conn, user), "free": speech_local.status()}
+
+
+class VoiceBody(BaseModel):
+    listen: str
+    speak: str
+
+
+@router.post("/voice")
+def set_voice(body: VoiceBody, user=Depends(current_user), conn=Depends(get_db)):
+    if body.listen not in LISTEN_CHOICES or body.speak not in SPEAK_CHOICES:
+        raise HTTPException(400, "Unknown voice choice.")
+    set_setting(conn, f"tenant:{biz_id(user)}:voice:{user['id']}", f"{body.listen},{body.speak}")
+    conn.commit()
+    return voice(user, conn)
+
+
+@router.post("/voice/install")
+def install_voice(user=Depends(current_user), conn=Depends(get_db)):
+    if role_of(user) == "cashier":
+        raise HTTPException(403, "Ask the owner or a manager to download free listening.")
+    try:
+        speech_local.install()
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return voice(user, conn)
 
 
 class AskBody(BaseModel):
@@ -141,9 +203,17 @@ def ai_status(user=Depends(current_user), conn=Depends(get_db)):
     reason = None
     if _local():
         state = _local_state(conn, user)
+        if state in ("approved", "offline") and not agent_access.allowed(conn, user):
+            state = "not_granted"
         ready = state == "approved"
+        choice = voice_choice(conn, user)
+        # free listening runs here, so it also works while the online service cannot be reached
+        allowed = ready or (state == "offline" and cloud.known_state(conn, biz_id(user)) == "approved"
+                            and agent_access.allowed(conn, user))
+        listens = allowed and speech_local.installed() if choice["listen"] == "free" else ready
         return {"enabled": ready, "model": cfg.OPENAI_MODEL, "key_set": ready,
-                "access": state, "reason": None if ready else LOCAL_STATES[state]}
+                "access": state, "reason": None if ready else LOCAL_STATES[state], **choice,
+                "can_listen": listens, "can_speak": ready and choice["speak"] != "off"}
     if not enabled:
         reason = "AI is disabled by the platform administrator."
     elif not key_set:
@@ -196,6 +266,7 @@ def ai_operated(body: OperatedBody, user=Depends(current_user)):
 @router.post("/confirm")
 def ai_confirm(body: ConfirmBody, user=Depends(current_user), conn=Depends(get_db)):
     """Carry out (or drop) the action the assistant proposed to this user."""
+    _may_use(conn, user)
     result = agent_tools.decide(body.action_id, body.accept, user, conn, body.screen)
     _record(result["tool"])
     return result
@@ -203,24 +274,31 @@ def ai_confirm(body: ConfirmBody, user=Depends(current_user), conn=Depends(get_d
 
 @router.post("/ask")
 def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
+    _may_use(conn, user)
     # Common commands need no model, so they also work offline.
     handled = agent_tools.handle(body.question, user, conn, body.screen, body.page)
     if handled:
         _record(handled["tool"])
         return handled
-    pipeline, cfg, key, base_url = _require_ai(conn, user)
-    if agent_tools.ACTION_HINT.search(body.question.lower()):
-        def llm(messages):
-            return pipeline.llm(messages, json_mode=True, stage="intent", api_key=key, base_url=base_url,
-                                model=cfg.OPENAI_MODEL, business_id=biz_id(user), username=user["username"])
-        try:
-            proposed = agent_tools.model_command(body.question, llm, user, conn)
-        except Exception as exc:  # noqa: BLE001 - provider/network failures
-            logger.warning("Intent request failed: %s", type(exc).__name__)
-            raise HTTPException(502, "The AI provider could not answer this request.") from exc
-        if proposed:
-            _record(proposed["tool"])
-            return proposed
+    role = role_of(user)
+    unavailable = lambda why: {**agent_help.fallback(body.question, role, why), "tool": "help"}
+    try:
+        pipeline, cfg, key, base_url = _require_ai(conn, user)
+    except HTTPException as exc:
+        return unavailable(str(exc.detail))
+
+    def llm(messages):
+        return pipeline.llm(messages, json_mode=True, stage="intent", api_key=key, base_url=base_url,
+                            model=cfg.OPENAI_MODEL, business_id=biz_id(user), username=user["username"])
+    # First the model only chooses: an action, a page of the app map, or a data question.
+    try:
+        chosen = agent_tools.model_command(body.question, llm, user, conn)
+    except Exception as exc:  # noqa: BLE001 - provider/network failures
+        logger.warning("Intent request failed: %s", type(exc).__name__)
+        return unavailable("The online assistant could not be reached just now.")
+    if chosen:
+        _record(chosen["tool"])
+        return chosen
     try:
         result = pipeline.ask(
             body.question.strip(), business_id=biz_id(user),
@@ -229,15 +307,17 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
             allowed_tables=_allowed_tables(user),
             currency=agent_tools.currency(conn, biz_id(user)))
         _record("query")
+        if not result.get("sql"):
+            return unavailable("Your shop's records cannot answer that.")
         return {**result, "tool": "query"}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except RuntimeError as exc:
         logger.warning("AI configuration error for business %s: %s", biz_id(user), exc)
         raise HTTPException(503, "AI is not configured correctly.") from exc
-    except Exception as exc:  # noqa: BLE001 - provider/network/parser failures
+    except Exception:  # noqa: BLE001 - provider/network/parser failures
         logger.exception("AI request failed for business %s", biz_id(user))
-        raise HTTPException(502, "The AI provider could not answer this request.") from exc
+        return unavailable("I could not work that out from your records.")
 
 
 @router.post("/key")
@@ -283,7 +363,20 @@ def ai_analytics(user=Depends(owner_only), conn=Depends(get_db)):
 @router.post("/transcribe")
 async def ai_transcribe(file: UploadFile = File(...), language: str | None = None,
                         user=Depends(current_user), conn=Depends(get_db)):
+    _may_use(conn, user)
+    choice = voice_choice(conn, user)["listen"] if _local() else "best"
+    if choice == "free":
+        data = await file.read(10_000_000 + 1)
+        if len(data) > 10_000_000:
+            raise HTTPException(413, "Audio file too large.")
+        started = time.time()
+        try:
+            text = await run_in_threadpool(speech_local.transcribe, data)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        return {"text": text, "latency_ms": int((time.time() - started) * 1000), "confidence": None}
     pipeline, cfg, key, base_url = _require_ai(conn, user)
+    model = LISTEN_CHOICES[choice] or cfg.STT_MODEL
     data = await file.read(cfg.MAX_AUDIO_BYTES + 1)
     if len(data) > cfg.MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio file too large.")
@@ -299,18 +392,17 @@ async def ai_transcribe(file: UploadFile = File(...), language: str | None = Non
         tmp.close()
         try:
             with open(tmp.name, "rb") as stream:
-                # log probabilities say how sure the recognition was
-                kwargs = {"model": cfg.STT_MODEL, "file": stream,
-                          "response_format": "json", "include": ["logprobs"]}
-                if language:
-                    kwargs["language"] = language[:20]
+                # Urdu is expected, with English words mixed in or whole sentences in English
+                kwargs = {"model": model, "file": stream, "response_format": "json",
+                          "prompt": STT_CONTEXT,
+                          "extra_body": {"languages": [language[:2]] if language else ["ur", "en"]}}
                 result = pipeline.get_client(key, base_url).audio.transcriptions.create(**kwargs)
         except Exception as exc:  # noqa: BLE001
             logger.exception("AI transcription failed for business %s", biz_id(user))
             raise HTTPException(502, "Transcription failed; see server logs.") from exc
         latency = int((time.time() - started) * 1000)
         from pos_ai import observability
-        observability.log_audio("stt", cfg.STT_MODEL, latency,
+        observability.log_audio("stt", model, latency,
                                 seconds=len(data) / 32000,
                                 business_id=biz_id(user), username=user["username"])
         scores = [p.logprob for p in (getattr(result, "logprobs", None) or [])]
@@ -323,17 +415,23 @@ async def ai_transcribe(file: UploadFile = File(...), language: str | None = Non
 
 @router.post("/tts")
 def ai_tts(body: TtsBody, user=Depends(current_user), conn=Depends(get_db)):
+    _may_use(conn, user)
+    choice = voice_choice(conn, user)["speak"] if _local() else "best"
+    if choice == "off":
+        raise HTTPException(400, "Speaking is switched off in Voice.")
     pipeline, cfg, key, base_url = _require_ai(conn, user)
+    model = SPEAK_CHOICES[choice] or cfg.TTS_MODEL
     text = body.text.strip()
     started = time.time()
     try:
         result = pipeline.get_client(key, base_url).audio.speech.create(
-            model=cfg.TTS_MODEL, voice=cfg.TTS_VOICE, input=text)
+            model=model, voice=cfg.TTS_VOICE, input=text)
     except Exception as exc:  # noqa: BLE001
         logger.exception("AI speech generation failed for business %s", biz_id(user))
         raise HTTPException(502, "Speech generation failed; see server logs.") from exc
     from pos_ai import observability
-    observability.log_audio("tts", cfg.TTS_MODEL,
+    observability.log_audio("tts", model,
                             int((time.time() - started) * 1000), chars=len(text),
                             business_id=biz_id(user), username=user["username"])
-    return Response(content=result.content, media_type="audio/mpeg")
+    kind = "audio/wav" if result.content[:4] == b"RIFF" else "audio/mpeg"
+    return Response(content=result.content, media_type=kind)

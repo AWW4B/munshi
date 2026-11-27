@@ -1,6 +1,6 @@
 # Universal POS System: state
 
-Updated 2026-11-26. Branch `claude/universapos-work-7e8afe`. **OpenAI calls used: 14 / 15** (live checks only). One call left: ask before any more testing against the real model.
+Updated 2026-11-26. Branch `claude/universapos-work-7e8afe`. **OpenAI calls used: 25 / 25** (live checks). Ask before any more testing against the real model.
 files except `.env`, both Oracle databases) may be reused, overwritten or removed. The new online service
 reuses the databases' existing tables (no structure change); Munshi still runs and can now be removed.
 Server guide: `docs/ORACLE_SERVER.md` (in the Munshi checkout). No git writes for these tasks.
@@ -22,7 +22,7 @@ Audit by reading code, plus the app click-through done earlier the same day. **P
 |5|Context, cache, no repeat writes, local parsing|P|Pending request, last product and customer per user (5 min); history kept in memory until sign-out; query cache; local parsing. Context is not sent to the model|
 |6|Urdu, English, Punjabi, Pashto|Pa|All five detected and answered with fixed wording; a Pashto command verified live. Punjabi and Pashto wording needs a native speaker; Punjabi reply not re-verified after the fix; speech in those languages untested. The action summary inside replies stays English|
 |7|Streaming voice, barge-in|Pa|Microphone to command to spoken reply verified with a simulated microphone. Replies are spoken sentence by sentence and stop when the mic is pressed (interrupt untested). Speech recognition and model are not streamed, so the 'first sentence' target is not met|
-|8|Gated access states|P|Five states, enforced on every call. Project Owner approves, or a Developer granted the right on the platform page (delegation tested locally)|
+|8|Gated access states|P|Approved once per business (main shop plus joined shops, one bill with a per-shop split; main shop can switch a shop off). Inside a shop: Owner gives Managers, Managers give Cashiers; removal cascades. Approval and grant are needed for every use, typed commands included; offline uses the last answer. Released 0.3.0 and checked on the live service|
 |9|Mobile app|Pa|`mobile-app/` (Android, adapted from the earlier app); phone screen served by the Shop PC (`app/mobile/`). Run on an emulator (Android 17): role summary for owner and cashier, low stock, typed commands with confirm and cancel saved on the PC, microphone permission and recording (refused correctly without AI access), back button. Not run on a real phone; speech to text from the phone unverified; result tables unverified (need AI access)|
 |10|QR pairing|Pa|Desktop "Phones" screen (checked in the release app): choose the user, one QR per shop, single use, 3 minutes, dies on close; list and remove. Emulator: typed pairing, wrong check code refused, pairing through the relay, used code refused, removal. Camera opens; **reading a real QR with the camera is unverified**. Revoking from the web is missing (owners have no web account yet)|
 |11|Direct/relay connectivity|Pa|Direct on the network, otherwise relay (`/cloud/v1/relay`, live) carrying the phone-to-PC TLS unread, one 64 KB frame buffered. No P2P. Seen on the emulator: reconnecting, computer off, relay fallback, phone offline, relay unavailable, paused, revoked, automatic reconnect|
@@ -125,6 +125,22 @@ printing on paper.
 ## Done / next / blocked
 - Done: audit; Windows server; bundled local server and installer; in-app shop creation; owner backups; local
   agent commands; online service with agent access, model proxy, metadata logs and resend after an outage.
+- 2026-11-27, v0.4.0: replies written in English, spoken in Urdu. The OpenAI project does not allow
+  `gpt-realtime-2.1-mini` or `gpt-transcribe`, so the service falls back to translate (`gpt-4o-mini`) +
+  `gpt-4o-mini-tts`, and `gpt-4o-mini-transcribe` with an Urdu-script rewrite. It switches by itself once the new
+  models are allowed (untested against the real new models). **Deadlines:** `gpt-4o-mini-tts` stops 2027-01-06,
+  `gpt-4o-mini` 2027-01-14, `gpt-4o-mini-transcribe` 2027-02-26 (the assistant's text model needs replacing too).
+  Unverified: speaking into a microphone with the new setup, spoken Urdu commands containing number words, English
+  speech with Urdu as the language, and how natural the Urdu sounds.
+- 2026-11-27, v0.5.0: the assistant answers about the app only from `universapos/app/app_map.py` (screens, controls,
+  jobs, what is sensitive): how/where questions show the way on screen, sensitive jobs are shown and never done, the
+  model only chooses a map entry, and unknown requests name real things to ask. `app.check_map` blocks a build when
+  the map is stale. Per-user voice choice: listening free (Whisper large-v3-turbo on the PC, 537 MB download on
+  request, 6 GB memory) / paid good / paid best; speaking paid good / paid best / off. No free speaking: the only
+  Urdu voice found needs a GPL engine and the owner chose to leave it out.
+  Unverified: the download from GitHub inside the app, a real microphone, free listening on another PC, spoken Urdu
+  numbers in commands (they arrive as words, so the amount is asked or refused), guides in Urdu (replies are
+  English), the phone screen with free listening.
 - Done since: confirmed agent actions, missing-value and ambiguity questions, deterministic answers.
 - Done: Shop PC pairing and phone listener, relay (deployed), Android app build, desktop Phones screen.
 - Done since: Android app run on the emulator; desktop installer rebuilt with phones.
@@ -145,5 +161,7 @@ printing on paper.
 - Server: the old all-online version was replaced by the website build. Backup on the VM:
   `/home/ubuntu/universapos-before-0.2.0-20261127.tar.gz` (contains the `DEV` shop and settings).
 - Website marketing text still describes the old online product (multi-shop, platform console, self-service).
-- Blocked: the owner creates the first platform account (command in `deploy/SERVER.md`).
+- 2026-11-27, v0.3.0: business-level access and rank grants, deployed to `upos-cloud` and the downloads repository
+  (server backup `/home/ubuntu/upos-cloud-before-0.3.0.tar.gz`). Not done: the business owner cannot choose another
+  shop's managers from the main shop (that shop's owner sign-in does it); a joined shop cannot leave on its own.
 - Do not deploy the current website build to the old server: it has not been updated for this design.

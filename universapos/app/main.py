@@ -29,6 +29,7 @@ from .routers import agents as agents_routes
 from .routers import agentdist as agentdist_routes
 from .routers import udhaar as udhaar_routes
 from .routers import phones as phone_routes
+from .routers import access as access_routes
 from .services import udhaar
 
 app = FastAPI(title="UniversaPOS", version="0.2.0")
@@ -88,7 +89,7 @@ async def security_middleware(request: Request, call_next):
     # accounts, settings or backups, or destroy anything.
     if request.headers.get("x-agent-action") and request.method not in ("GET", "HEAD"):
         path = request.url.path
-        if (path.startswith(("/api/users", "/api/settings", "/api/backups", "/api/setup", "/api/businesses",
+        if (path.startswith(("/api/users", "/api/settings", "/api/backups", "/api/setup", "/api/businesses", "/api/ai/team", "/api/ai/business",
                              "/api/ext", "/api/super", "/api/auth"))
                 or path.rstrip("/").rsplit("/", 1)[-1] in ("archive", "restore", "purge", "void", "return")):
             return JSONResponse(status_code=403, content={
@@ -171,6 +172,7 @@ app.include_router(super_routes.router)
 app.include_router(catalog.router)
 app.include_router(udhaar_routes.router)
 app.include_router(phone_routes.router)
+app.include_router(access_routes.router)
 app.include_router(people.router)
 app.include_router(sales.router)
 app.include_router(inventory.router)

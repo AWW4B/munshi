@@ -21,7 +21,7 @@ async function load() {
     const data = await call("shops");
     show(true);
     $("who").textContent = `${data.user.username} (${data.user.role})`;
-    $("empty").hidden = data.shops.length > 0;
+    $("empty").hidden = data.businesses.length > 0;
     $("people").hidden = data.developers.length === 0;
     $("developers").replaceChildren(...data.developers.map((person) => {
       const item = document.createElement("li");
@@ -35,27 +35,37 @@ async function load() {
       item.append(`${person.username}${person.can_approve ? " (may approve) " : " "}`, button);
       return item;
     }));
-    $("shops").replaceChildren(...data.shops.map((shop) => {
+    const line = (values, className) => {
       const row = document.createElement("tr");
-      for (const value of [shop.name, shop.status.replace("_", " "), shop.calls,
-        `${shop.tokens_in} / ${shop.tokens_out}`, Number(shop.cost_usd).toFixed(4)]) {
-        row.insertCell().textContent = value;
-      }
+      if (className) row.className = className;
+      for (const value of values) row.insertCell().textContent = value;
+      return row;
+    };
+    const figures = (x) => [x.calls, `${x.tokens_in} / ${x.tokens_out}`, Number(x.cost_usd).toFixed(4)];
+    $("shops").replaceChildren(...data.businesses.flatMap((business) => {
+      const row = line([business.name, business.status.replace("_", " "), ...figures(business.total)], "business");
       const cell = row.insertCell();
       if (data.can_approve) {
-        const choices = shop.status === "approved" ? [["revoked", "Revoke"]] : [["approved", "Approve"], ["denied", "Deny"]];
+        const choices = business.status === "approved" ? [["revoked", "Revoke"]] : [["approved", "Approve"], ["denied", "Deny"]];
         for (const [state, label] of choices) {
           const button = document.createElement("button");
           button.textContent = label;
-          button.setAttribute("aria-label", `${label} ${shop.name}`);
+          button.setAttribute("aria-label", `${label} ${business.name}`);
           button.onclick = async () => {
-            try { await call(`shops/${encodeURIComponent(shop.id)}/access`, { state }); await load(); }
+            try { await call(`shops/${encodeURIComponent(business.id)}/access`, { state }); await load(); }
             catch (error) { $("message").textContent = error.message; }
           };
           cell.append(button);
         }
       }
-      return row;
+      // each shop's own share of the bill, when the business has more than one
+      const branches = business.shops.length < 2 ? [] : business.shops.map((shop) => {
+        const detail = line([shop.name + (shop.main ? " (main shop)" : ""),
+          shop.allowed ? "follows business" : "switched off by owner", ...figures(shop)], "branch");
+        detail.insertCell();
+        return detail;
+      });
+      return [row, ...branches];
     }));
   } catch (error) {
     show(false, error.status === 401 ? "" : error.message);

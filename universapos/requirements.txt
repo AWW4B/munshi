@@ -6,3 +6,4 @@ openpyxl>=3.1,<4.0
 cryptography>=42
 segno>=1.5
 websockets>=12
+sherpa-onnx==2.0.3; sys_platform == "win32"  # free listening on a shop computer

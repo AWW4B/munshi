@@ -37,13 +37,13 @@ def token(conn, business_id: int) -> str:
     return (get_setting(conn, _key(business_id), "") or "").strip()
 
 
-def _call(path: str, key: str = "", body=None):
+def _call(path: str, key: str = "", body=None, timeout: int = 8):
     request = urllib.request.Request(
         URL + path, data=None if body is None else json.dumps(body).encode(),
         headers={"Content-Type": "application/json",
                  **({"Authorization": f"Bearer {key}"} if key else {})})
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
         try:
@@ -107,6 +107,39 @@ def access(conn, business_id: int) -> dict:
 def request_access(conn, business_id: int) -> dict:
     key = ensure_registered(conn, business_id)
     return {"online": True, "state": _call("/v1/agent/access/request", key, body={})["state"]}
+
+
+_checked: dict = {}  # business -> when its access was last asked for
+
+
+def known_state(conn, business_id: int, fresh_for: int = 30) -> str:
+    """The business's access as last heard. Without internet the last answer stands, so
+    an approved shop keeps its typed commands; a revocation applies once it is back."""
+    setting = f"tenant:{business_id}:cloud_agent_state"
+    key = token(conn, business_id)
+    if key and time.time() - _checked.get(business_id, 0) >= fresh_for:
+        _checked[business_id] = time.time()
+        try:
+            state = _call("/v1/agent/access", key, timeout=4)["state"]
+        except (Offline, Refused):
+            pass
+        else:
+            remember_state(conn, business_id, state)
+    return get_setting(conn, setting, "") or "not_requested"
+
+
+def remember_state(conn, business_id: int, state: str) -> None:
+    setting = f"tenant:{business_id}:cloud_agent_state"
+    if get_setting(conn, setting, "") != state:
+        set_setting(conn, setting, state)
+        conn.commit()
+
+
+def business(conn, business_id: int, path: str = "", body=None) -> dict:
+    """The business this computer belongs to, and changes to it."""
+    key = ensure_registered(conn, business_id)
+    _checked.pop(business_id, None)
+    return _call(f"/v1/business{path}", key, body=body)
 
 
 def record(event: str, ok: bool) -> None:

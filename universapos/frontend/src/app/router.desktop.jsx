@@ -10,6 +10,7 @@ import { RequireAuth } from "./RequireAuth";
 // Route-level code splitting keeps the initial bundle small; the POS and
 // Builder are the heaviest screens and are rarely the landing page.
 const LoginPage = lazy(() => import("../pages/LoginPage"));
+const AccessPage = lazy(() => import("../pages/admin/AccessPage"));
 const PhonesPage = lazy(() => import("../pages/admin/PhonesPage"));
 const SignupPage = lazy(() => import("../pages/SignupPage"));
 const DashboardPage = lazy(() => import("../pages/DashboardPage"));
@@ -74,6 +75,7 @@ export const router = createBrowserRouter([
       { path: "recycle", element: <OwnerGate>{withSuspense(<RecyclePage />)}</OwnerGate> },
       { path: "external", element: <OwnerGate>{withSuspense(<ExtPage />)}</OwnerGate> },
       { path: "ai", element: withSuspense(<AiAssistantPage />) },
+      { path: "ai-access", element: withSuspense(<AccessPage />) },
     ],
   },
   {
