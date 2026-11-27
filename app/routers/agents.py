@@ -18,7 +18,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .. import agentai, audit
-from ..db import connect, utcnow
+from ..db import connect, shop_now
 from ..security import hash_password, verify_password
 from .deps import current_user, super_only
 
@@ -108,7 +108,7 @@ def _auth_agent(authorization: str | None = Header(default=None)) -> dict:
             raise HTTPException(403, "This agent account is deactivated. "
                                      "Contact the platform administrator.")
         conn.execute("UPDATE agents SET last_seen=? WHERE id=?",
-                     (utcnow(), row["id"]))
+                     (shop_now(), row["id"]))
         conn.commit()
         return dict(row)
     finally:
@@ -146,7 +146,7 @@ def signup(body: SignupBody, request: Request):
             "db_target, is_active, created_at) VALUES(?,?,?,?,?,?,1,?)",
             (name, username, hash_password(body.password),
              body.email.strip(), body.db_kind.strip(), body.db_target.strip(),
-             utcnow()))
+             shop_now()))
         conn.commit()
         agent_id = cur.lastrowid
         token = _issue_token(conn, agent_id)
@@ -177,7 +177,7 @@ def login(body: LoginBody, request: Request):
                                      "Contact the platform administrator.")
         token = _issue_token(conn, row["id"])
         conn.execute("UPDATE agents SET last_seen=? WHERE id=?",
-                     (utcnow(), row["id"]))
+                     (shop_now(), row["id"]))
         conn.commit()
         return {"ok": True, "token": token, "username": row["username"],
                 "name": row["name"]}
@@ -201,7 +201,7 @@ def heartbeat(body: HeartbeatBody, agent: dict = Depends(_auth_agent)):
     try:
         conn.execute("UPDATE agents SET db_kind=?, db_target=?, last_seen=? "
                      "WHERE id=?", (body.db_kind.strip(), body.db_target.strip(),
-                                    utcnow(), agent["id"]))
+                                    shop_now(), agent["id"]))
         conn.commit()
     finally:
         conn.close()

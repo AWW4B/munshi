@@ -20,7 +20,7 @@ import sqlite3
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from ..db import get_db, utcnow, column_exists, DATA_DIR, DB_PATH
+from ..db import get_db, shop_now, column_exists, DATA_DIR, DB_PATH
 from .. import audit
 from ..routers.deps import current_user, owner_only, biz_id
 
@@ -270,13 +270,13 @@ def create_connection(payload: dict = Body(...), user=Depends(owner_only),
         cur = conn.execute(
             "INSERT INTO ext_connections(name, backend, config, status, "
             "created_at, created_by, business_id) VALUES(?,?,?,?,?,?,?)",
-            (name, backend, json.dumps(cfg), "new", utcnow(), user["id"],
+            (name, backend, json.dumps(cfg), "new", shop_now(), user["id"],
              biz_id(user)))
     else:
         cur = conn.execute(
             "INSERT INTO ext_connections(name, backend, config, status, "
             "created_at, created_by) VALUES(?,?,?,?,?,?)",
-            (name, backend, json.dumps(cfg), "new", utcnow(), user["id"]))
+            (name, backend, json.dumps(cfg), "new", shop_now(), user["id"]))
     audit.log(conn, user["id"], "create", "ext_connection", cur.lastrowid,
               {"name": name, "backend": backend})
     return {"ok": True, "id": cur.lastrowid}
@@ -296,7 +296,7 @@ def test_connection(cid: int, user=Depends(owner_only), conn=Depends(get_db)):
                      "last_error=? WHERE id=?", (e.detail, cid))
         return {"ok": False, "error": e.detail}
     conn.execute("UPDATE ext_connections SET status='ok', last_error='', "
-                 "last_sync=? WHERE id=?", (utcnow(), cid))
+                 "last_sync=? WHERE id=?", (shop_now(), cid))
     return {"ok": True}
 
 # PART3
@@ -357,7 +357,7 @@ def discover(cid: int, user=Depends(owner_only), conn=Depends(get_db)):
             "row_count, approved, schema_json) VALUES(?,?,?,0,?)",
             (cid, f["table_name"], f["row_count"], f["schema_json"]))
     conn.execute("UPDATE ext_connections SET status='discovered', last_sync=? "
-                 "WHERE id=?", (utcnow(), cid))
+                 "WHERE id=?", (shop_now(), cid))
     audit.log(conn, user["id"], "discover", "ext_connection", cid,
               {"tables": len(found)})
     return {"ok": True, "tables": len(found)}

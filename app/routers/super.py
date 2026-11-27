@@ -10,7 +10,7 @@ import json
 
 from .. import audit
 from ..audit import log as audit_log
-from ..db import connect, utcnow
+from ..db import connect, shop_now
 from .deps import current_user, super_only
 
 router = APIRouter(prefix="/api/super", tags=["super"],
@@ -95,7 +95,7 @@ def create_business(payload: dict = Body(...), user=Depends(current_user)):
             "SELECT id FROM roles WHERE name='owner'").fetchone()
         cur = conn.execute(
             "INSERT INTO businesses(name, is_active, created_at) VALUES(?,1,?)",
-            (name, utcnow()))
+            (name, shop_now()))
         bid = cur.lastrowid
         try:
             ucur = conn.execute(
@@ -103,7 +103,7 @@ def create_business(payload: dict = Body(...), user=Depends(current_user)):
                 "role_id, is_active, business_id, created_at) "
                 "VALUES(?,?,?,?,1,?,?)",
                 (owner_username, hash_password(owner_password), display_name,
-                 owner_role["id"], bid, utcnow()))
+                 owner_role["id"], bid, shop_now()))
         except Exception:
             raise HTTPException(400, "That username is already used in "
                                      "another shop — pick another.")

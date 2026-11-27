@@ -4,6 +4,7 @@ import { useResource } from "../hooks/useResource";
 import { useSettings } from "../context/SettingsContext";
 import { Spinner, ErrorBanner, EmptyState } from "../components/ui/Feedback";
 import { Button } from "../components/ui/Button";
+import { localDay } from "../lib/format";
 
 const TABS = [
   ["summary", "Summary"],
@@ -16,8 +17,7 @@ const TABS = [
 ];
 
 function monthStartISO() {
-  return new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-    .toISOString().slice(0, 10);
+  return localDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 }
 
 /** Reports & accounting: core reports plus per-list custom reports. */
@@ -25,7 +25,7 @@ export default function ReportsPage() {
   const { money } = useSettings();
   const [tab, setTab] = useState("summary");
   const [from, setFrom] = useState(monthStartISO());
-  const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [to, setTo] = useState(localDay());
   const params = useMemo(() => ({ from_d: from, to_d: to }), [from, to]);
 
   return (

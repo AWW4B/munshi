@@ -1,7 +1,7 @@
 """Expenses and Users (owner-managed)."""
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from ..db import get_db, utcnow
+from ..db import get_db, shop_now
 from .. import audit
 from ..security import hash_password, role_of
 from ..routers.deps import current_user, owner_only, biz_id
@@ -59,7 +59,7 @@ def create_expense(payload: dict = Body(...), user=Depends(current_user),
                    conn=Depends(get_db)):
     amount = _amount(payload.get("amount"))
     new = _insert(conn, user, payload.get("category") or "General", amount,
-                  payload.get("paid_to") or "", payload.get("note") or "", utcnow())
+                  payload.get("paid_to") or "", payload.get("note") or "", shop_now())
     audit.log(conn, user["id"], "create", "expense", new, {"amount": amount})
     return {"ok": True, "id": new}
 
@@ -142,7 +142,7 @@ def create_user(payload: dict = Body(...), user=Depends(current_user),
             "is_active, business_id, created_at) VALUES(?,?,?,?,1,?,?)",
             (username, hash_password(password),
              payload.get("display_name") or username, role["id"],
-             biz_id(user), utcnow()))
+             biz_id(user), shop_now()))
     except Exception:
         raise HTTPException(400, "That username is already taken.")
     audit.log(conn, user["id"], "create", "user", cur.lastrowid,

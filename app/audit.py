@@ -2,7 +2,7 @@
 import json
 import re
 
-from .db import column_exists, utcnow
+from .db import column_exists, shop_now
 
 _SENSITIVE = re.compile(
     r"(password|passwd|token|secret|api[_-]?key|authorization|cookie|openai)",
@@ -33,13 +33,13 @@ def log(conn, user_id, action, entity, entity_id=None, details=None,
             "INSERT INTO audit_log(user_id, business_id, action, entity, entity_id, "
             "details, created_at) VALUES(?,?,?,?,?,?,?)",
             (user_id, business_id or 1, action, entity, entity_id,
-             safe_details, utcnow()),
+             safe_details, shop_now()),
         )
     else:
         conn.execute(
             "INSERT INTO audit_log(user_id, action, entity, entity_id, details, "
             "created_at) VALUES(?,?,?,?,?,?)",
-            (user_id, action, entity, entity_id, safe_details, utcnow()),
+            (user_id, action, entity, entity_id, safe_details, shop_now()),
         )
 
 

@@ -10,7 +10,7 @@ import zipfile
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
 
-from ..db import get_db, utcnow, DATA_DIR, FILES_DIR, BACKEND, connect
+from ..db import get_db, shop_now, DATA_DIR, FILES_DIR, BACKEND, connect
 from .. import audit
 from ..routers.deps import current_user, owner_only, backup_admin, biz_id
 from .backup import (MAX_PACKAGE_UPLOAD_BYTES, extract_package,
@@ -57,7 +57,7 @@ def load_demo_data(user=Depends(owner_only), conn=Depends(get_db)):
             "INSERT INTO products(name, sku, cost_price, sale_price, "
             "stock_qty, min_stock, business_id, created_at) "
             "VALUES(?,?,?,?,?,?,?,?)",
-            (name, sku, cost, price, qty, minq, biz, utcnow()))
+            (name, sku, cost, price, qty, minq, biz, shop_now()))
         pids.append(cur.lastrowid)
     cust_ids = []
     for name, phone in [("Ahmed Traders", "0300-1112223"),
@@ -65,7 +65,7 @@ def load_demo_data(user=Depends(owner_only), conn=Depends(get_db)):
                         ("Walk-in Customer", "")]:
         cur = conn.execute(
             "INSERT INTO customers(name, phone, business_id, created_at) "
-            "VALUES(?,?,?,?)", (name, phone, biz, utcnow()))
+            "VALUES(?,?,?,?)", (name, phone, biz, shop_now()))
         cust_ids.append(cur.lastrowid)
     # a handful of completed sales spread over the last 5 days
     import random
@@ -113,7 +113,7 @@ def load_demo_data(user=Depends(owner_only), conn=Depends(get_db)):
     conn.execute(
         "INSERT INTO expenses(business_id, category, amount, note, created_at)"
         " VALUES(?,?,?,?,?)",
-        (biz, "Utilities", 3500, "Demo electricity bill", utcnow()))
+        (biz, "Utilities", 3500, "Demo electricity bill", shop_now()))
     audit.log(conn, user["id"], "demo_data", "business", biz,
               {"products": len(demo_products), "sales": n_sales})
     return {"ok": True, "products": len(demo_products), "sales": n_sales,
@@ -147,7 +147,7 @@ def export_package(user=Depends(backup_admin), conn=Depends(get_db)):
                     archive.write(source, f"files/{source.relative_to(FILES_DIR)}")
             archive.writestr("settings.json", json.dumps(settings, indent=2))
             archive.writestr("manifest.json", json.dumps(
-                {"exported_at": utcnow(), "format": 1}))
+                {"exported_at": shop_now(), "format": 1}))
     except Exception:
         temporary.cleanup()
         raise

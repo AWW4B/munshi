@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 
-from ..db import get_db, utcnow
+from ..db import get_db, shop_now
 from .. import audit
 from ..routers.deps import current_user, biz_id
 from ..security import role_of
@@ -43,12 +43,12 @@ def adjust(payload: dict = Body(...), user=Depends(current_user),
             updated = conn.execute(
                 "UPDATE products SET stock_qty=stock_qty+?,updated_at=? "
                 "WHERE id=? AND business_id=? AND COALESCE(stock_qty,0)>=?",
-                (db_number(qty), utcnow(), pid, biz, db_number(-qty)))
+                (db_number(qty), shop_now(), pid, biz, db_number(-qty)))
         else:
             updated = conn.execute(
                 "UPDATE products SET stock_qty=stock_qty+?,updated_at=? "
                 "WHERE id=? AND business_id=?",
-                (db_number(qty), utcnow(), pid, biz))
+                (db_number(qty), shop_now(), pid, biz))
         if not updated.rowcount:
             raise HTTPException(400, f"Adjustment would take '{prod['name']}' "
                                      f"below zero (current {prod['stock_qty']}).")
@@ -57,7 +57,7 @@ def adjust(payload: dict = Body(...), user=Depends(current_user),
         conn.execute(
             "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
             "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
-            (pid, db_number(qty), reason, "adjustments", None, user["id"], utcnow()))
+            (pid, db_number(qty), reason, "adjustments", None, user["id"], shop_now()))
         audit.log(conn, user["id"], "adjust", "stock", pid,
                   {"from": prod["stock_qty"], "to": new_qty, "reason": reason})
     return {"ok": True, "stock_qty": new_qty}
@@ -122,7 +122,7 @@ def create_purchase(payload: dict = Body(...), user=Depends(current_user),
             "INSERT INTO purchases(supplier_id, ref, total, note, user_id, "
             "business_id, created_at) VALUES(?,?,?,?,?,?,?)",
             (supplier_id, payload.get("ref") or "", 0,
-             payload.get("note") or "", user["id"], biz, utcnow()))
+             payload.get("note") or "", user["id"], biz, shop_now()))
         purchase_id = cur.lastrowid
         total = ZERO
         for item in items:
@@ -147,12 +147,12 @@ def create_purchase(payload: dict = Body(...), user=Depends(current_user),
             conn.execute(
                 "UPDATE products SET stock_qty=stock_qty+?,cost_price=?,updated_at=? "
                 "WHERE id=? AND business_id=?",
-                (db_number(qty), db_number(cost), utcnow(), prod["id"], biz))
+                (db_number(qty), db_number(cost), shop_now(), prod["id"], biz))
             conn.execute(
                 "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
                 "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                 (prod["id"], db_number(qty), "purchase", "purchases", purchase_id,
-                 user["id"], utcnow()))
+                 user["id"], shop_now()))
         total = money(total)
         conn.execute("UPDATE purchases SET total=? WHERE id=?",
                      (db_number(total), purchase_id))

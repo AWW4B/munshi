@@ -37,7 +37,8 @@ else:
     def _lock_file(handle, take):
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX if take else fcntl.LOCK_UN)
 
-from ..db import BACKEND, BACKUP_DIR, DATA_DIR, DB_PATH, utcnow
+from .. import localtime
+from ..db import BACKEND, BACKUP_DIR, DATA_DIR, DB_PATH, shop_now
 
 MAX_PACKAGE_UPLOAD_BYTES = 256 * 1024 * 1024
 MAX_PACKAGE_MEMBERS = 2048
@@ -144,7 +145,7 @@ def create_backup(conn, kind="manual", note="", *, db_path=DB_PATH,
     if BACKEND != "sqlite":
         final.write_text(
             f"UniversaPOS runs on {BACKEND}. Use the server's native backup "
-            f"tool. Requested kind={kind} note={note} at {utcnow()}\n",
+            f"tool. Requested kind={kind} note={note} at {shop_now()}\n",
             encoding="utf-8")
     elif final.exists() and kind == "daily":
         # An orphaned file from an interrupted metadata insert is still the
@@ -163,7 +164,7 @@ def create_backup(conn, kind="manual", note="", *, db_path=DB_PATH,
 
     conn.execute(
         "INSERT INTO backups(filename, kind, note, created_at) VALUES(?,?,?,?)",
-        (filename, kind, note, utcnow()))
+        (filename, kind, note, shop_now()))
     return filename
 
 
@@ -259,6 +260,8 @@ def restore_validated_database(staged_db, *, db_path=DB_PATH,
                 raw.close()
             for suffix in ("-wal", "-shm"):
                 Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+            if os.environ.get("POS_LOCAL"):
+                localtime.convert(staged_db)  # an older backup still holds UTC times
             os.replace(staged_db, db_path)
             _fsync_directory(db_path.parent)
             return safety

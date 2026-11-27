@@ -7,7 +7,7 @@ can only add fields, and every field is a column on the extension table.
 import json
 
 from . import audit
-from .db import utcnow, table_exists
+from .db import shop_now, table_exists
 from .builder import (BuilderError, FTYPE_SQL, NUMERIC_TYPES, _check_settings,
                       sanitize_identifier, coerce_value, field_dict,
                       schema_change)
@@ -61,7 +61,7 @@ def add_cfield(conn, user_id, core_table, spec):
         "INSERT INTO cfields(core_table,name,col_name,ftype,settings,"
         "display_order,created_at) VALUES(?,?,?,?,?,?,?)",
         (core_table, (spec.get("name") or "").strip(), col, spec["ftype"],
-         json.dumps(settings), spec.get("display_order", 0), utcnow()),
+         json.dumps(settings), spec.get("display_order", 0), shop_now()),
     )
     audit.log(conn, user_id, "create", "cfield", cur.lastrowid,
               {"core_table": core_table, "name": spec.get("name")})

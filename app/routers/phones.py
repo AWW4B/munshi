@@ -6,7 +6,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .. import audit, cloud, phones
-from ..db import get_db, get_setting, utcnow
+from ..db import get_db, get_setting, shop_now
 from ..security import role_of
 from . import ai, reports
 from .deps import biz_id, current_user, owner_only
@@ -79,7 +79,7 @@ def close_pairing(pairing_id: str, user=Depends(owner_only)):
 def revoke(device_id: str, user=Depends(owner_only), conn=Depends(get_db)):
     phones.init(conn)
     done = conn.execute("UPDATE paired_devices SET revoked_at=? WHERE id=? AND business_id=? AND revoked_at IS NULL",
-                        (utcnow(), device_id, biz_id(user)))
+                        (shop_now(), device_id, biz_id(user)))
     if not done.rowcount:
         raise HTTPException(404, "Phone not found.")
     audit.log(conn, user["id"], "revoke", "phone", None, {"device": device_id}, business_id=biz_id(user))
@@ -130,7 +130,7 @@ def summary(user=Depends(current_user), conn=Depends(get_db)):
               "role": role, "currency": money,
               "low_stock": [{"name": p["name"], "qty": p["stock_qty"]} for p in today["low_stock"]]}
     if role in ("owner", "superadmin"):
-        day = utcnow()[:10]
+        day = shop_now()[:10]
         figures = reports.summary(from_d=day, to_d=day, user=user, conn=conn)
         result.update(sales_today=today["sales_today"], receipts_today=today["count_today"],
                       profit_today=figures["net_profit"],
@@ -143,7 +143,7 @@ def summary(user=Depends(current_user), conn=Depends(get_db)):
         mine = conn.execute(
             "SELECT COALESCE(SUM(total),0) AS t, COUNT(*) AS c FROM sales WHERE business_id=? AND user_id=? "
             "AND status IN ('completed','partial','returned') AND created_at LIKE ?",
-            (business, user["id"], utcnow()[:10] + "%")).fetchone()
+            (business, user["id"], shop_now()[:10] + "%")).fetchone()
         result.update(my_sales_today=mine["t"], my_receipts_today=mine["c"])
     return result
 

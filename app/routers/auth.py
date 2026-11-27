@@ -131,7 +131,7 @@ def signup(request: Request, response: Response, payload: dict = Body(...)):
     if len(password) < 8:
         raise HTTPException(400, "Password must be at least 8 characters.")
 
-    from ..db import connect, utcnow, set_setting
+    from ..db import connect, shop_now, set_setting
     conn = connect()
     try:
         # A Shop PC holds one shop (business #1 is the built-in placeholder): once it
@@ -148,7 +148,7 @@ def signup(request: Request, response: Response, payload: dict = Body(...)):
             raise HTTPException(500, "Roles not initialised.")
         cur = conn.execute(
             "INSERT INTO businesses(name, is_active, created_at) VALUES(?,1,?)",
-            (business_name, utcnow()))
+            (business_name, shop_now()))
         business_id = cur.lastrowid
         # Receipts and the top bar read this; without it a new shop shows "My Shop".
         set_setting(conn, f"tenant:{business_id}:shop_name", business_name)
@@ -158,7 +158,7 @@ def signup(request: Request, response: Response, payload: dict = Body(...)):
                 "role_id, is_active, business_id, created_at) "
                 "VALUES(?,?,?,?,1,?,?)",
                 (username, hash_password(password), display_name,
-                 owner_role["id"], business_id, utcnow()))
+                 owner_role["id"], business_id, shop_now()))
         except Exception:
             raise HTTPException(400, "That username is not available — "
                                      "pick another.")

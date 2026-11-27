@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 
-from ..db import get_db, utcnow, next_counter
+from ..db import get_db, shop_now, next_counter
 from .. import audit, cfields
 from ..routers.deps import current_user, biz_id
 from ..security import role_of
@@ -162,7 +162,7 @@ def create_sale(payload: dict = Body(...), user=Depends(current_user),
             (receipt_no, customer_id, user["id"], biz, db_number(subtotal),
              db_number(order_disc), db_number(tax_total), db_number(total),
              db_number(paid), db_number(change), status,
-             payload.get("note") or "", utcnow()))
+             payload.get("note") or "", shop_now()))
         sale_id = cur.lastrowid
         for item in items:
             product = item["product"]
@@ -180,7 +180,7 @@ def create_sale(payload: dict = Body(...), user=Depends(current_user),
             updated = conn.execute(
                 "UPDATE products SET stock_qty=stock_qty-?, updated_at=? "
                 "WHERE id=? AND business_id=? AND COALESCE(stock_qty,0)>=?",
-                (db_number(qty), utcnow(), product["id"], biz, db_number(qty)))
+                (db_number(qty), shop_now(), product["id"], biz, db_number(qty)))
             if not updated.rowcount:
                 current = conn.execute(
                     "SELECT stock_qty FROM products WHERE id=? AND business_id=?",
@@ -192,13 +192,13 @@ def create_sale(payload: dict = Body(...), user=Depends(current_user),
                 "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
                 "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                 (product["id"], db_number(-qty), "sale", "sales", sale_id,
-                 user["id"], utcnow()))
+                 user["id"], shop_now()))
         for payment in payments:
             conn.execute(
                 "INSERT INTO payments(sale_id, method, amount, reference, "
                 "created_at) VALUES(?,?,?,?,?)",
                 (sale_id, payment["method"], db_number(payment["amount"]),
-                 payment["reference"], utcnow()))
+                 payment["reference"], shop_now()))
         if paid < total:
             udhaar.post(conn, biz, customer_id, sale_id, "sale", total - paid, user["id"], receipt_no)
         if payload.get("custom"):
@@ -334,12 +334,12 @@ def void_sale(sale_id: int, user=Depends(current_user), conn=Depends(get_db)):
             conn.execute(
                 "UPDATE products SET stock_qty=stock_qty+?,updated_at=? "
                 "WHERE id=? AND business_id=?",
-                (db_number(remaining), utcnow(), item["product_id"], biz))
+                (db_number(remaining), shop_now(), item["product_id"], biz))
             conn.execute(
                 "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
                 "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                 (item["product_id"], db_number(remaining), "void", "sales", sale_id,
-                 user["id"], utcnow()))
+                 user["id"], shop_now()))
         due = udhaar.sale_due(conn, s)
         if s["customer_id"] and due > 0:
             udhaar.post(conn, biz, s["customer_id"], sale_id, "void", -due, user["id"], s["receipt_no"])
@@ -453,7 +453,7 @@ def return_sale(sale_id: int, payload: dict = Body(...),
             "returned_for, created_at) VALUES(?,?,?,?,?,?,?,?,?,0,'returned',?,?,?)",
             (receipt_no, s["customer_id"], user["id"], biz,
              db_number(-refund_net), 0, db_number(-refund_tax), db_number(-refund),
-             db_number(-cash_part), payload.get("note") or "", sale_id, utcnow()))
+             db_number(-cash_part), payload.get("note") or "", sale_id, shop_now()))
         ret_id = cur.lastrowid
         for line in lines:
             si = line["si"]
@@ -469,18 +469,18 @@ def return_sale(sale_id: int, payload: dict = Body(...),
                 conn.execute(
                     "UPDATE products SET stock_qty=stock_qty+?,updated_at=? "
                     "WHERE id=? AND business_id=?",
-                    (db_number(line["qty"]), utcnow(), si["product_id"], biz))
+                    (db_number(line["qty"]), shop_now(), si["product_id"], biz))
                 conn.execute(
                     "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
                     "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                     (si["product_id"], db_number(line["qty"]), "return", "sales", ret_id,
-                     user["id"], utcnow()))
+                     user["id"], shop_now()))
         if cash_part > 0:
             conn.execute(
                 "INSERT INTO payments(sale_id, method, amount, reference, "
                 "created_at) VALUES(?,?,?,?,?)",
                 (ret_id, payload.get("method") or "cash", db_number(-cash_part),
-                 payload.get("reference") or "", utcnow()))
+                 payload.get("reference") or "", shop_now()))
         if credit_part > 0:
             udhaar.post(conn, biz, s["customer_id"], sale_id, "return", -credit_part,
                         user["id"], receipt_no)
