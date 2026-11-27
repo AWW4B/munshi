@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -18,11 +17,8 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     alias: { "@router": file(`./src/app/router.${mode === "desktop" ? "desktop" : "web"}.jsx`) },
   },
-  // public/ holds the installer the website serves; the app must not embed it.
+  // public/ is for the website only.
   publicDir: mode === "desktop" ? false : "public",
-  define: {
-    __INSTALLER__: existsSync(file("./public/downloads/UniversaPOS-setup.exe")),
-  },
   server: {
     port: 5173,
     proxy: {
