@@ -4,6 +4,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 
 from ..db import get_db, shop_now, next_counter
+from ..services import cash
 from .. import audit, cfields
 from ..routers.deps import current_user, biz_id
 from ..security import role_of
@@ -112,6 +113,22 @@ def _customer_for_business(conn, customer_id, biz):
     return customer["id"]
 
 
+def _credit_limit(conn, user, biz, customer_id, more, override):
+    """A customer with a limit cannot owe more than it, unless a manager or the owner allows it."""
+    row = conn.execute("SELECT name, COALESCE(balance,0) AS balance, COALESCE(credit_limit,0) AS lim FROM customers "
+                       "WHERE id=? AND business_id=?", (customer_id, biz)).fetchone()
+    limit = money(Decimal(str(row["lim"])))
+    after = money(Decimal(str(row["balance"])) + more)
+    if limit > 0 and after > limit:
+        if override:
+            _manager(user)
+            audit.log(conn, user["id"], "override", "credit limit", customer_id,
+                      {"limit": db_number(limit), "owes_after": db_number(after)}, business_id=biz)
+            return
+        raise HTTPException(400, f"Over the credit limit: {row['name']} would owe {after}, the limit is {limit}. "
+                                 "A manager or the owner can allow it.")
+
+
 def _payment_inputs(payload):
     payments = payload.get("payments") or []
     if not isinstance(payments, list):
@@ -145,12 +162,19 @@ def create_sale(payload: dict = Body(...), user=Depends(current_user),
             conn, payload, biz)
         customer_id = _customer_for_business(conn, payload.get("customer_id"), biz)
         payments = _payment_inputs(payload)
+        for payment in payments:
+            cash.method(conn, biz, payment["method"])
         paid = money(sum((p["amount"] for p in payments), ZERO))
+        # only cash can be handed back as change
+        if sum((p["amount"] for p in payments if p["method"] != "cash"), ZERO) > total:
+            raise HTTPException(400, "Only cash can be more than the total: change is given in cash.")
         if paid < total and not payload.get("allow_partial"):
             raise HTTPException(400, "Paid amount is less than the total. "
                                      "Enable partial payment to leave a balance.")
         if paid < total and not customer_id:
             raise HTTPException(400, "Choose the customer who owes the balance.")
+        if paid < total:
+            _credit_limit(conn, user, biz, customer_id, total - paid, payload.get("over_limit"))
         status = "completed" if paid >= total else "partial"
         change = money(paid - total) if paid >= total else money(0)
         n = next_counter(conn, "receipt")
@@ -196,9 +220,9 @@ def create_sale(payload: dict = Body(...), user=Depends(current_user),
         for payment in payments:
             conn.execute(
                 "INSERT INTO payments(sale_id, method, amount, reference, "
-                "created_at) VALUES(?,?,?,?,?)",
+                "created_at, user_id, business_id) VALUES(?,?,?,?,?,?,?)",
                 (sale_id, payment["method"], db_number(payment["amount"]),
-                 payment["reference"], shop_now()))
+                 payment["reference"], shop_now(), user["id"], biz))
         if paid < total:
             udhaar.post(conn, biz, customer_id, sale_id, "sale", total - paid, user["id"], receipt_no)
         if payload.get("custom"):
@@ -291,6 +315,7 @@ def add_payment(sale_id: int, payload: dict = Body(...),
         method = payload.get("method") or "cash"
         if method == "credit":
             raise HTTPException(400, "Udhaar is not a payment.")
+        method = cash.method(conn, biz, method)
         # Take the write lock, then read what is owed: two payments cannot both fit.
         conn.execute("UPDATE sales SET status=status WHERE id=? AND business_id=?", (sale_id, biz))
         s = conn.execute("SELECT * FROM sales WHERE id=? AND business_id=?", (sale_id, biz)).fetchone()
@@ -478,9 +503,9 @@ def return_sale(sale_id: int, payload: dict = Body(...),
         if cash_part > 0:
             conn.execute(
                 "INSERT INTO payments(sale_id, method, amount, reference, "
-                "created_at) VALUES(?,?,?,?,?)",
-                (ret_id, payload.get("method") or "cash", db_number(-cash_part),
-                 payload.get("reference") or "", shop_now()))
+                "created_at, user_id, business_id) VALUES(?,?,?,?,?,?,?)",
+                (ret_id, cash.method(conn, biz, payload.get("method")), db_number(-cash_part),
+                 payload.get("reference") or "", shop_now(), user["id"], biz))
         if credit_part > 0:
             udhaar.post(conn, biz, s["customer_id"], sale_id, "return", -credit_part,
                         user["id"], receipt_no)

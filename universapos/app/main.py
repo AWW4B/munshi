@@ -30,6 +30,7 @@ from .routers import agentdist as agentdist_routes
 from .routers import udhaar as udhaar_routes
 from .routers import phones as phone_routes
 from .routers import access as access_routes
+from .routers import trade as trade_routes
 from .services import udhaar
 
 app = FastAPI(title="UniversaPOS", version="0.2.0")
@@ -90,8 +91,10 @@ async def security_middleware(request: Request, call_next):
     if request.headers.get("x-agent-action") and request.method not in ("GET", "HEAD"):
         path = request.url.path
         if (path.startswith(("/api/users", "/api/settings", "/api/backups", "/api/setup", "/api/businesses", "/api/ai/team", "/api/ai/business",
-                             "/api/ext", "/api/super", "/api/auth"))
-                or path.rstrip("/").rsplit("/", 1)[-1] in ("archive", "restore", "purge", "void", "return")):
+                             "/api/ext", "/api/super", "/api/auth",
+                             "/api/payment-methods", "/api/shifts", "/api/income"))
+                or (path.startswith("/api/suppliers/") and path.rstrip("/").endswith("/payments"))
+                or path.rstrip("/").rsplit("/", 1)[-1] in ("archive", "restore", "purge", "void", "return", "cancel")):
             return JSONResponse(status_code=403, content={
                 "detail": "The assistant cannot do this. Please do it yourself."})
     # per-request correlation id (also returned to the client on 500s)
@@ -173,6 +176,7 @@ app.include_router(catalog.router)
 app.include_router(udhaar_routes.router)
 app.include_router(phone_routes.router)
 app.include_router(access_routes.router)
+app.include_router(trade_routes.router)
 app.include_router(people.router)
 app.include_router(sales.router)
 app.include_router(inventory.router)

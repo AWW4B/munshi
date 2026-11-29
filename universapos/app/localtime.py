@@ -13,7 +13,7 @@ MARKER = "time_basis"
 COMMON = ("created_at", "updated_at", "archived_at")
 EXTRA = {"schema_migrations": ("applied_at",), "shifts": ("opened_at", "closed_at"),
          "paired_devices": ("last_seen", "revoked_at"), "agents": ("last_seen",),
-         "ext_connections": ("last_sync",)}
+         "ext_connections": ("last_sync",)}  # held sales, orders, income and cash moves use created_at
 _STAMP = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]"
 
 

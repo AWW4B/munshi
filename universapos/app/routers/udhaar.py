@@ -3,13 +3,12 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException
 
 from .. import audit
 from ..db import get_db
-from ..services import udhaar
+from ..services import cash, udhaar
 from ..services.money import money, number
 from ..services.operations import begin_idempotent, finish_idempotent, request_key, savepoint
 from .deps import biz_id, current_user
 
 router = APIRouter(prefix="/api/customers", tags=["udhaar"])
-METHODS = ("cash", "card", "wallet", "bank")
 
 
 @router.get("/{customer_id}/ledger")
@@ -39,9 +38,7 @@ def receive_payment(customer_id: int, payload: dict = Body(...), user=Depends(cu
                     conn=Depends(get_db), idempotency_key: str = Header(default="", alias="Idempotency-Key")):
     business = biz_id(user)
     amount = money(number(payload.get("amount"), "Payment amount", positive=True, default=0))
-    method = payload.get("method") or "cash"
-    if method not in METHODS:
-        raise HTTPException(400, "Choose cash, card, wallet or bank.")
+    method = cash.method(conn, business, payload.get("method"))
     key = request_key(payload, idempotency_key)
     with savepoint(conn):
         replay = begin_idempotent(conn, business, user["id"], f"udhaar:{customer_id}", key, payload)

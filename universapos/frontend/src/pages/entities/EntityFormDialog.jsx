@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { endpoints } from "../../api/endpoints";
 import { useToast } from "../../context/ToastContext";
+import { useAuth } from "../../context/AuthContext";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
 import { FieldGroup, FieldInput } from "../../components/fields/FieldInput";
@@ -14,6 +15,7 @@ import { ENTITIES, buildEntityPayload } from "./entityConfig";
 export function EntityFormDialog({ entityKey, recordId, onClose, onSaved, onArchived }) {
   const config = ENTITIES[entityKey];
   const toast = useToast();
+  const { user } = useAuth();
 
   const [record, setRecord] = useState(null);
   const [customFields, setCustomFields] = useState([]);
@@ -26,7 +28,7 @@ export function EntityFormDialog({ entityKey, recordId, onClose, onSaved, onArch
     let cancelled = false;
     async function load() {
       const [customFieldsData, categories, units] = await Promise.all([
-        endpoints.listCoreFields(entityKey),
+        config.noCustomFields ? { fields: [] } : endpoints.listCoreFields(entityKey),
         endpoints.listCategories({ page_size: 200 }),
         endpoints.listUnits({ page_size: 200 }),
       ]);
@@ -110,11 +112,11 @@ export function EntityFormDialog({ entityKey, recordId, onClose, onSaved, onArch
 
   return (
     <Modal
-      title={`${recordId ? "Edit" : "Add"} ${config.title.replace(/s$/, "")}`}
+      title={`${recordId ? "Edit" : "Add"} ${config.singular ?? config.title.replace(/s$/, "")}`}
       onClose={onClose}
       wide
     >
-      {config.formFields.map((field) => (
+      {config.formFields.filter((field) => !(field.staffOnly && user?.role === "cashier")).map((field) => (
         <FieldGroup key={field.key} label={field.label}>
           {renderFormField(field)}
         </FieldGroup>

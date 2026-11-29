@@ -4,6 +4,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 
 from ..db import get_db, shop_now
+from ..services import cash, suppliers
 from .. import audit
 from ..routers.deps import current_user, biz_id
 from ..security import role_of
@@ -154,8 +155,20 @@ def create_purchase(payload: dict = Body(...), user=Depends(current_user),
                 (prod["id"], db_number(qty), "purchase", "purchases", purchase_id,
                  user["id"], shop_now()))
         total = money(total)
-        conn.execute("UPDATE purchases SET total=? WHERE id=?",
-                     (db_number(total), purchase_id))
+        # paid now (everything unless said otherwise); the rest is owed to the supplier
+        paid = total if payload.get("paid") in (None, "") else money(number(payload.get("paid"), "Paid now", default=0))
+        if paid > total:
+            raise HTTPException(400, "Paid now cannot be more than the total.")
+        if paid < total and not supplier_id:
+            raise HTTPException(400, "Choose the supplier you owe the rest to.")
+        conn.execute("UPDATE purchases SET total=?, paid=? WHERE id=?",
+                     (db_number(total), db_number(paid), purchase_id))
+        if paid > 0:
+            cash.record(conn, biz, user["id"], "purchases paid", -paid,
+                        cash.method(conn, biz, payload.get("method")), purchase_id)
+        if paid < total:
+            suppliers.post(conn, biz, supplier_id, purchase_id, "purchase", total - paid, user["id"],
+                           payload.get("ref") or "")
         audit.log(conn, user["id"], "create", "purchase", purchase_id,
                   {"total": db_number(total)})
         response = {"ok": True, "id": purchase_id, "total": db_number(total)}

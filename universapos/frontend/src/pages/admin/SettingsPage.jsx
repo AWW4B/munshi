@@ -4,6 +4,7 @@ import { useSettings } from "../../context/SettingsContext";
 import { useToast } from "../../context/ToastContext";
 import { Spinner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
+import { METHOD_NAMES } from "../../components/ui/MethodSelect";
 
 const EDITABLE_KEYS = [
   "shop_name",
@@ -15,6 +16,34 @@ const EDITABLE_KEYS = [
   "low_stock_alert",
   "language",
 ];
+
+/** Which ways of paying the shop accepts. */
+function PaymentMethods() {
+  const toast = useToast();
+  const [data, setData] = useState(null);
+  useEffect(() => { endpoints.paymentMethods().then(setData, (err) => toast.error(err.message)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data) return null;
+  const toggle = async (method, on) => {
+    try {
+      setData(await endpoints.setPaymentMethods(on ? [...data.enabled, method] : data.enabled.filter((m) => m !== method)));
+      toast.success("Saved");
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+  return (
+    <fieldset className="card settings-card">
+      <legend>Payment methods</legend>
+      {data.all.map((method) => (
+        <label key={method} className="check-row">
+          <input type="checkbox" checked={data.enabled.includes(method)} disabled={method === "cash"}
+            onChange={(event) => toggle(method, event.target.checked)} />{" "}
+          {METHOD_NAMES[method]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 export default function SettingsPage() {
   const { settings, setSettings } = useSettings();
@@ -57,6 +86,7 @@ export default function SettingsPage() {
         </Button>
       </div>
 
+      <PaymentMethods />
     </>
   );
 }

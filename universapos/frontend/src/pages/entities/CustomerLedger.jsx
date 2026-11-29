@@ -5,10 +5,10 @@ import { useSettings } from "../../context/SettingsContext";
 import { useToast } from "../../context/ToastContext";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
+import { MethodSelect } from "../../components/ui/MethodSelect";
 import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { formatDateTime } from "../../lib/format";
 
-const METHODS = ["cash", "card", "wallet", "bank"];
 const LABELS = { sale: "Udhaar sale", payment: "Payment", return: "Return", void: "Sale voided", opening: "Carried over" };
 
 /** A customer's udhaar: what is owed, every entry with its balance, and purchases. */
@@ -58,10 +58,7 @@ export function CustomerLedger({ customerId, onClose, onChanged }) {
             <form className="row" onSubmit={receive}>
               <input type="number" step="0.01" min="0" value={amount} placeholder="Amount received"
                 aria-label="Amount received" onChange={(event) => setAmount(event.target.value)} />
-              <select value={method} aria-label="Payment method"
-                onChange={(event) => setMethod(event.target.value)}>
-                {METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
+              <MethodSelect value={method} onChange={setMethod} />
               <Button type="submit" loading={saving}>Receive payment</Button>
             </form>
           )}

@@ -41,13 +41,17 @@ const AREAS = [
   ] },
   { label: "Stock", icon: "stock", tabs: [
     { to: "/products", label: "Products" },
+    { to: "/categories", label: "Categories", staff: true },
     { to: "/stock", label: "Stock changes" },
     { to: "/purchases", label: "Purchases" },
+    { to: "/orders", label: "Orders", staff: true },
     { to: "/suppliers", label: "Suppliers" },
   ] },
   { label: "Customers", icon: "customers", tabs: [{ to: "/customers", label: "Customers" }] },
   { label: "Money", icon: "expenses", tabs: [
     { to: "/expenses", label: "Expenses" },
+    { to: "/cash", label: "Cash drawer" },
+    { to: "/income", label: "Other income", staff: true },
     { to: "/reports", label: "Reports", staff: true },
   ] },
   { label: "Manage", icon: "settings", owner: true, tabs: [

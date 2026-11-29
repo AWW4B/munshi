@@ -34,4 +34,5 @@ On a module branch (its own folder, so `main` stays checked out):
 changed. Do not merge a module branch with `git merge`: its files sit at the root and would land in the wrong place.
 A module branch cannot build what needs a sibling folder; build and run from `main`.
 
-State and unverified items: `STATE.md` (on `main`). Server runbook: `deploy/SERVER.md`.
+Tasks (source of truth, never edit): `TASKS.md`. State, code map and unverified items: `STATE.md`. Asked but not
+working: `NOT_WORKING.md`. All three are on `main`; read `STATE.md` before reading code. Server runbook: `deploy/SERVER.md`.

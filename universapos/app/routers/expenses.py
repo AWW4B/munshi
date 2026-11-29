@@ -6,6 +6,7 @@ from .. import audit
 from ..security import hash_password, role_of
 from ..routers.deps import current_user, owner_only, biz_id
 from ..services.operations import savepoint
+from ..services import cash
 
 router = APIRouter(tags=["expenses"])
 
@@ -47,11 +48,11 @@ def _amount(value) -> float:
     return amount
 
 
-def _insert(conn, user, category, amount, paid_to, note, created_at, reverses=None) -> int:
+def _insert(conn, user, category, amount, paid_to, note, created_at, reverses=None, method="cash") -> int:
     return conn.execute(
         "INSERT INTO expenses(category, amount, paid_to, note, user_id, "
-        "business_id, created_at, reverses_id) VALUES(?,?,?,?,?,?,?,?)",
-        (category, amount, paid_to, note, user["id"], biz_id(user), created_at, reverses)).lastrowid
+        "business_id, created_at, reverses_id, method) VALUES(?,?,?,?,?,?,?,?,?)",
+        (category, amount, paid_to, note, user["id"], biz_id(user), created_at, reverses, method)).lastrowid
 
 
 @router.post("/api/expenses")
@@ -59,7 +60,8 @@ def create_expense(payload: dict = Body(...), user=Depends(current_user),
                    conn=Depends(get_db)):
     amount = _amount(payload.get("amount"))
     new = _insert(conn, user, payload.get("category") or "General", amount,
-                  payload.get("paid_to") or "", payload.get("note") or "", shop_now())
+                  payload.get("paid_to") or "", payload.get("note") or "", shop_now(),
+                  method=cash.method(conn, biz_id(user), payload.get("method")))
     audit.log(conn, user["id"], "create", "expense", new, {"amount": amount})
     return {"ok": True, "id": new}
 
@@ -84,12 +86,12 @@ def reverse_expense(expense_id: int, payload: dict = Body(default={}),
                                                (expense_id,)).fetchone():
             raise HTTPException(409, "This entry has already been reversed.")
         _insert(conn, user, old["category"], -old["amount"], old["paid_to"],
-                f"Reversal of {old['category']} {old['amount']:g}", old["created_at"], expense_id)
+                f"Reversal of {old['category']} {old['amount']:g}", old["created_at"], expense_id, old["method"] or "cash")
         new = None
         if corrected:
             new = _insert(conn, user, corrected.get("category") or old["category"], amount,
                           corrected.get("paid_to", old["paid_to"]) or "", corrected.get("note") or "",
-                          old["created_at"])
+                          old["created_at"], method=cash.method(conn, biz_id(user), corrected.get("method") or old["method"]))
         audit.log(conn, user["id"], "reverse", "expense", expense_id,
                   {"amount": old["amount"], "corrected_to": amount, "new_id": new},
                   business_id=biz_id(user))

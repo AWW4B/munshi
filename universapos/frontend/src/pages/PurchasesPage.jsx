@@ -3,15 +3,17 @@ import { endpoints } from "../api/endpoints";
 import { useResource } from "../hooks/useResource";
 import { useSettings } from "../context/SettingsContext";
 import { useToast } from "../context/ToastContext";
-import { Spinner, ErrorBanner } from "../components/ui/Feedback";
+import { Spinner, ErrorBanner, EmptyState } from "../components/ui/Feedback";
 import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
+import { MethodSelect } from "../components/ui/MethodSelect";
 import { formatDateTime } from "../lib/format";
 
 export default function PurchasesPage() {
   const { money } = useSettings();
   const toast = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [openId, setOpenId] = useState(null);
   const { data, loading, error, refetch } = useResource(
     (signal) => endpoints.listPurchases({ page_size: 50 }, { signal }),
     [],
@@ -29,7 +31,6 @@ export default function PurchasesPage() {
   if (optionsQuery.error) return <ErrorBanner error={optionsQuery.error} onRetry={optionsQuery.refetch} />;
 
   const purchases = data?.items ?? [];
-  const products = optionsQuery.data?.products ?? [];
 
   return (
     <>
@@ -37,24 +38,33 @@ export default function PurchasesPage() {
         <h2 className="grow">Purchases (stock in)</h2>
         <Button onClick={() => setDialogOpen(true)}>+ Record purchase</Button>
       </div>
-      <table className="data-table">
-        <thead>
-          <tr><th>Date</th><th>Supplier</th><th>Reference</th><th>Items</th><th>Note</th><th>Total</th></tr>
-        </thead>
-        <tbody>
-          {purchases.map((purchase) => (
-            <tr key={purchase.id}>
-              <td>{formatDateTime(purchase.created_at)}</td>
-              <td>{purchase.supplier_name || purchase.supplier || "—"}</td>
-              <td>{purchase.ref || "—"}</td>
-              <td><PurchaseLines purchase={purchase} products={products} money={money} /></td>
-              <td>{purchase.note || "—"}</td>
-              <td>{money(purchase.total ?? purchase.total_cost)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {purchases.length === 0 ? <EmptyState title="No purchases yet" /> : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr><th>Date</th><th>Supplier</th><th>Reference</th><th>Note</th><th>Total</th><th>Paid then</th><th /></tr>
+            </thead>
+            <tbody>
+              {purchases.map((purchase) => (
+                <tr key={purchase.id}>
+                  <td>{formatDateTime(purchase.created_at)}</td>
+                  <td>{purchase.supplier_name || "—"}</td>
+                  <td>{purchase.ref || "—"}</td>
+                  <td>{purchase.note || "—"}</td>
+                  <td>{money(purchase.total)}</td>
+                  <td>{purchase.paid == null ? "—" : money(purchase.paid)}</td>
+                  <td>
+                    <Button variant="ghost" size="sm" aria-label={`Open purchase ${purchase.id}`}
+                      onClick={() => setOpenId(purchase.id)}>Open</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
+      {openId && <PurchaseView id={openId} onClose={() => setOpenId(null)} onChanged={refetch} />}
       {dialogOpen && (
         <PurchaseDialog
           options={optionsQuery.data}
@@ -70,37 +80,85 @@ export default function PurchasesPage() {
   );
 }
 
-function PurchaseLines({ purchase, products, money }) {
-  // The purchase list is header-based. Newer API responses may include its
-  // lines; retain a fallback for the old single-line response shape too.
-  const lines = purchase.items?.length
-    ? purchase.items
-    : purchase.product
-      ? [{ product: purchase.product, qty: purchase.qty, total: purchase.total_cost }]
-      : [];
-  if (!lines.length) return "—";
-  return lines.map((line, index) => {
-    const product = products.find((item) => item.id === line.product_id);
-    const name = line.product_name || line.name_snapshot || line.product || product?.name ||
-      (line.product_id ? `Product #${line.product_id}` : "Item");
-    const cost = line.cost_price ?? line.unit_cost;
-    return (
-      <div key={line.id ?? `${line.product_id}-${index}`}>
-        {name}: {line.qty}
-        {cost !== undefined && cost !== null ? ` × ${money(cost)}` : ""}
-        {line.total !== undefined && line.total !== null ? ` = ${money(line.total)}` : ""}
-      </div>
-    );
-  });
+/** One purchase's lines, and goods going back to the supplier. */
+function PurchaseView({ id, onClose, onChanged }) {
+  const { money } = useSettings();
+  const toast = useToast();
+  const { data, loading, error, refetch } = useResource(() => endpoints.getPurchase(id), [id]);
+  const [qty, setQty] = useState({});
+  const [method, setMethod] = useState("cash");
+  const [saving, setSaving] = useState(false);
+  const [key, setKey] = useState(() => crypto.randomUUID());
+
+  const send = async () => {
+    const items = Object.entries(qty).filter(([, v]) => Number(v) > 0)
+      .map(([line, v]) => ({ purchase_item_id: Number(line), qty: Number(v) }));
+    if (!items.length) {
+      toast.error("Enter how many are going back.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await endpoints.returnPurchase(id, { items, method, idempotency_key: key });
+      toast.success(`Returned: ${money(result.credit)} off what you owe, ${money(result.money_back)} back to you`);
+      setQty({});
+      setKey(crypto.randomUUID());
+      await refetch();
+      onChanged();
+    } catch (err) {
+      toast.error(err.message);
+    }
+    setSaving(false);
+  };
+
+  return (
+    <Modal title={`Purchase ${data?.ref || id}`} onClose={onClose}>
+      {loading && !data ? <Spinner /> : error ? <ErrorBanner error={error} onRetry={refetch} /> : (
+        <>
+          <p className="muted">{data.supplier_name || "No supplier"} · {formatDateTime(data.created_at)}</p>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead><tr><th>Product</th><th>Bought</th><th>Unit cost</th><th>Returned</th><th>Send back</th></tr></thead>
+              <tbody>
+                {data.items.map((line) => (
+                  <tr key={line.id}>
+                    <td>{line.product_name}</td>
+                    <td>{line.qty}</td>
+                    <td>{money(line.cost_price)}</td>
+                    <td>{line.returned}</td>
+                    <td>
+                      <input type="number" min="0" max={line.qty - line.returned} style={{ width: 80 }}
+                        aria-label={`Send back ${line.product_name}`} value={qty[line.id] ?? ""}
+                        disabled={line.qty - line.returned <= 0}
+                        onChange={(event) => setQty((q) => ({ ...q, [line.id]: event.target.value }))} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="field-group">
+            <label htmlFor="return-method">If money comes back, by</label>
+            <MethodSelect id="return-method" value={method} onChange={setMethod} />
+          </div>
+          <div className="modal-actions">
+            <Button variant="danger" loading={saving} onClick={send}>Return to supplier</Button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
 }
 
 function PurchaseDialog({ options, onClose, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState({
-    productId: "", supplierId: "", qty: "1", unitCost: "", ref: "", note: "",
+    productId: "", supplierId: "", qty: "1", unitCost: "", paid: "", ref: "", note: "",
   });
+  const [method, setMethod] = useState("cash");
   const [saving, setSaving] = useState(false);
-  const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
+  const [key] = useState(() => crypto.randomUUID());
+  const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
 
   const save = async () => {
     setSaving(true);
@@ -109,6 +167,9 @@ function PurchaseDialog({ options, onClose, onSaved }) {
         supplier_id: form.supplierId ? Number(form.supplierId) : null,
         ref: form.ref,
         note: form.note,
+        paid: form.paid === "" ? null : Number(form.paid),
+        method,
+        idempotency_key: key,
         items: [{
           product_id: Number(form.productId),
           qty: Number(form.qty),
@@ -153,6 +214,14 @@ function PurchaseDialog({ options, onClose, onSaved }) {
       <div className="field-group">
         <label>Unit cost</label>
         <input type="number" step="0.01" value={form.unitCost} onChange={set("unitCost")} />
+      </div>
+      <div className="field-group">
+        <label>Paid now (empty means all; the rest is owed to the supplier)</label>
+        <input type="number" step="0.01" min="0" aria-label="Paid now" value={form.paid} onChange={set("paid")} />
+      </div>
+      <div className="field-group">
+        <label htmlFor="purchase-method">Paid by</label>
+        <MethodSelect id="purchase-method" value={method} onChange={setMethod} />
       </div>
       <div className="field-group">
         <label>Note</label>

@@ -1,28 +1,27 @@
-import { useState } from "react";
 import { useSettings } from "../../context/SettingsContext";
+import { useAuth } from "../../context/AuthContext";
 import { Button } from "../../components/ui/Button";
 import { FieldGroup, FieldInput } from "../../components/fields/FieldInput";
 
-/** Sticky cart summary with customer, discount and sale custom fields. */
+/** Sticky cart summary with customer, discounts and sale custom fields. */
 export function CartPanel({
   cart,
   customers,
   saleFields,
   totals,
-  onUpdateQty,
+  draft,
+  onDraft,
+  onUpdateLine,
   onRemoveLine,
+  onHold,
   onCheckout,
 }) {
   const { money } = useSettings();
-  const [discount, setDiscount] = useState("0");
-  const [customerId, setCustomerId] = useState("");
-  const [customValues, setCustomValues] = useState({});
-
-  const discountValue = Number(discount) || 0;
-  const total = Math.max(0, totals.subtotal - discountValue + totals.tax);
+  const { user } = useAuth();
+  const mayDiscount = user?.role !== "cashier";
 
   const setCustomValue = (name, value) =>
-    setCustomValues((current) => ({ ...current, [name]: value }));
+    onDraft({ custom: { ...draft.custom, [name]: value } });
 
   return (
     <aside className="cart-panel">
@@ -30,13 +29,13 @@ export function CartPanel({
         <div className="row">
           <strong className="grow">Current sale</strong>
           <select
-            value={customerId}
-            onChange={(event) => setCustomerId(event.target.value)}
+            value={draft.customerId}
+            onChange={(event) => onDraft({ customerId: event.target.value })}
             aria-label="Customer"
           >
             <option value="">Walk-in customer</option>
             {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>{customer.name}</option>
+              <option key={customer.id} value={String(customer.id)}>{customer.name}</option>
             ))}
           </select>
         </div>
@@ -53,16 +52,31 @@ export function CartPanel({
                   {money(line.price)}
                   {line.taxPercent ? ` +${line.taxPercent}% tax` : ""}
                 </div>
+                {mayDiscount && (
+                  <label className="cart-line__discount">
+                    Off this line
+                    <input
+                      type="number"
+                      min="0"
+                      value={line.discount || ""}
+                      placeholder="0"
+                      aria-label={`Discount for ${line.name}`}
+                      onChange={(event) => onUpdateLine(line.productId, {
+                        discount: Math.min(Math.max(0, Number(event.target.value) || 0), line.qty * line.price),
+                      })}
+                    />
+                  </label>
+                )}
               </div>
               <input
                 className="cart-line__qty"
                 type="number"
                 min="1"
                 value={line.qty}
-                onChange={(event) => onUpdateQty(line.productId, event.target.value)}
+                onChange={(event) => onUpdateLine(line.productId, { qty: Math.max(1, Number(event.target.value) || 1) })}
                 aria-label={`Quantity for ${line.name}`}
               />
-              <Button variant="ghost" size="sm" onClick={() => onRemoveLine(line.productId)}>
+              <Button variant="ghost" size="sm" aria-label={`Remove ${line.name}`} onClick={() => onRemoveLine(line.productId)}>
                 ✕
               </Button>
             </div>
@@ -79,8 +93,10 @@ export function CartPanel({
             <input
               type="number"
               min="0"
-              value={discount}
-              onChange={(event) => setDiscount(event.target.value)}
+              value={draft.discount}
+              disabled={!mayDiscount}
+              title={mayDiscount ? undefined : "A manager or the owner gives discounts"}
+              onChange={(event) => onDraft({ discount: event.target.value })}
               aria-label="Discount"
             />
           </div>
@@ -90,7 +106,7 @@ export function CartPanel({
           </div>
           <div className="cart-totals__row cart-totals__grand">
             <span>Total</span>
-            <span>{money(total)}</span>
+            <span>{money(totals.due)}</span>
           </div>
         </div>
 
@@ -98,7 +114,7 @@ export function CartPanel({
           <FieldGroup key={field.name} label={field.name}>
             <FieldInput
               field={field}
-              value={customValues[field.name]}
+              value={draft.custom[field.name]}
               onChange={setCustomValue}
             />
           </FieldGroup>
@@ -108,15 +124,12 @@ export function CartPanel({
           size="lg"
           className="cart-panel__checkout"
           disabled={cart.length === 0}
-          onClick={() =>
-            onCheckout({
-              discount: discountValue,
-              customerId: customerId || null,
-              custom: customValues,
-            })
-          }
+          onClick={onCheckout}
         >
           Charge
+        </Button>
+        <Button variant="ghost" className="cart-panel__checkout" disabled={cart.length === 0} onClick={onHold}>
+          Hold sale
         </Button>
       </div>
     </aside>
