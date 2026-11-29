@@ -7,9 +7,9 @@ taking a Manager's access away also takes it from the Cashiers that Manager let 
 import json
 
 from .db import get_setting, set_setting
+from .security import RANK
 from .security import role_of
 
-RANK = {"cashier": 1, "manager": 2, "owner": 3, "superadmin": 4}
 
 
 def _setting(business_id: int) -> str:

@@ -1,19 +1,10 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-/** The super admin's acting tenant, if any (survives full-page reloads). */
-export function actingBusiness() {
-  return Number(localStorage.getItem("actingBusiness")) || null;
-}
-
-/**
- * Gate for the shop app (POS). Every business role passes; the platform
- * super admin passes only while explicitly acting as a shop — otherwise
- * they are bounced to their own Platform Console at /admin.
- */
+/** Gate for the shop app: shop roles only. Platform accounts never see shop screens. */
 export function ShopGate({ children }) {
   const { user } = useAuth();
-  if (user?.role === "superadmin" && !actingBusiness()) {
+  if (user?.role === "superadmin") {
     return <Navigate to="/admin" replace />;
   }
   return children;
@@ -32,7 +23,7 @@ export function AdminGate({ children }) {
  *  Managers/cashiers never reach them, even by typing the URL. */
 export function OwnerGate({ children }) {
   const { user } = useAuth();
-  const owner = user?.role === "owner" || user?.role === "superadmin";
+  const owner = user?.role === "owner";
   if (!owner) return <Navigate to="/dashboard" replace />;
   return children;
 }

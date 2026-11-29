@@ -19,7 +19,7 @@ def S(path, area, name, roles, what, controls, say=""):
 
 
 SCREENS = (
-    S("/dashboard", "Home", "Today", ALL, "today's sales, chart (7, 14 or 30 days), recent sales, low stock",
+    S("/dashboard", "Home", "Today", ALL, "Owner: sales, profit, drawer cash, debts, shop status; staff: own shift and sales",
       {"New sale": "start selling", "Add product": "open Products", "View all": "open Past sales",
        "Manage products": "open Products"},
       "dashboard|home|ڈیش بورڈ|ډشبورډ"),
@@ -55,7 +55,7 @@ SCREENS = (
       {"+ New order": "new purchase order", "+ Add product line": "another product", "Save order": "save",
        "Receive": "goods arrived", "Add to stock": "save what arrived", "Change": "edit an open order",
        "Cancel order": "stop waiting for it"}, "orders|purchase orders|purchase order|آرڈر"),
-    S("/purchases", "Stock", "Purchases", ALL, "goods bought from suppliers",
+    S("/purchases", "Stock", "Purchases", STAFF, "goods bought from suppliers",
       {"+ Record purchase": "add bought goods to stock", "Save": "save", "Open": "its products",
        "Return to supplier": "send goods back"}, "purchases|khareedari|خریداری|پیرودنه"),
     S("/suppliers", "Stock", "Suppliers", ALL, "who you buy from",
@@ -93,7 +93,7 @@ SCREENS = (
     S("/backups", "Manage", "Backup & data", OWNER, "backups, restore, move to another computer",
       {"Create backup now": "save a copy now", "Restore": "replace data with this copy",
        "Download package (.zip)": "whole shop in one file", "Restore package…": "load such a file",
-       "Load demo data": "sample data, empty shop only"}, "backups|backup|backup and data|data|بیک اپ"),
+       "Load demo data": "sample data, empty shop only", "Sales": "export as a spreadsheet", "Products and stock": "export", "Expenses": "export"}, "backups|backup|backup and data|data|بیک اپ"),
     S("/builder", "Manage", "Lists", OWNER, "your own lists and fields",
       {"+ Create a list": "new list", "+ Add field": "another field", "Create list": "save", "Remove field": "drop it",
        "Add field": "add to the list", "+ New field": "add to the list", "Rename": "rename", "Archive": "archive field",
@@ -122,6 +122,9 @@ MARKS = {
 TILES = {
     "revenue today": "today's sales incl. tax, less returns", "this month": "sales since the 1st, less returns",
     "gross profit": "sales − tax − cost of goods, 30 days", "net profit": "gross profit + other income − expenses, 30 days",
+    "my sales today": "your own sales incl. tax", "profit today": "today's net profit",
+    "cash in open drawers": "what all open shifts should hold", "my drawer should hold": "starting cash plus your cash movements",
+    "held sales": "carts set aside", "customers owe": "udhaar not yet paid", "you owe suppliers": "unpaid purchases",
 }
 
 
@@ -192,6 +195,8 @@ TASKS = (
       [("Restore", "Press Restore beside the copy you want and confirm. Today's data is saved first. Then restart the app.")], True, OWNER),
     T("erase", "Erase data", "/backups", r"(delete|erase|wipe|clear|reset) (all|everything|the (database|shop|data)|my data|data)|سارا ڈیٹا",
       [("Create backup now", "The app has no erase button. Make a backup before any big change.")], True, OWNER),
+    T("export", "Export records to a spreadsheet", "/backups", r"export|excel|csv|spreadsheet",
+      [("", "Under Export records press the kind you want; the file is saved on this computer.")], False, OWNER),
     T("backup", "Take a backup", "/backups", r"back ?up|بیک اپ",
       [("Create backup now", "Press Create backup now. Use download beside it to keep a copy elsewhere.")], False, OWNER),
     T("move_pc", "Move the shop to another computer", "/backups", r"(move|transfer|shift).*(computer|pc|laptop)|another computer",

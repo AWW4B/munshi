@@ -3,9 +3,9 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 
 from ..db import get_db, shop_now
 from .. import audit
-from ..security import hash_password, role_of
+from ..security import RANK, hash_password, role_of
 from ..routers.deps import current_user, owner_only, biz_id
-from ..services.operations import savepoint
+from ..services.operations import begin_idempotent, finish_idempotent, request_key, savepoint
 from ..services import cash
 
 router = APIRouter(tags=["expenses"])
@@ -59,11 +59,18 @@ def _insert(conn, user, category, amount, paid_to, note, created_at, reverses=No
 def create_expense(payload: dict = Body(...), user=Depends(current_user),
                    conn=Depends(get_db)):
     amount = _amount(payload.get("amount"))
-    new = _insert(conn, user, payload.get("category") or "General", amount,
-                  payload.get("paid_to") or "", payload.get("note") or "", shop_now(),
-                  method=cash.method(conn, biz_id(user), payload.get("method")))
-    audit.log(conn, user["id"], "create", "expense", new, {"amount": amount})
-    return {"ok": True, "id": new}
+    biz, key = biz_id(user), request_key(payload)
+    with savepoint(conn):
+        replay = begin_idempotent(conn, biz, user["id"], "expense", key, payload)
+        if replay is not None:
+            return replay
+        new = _insert(conn, user, payload.get("category") or "General", amount,
+                      payload.get("paid_to") or "", payload.get("note") or "", shop_now(),
+                      method=cash.method(conn, biz, payload.get("method")))
+        audit.log(conn, user["id"], "create", "expense", new, {"amount": amount})
+        response = {"ok": True, "id": new}
+        finish_idempotent(conn, biz, user["id"], "expense", key, response)
+    return response
 
 
 @router.post("/api/expenses/{expense_id}/reverse")
@@ -103,6 +110,11 @@ users_router = APIRouter(prefix="/api/users", tags=["users"],
                          dependencies=[Depends(owner_only)])
 
 
+def _below(user, role_name):
+    if RANK.get(role_name, 0) >= RANK.get(role_of(user), 0):
+        raise HTTPException(403, "You can only manage roles below your own.")
+
+
 @users_router.get("")
 def list_users(user=Depends(current_user), conn=Depends(get_db)):
     rows = conn.execute(
@@ -117,8 +129,9 @@ def list_users(user=Depends(current_user), conn=Depends(get_db)):
             "SELECT id, name FROM roles WHERE name<>'superadmin' ORDER BY id"
         ).fetchall()
     items = [dict(r) for r in rows]
+    mine = RANK.get(role_of(user), 0)
     return {"items": items, "users": items,
-            "roles": [dict(r) for r in roles]}
+            "roles": [dict(r) for r in roles if RANK.get(r["name"], 0) < mine]}
 
 
 @users_router.post("")
@@ -131,9 +144,7 @@ def create_user(payload: dict = Body(...), user=Depends(current_user),
     if len(password) < 8:
         raise HTTPException(400, "Password must be at least 8 characters.")
     role_name = payload.get("role") or "cashier"
-    if role_name == "superadmin" and role_of(user) != "superadmin":
-        raise HTTPException(403, "Only the platform super admin can assign "
-                                 "the superadmin role.")
+    _below(user, role_name)
     role = conn.execute("SELECT id FROM roles WHERE name=?",
                         (role_name,)).fetchone()
     if not role:
@@ -164,9 +175,8 @@ def update_user(user_id: int, payload: dict = Body(...),
     if not target:
         # Do not disclose whether the id exists in another tenant.
         raise HTTPException(404, "User not found")
-    if target["role_name"] == "superadmin" and role_of(user) != "superadmin":
-        raise HTTPException(403, "Tenant owners cannot modify a platform "
-                                 "super admin.")
+    if target["id"] != user["id"]:
+        _below(user, target["role_name"])
     # Nobody can lock themselves, and so the shop, out.
     if target["id"] == user["id"] and (
             payload.get("role") not in (None, "", target["role_name"])
@@ -186,9 +196,8 @@ def update_user(user_id: int, payload: dict = Body(...),
             (payload["display_name"], user_id, biz))
     if payload.get("role"):
         role_name = payload["role"]
-        if role_name == "superadmin" and role_of(user) != "superadmin":
-            raise HTTPException(403, "Only the platform super admin can assign "
-                                     "the superadmin role.")
+        if role_name != target["role_name"]:
+            _below(user, role_name)
         role = conn.execute("SELECT id FROM roles WHERE name=?",
                             (role_name,)).fetchone()
         if not role:

@@ -5,7 +5,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import FileResponse
 
 from ..db import get_db, get_setting, shop_now, BACKUP_DIR, set_setting
-from .. import audit
+from .. import audit, cloud
+from ..services import dashboard as dashboard_cards
 from ..security import role_of
 from .backup import (create_backup, restore_backup, rolling_daily_backup,
                      safe_backup_path)
@@ -202,33 +203,22 @@ def audit_list(page: int = 1, page_size: int = 50, q: str = "",
 # ---------------- Dashboard ----------------
 @router.get("/api/dashboard")
 def dashboard(user=Depends(current_user), conn=Depends(get_db)):
-    today = shop_now()[:10]
-    biz = biz_id(user)
-    sales_today = conn.execute(
-        "SELECT COALESCE(SUM(total),0) t, COUNT(*) c FROM sales "
-        "WHERE status IN ('completed','partial','returned') AND business_id=? AND created_at LIKE ?",
-        (biz, today + "%",)).fetchone()
-    expenses_today = conn.execute(
-        "SELECT COALESCE(SUM(amount),0) t FROM expenses WHERE business_id=? "
-        "AND created_at LIKE ?", (biz, today + "%",)).fetchone()
-    low_stock = conn.execute(
-        "SELECT id, name, stock_qty, min_stock FROM products "
-        "WHERE is_archived=0 AND business_id=? AND min_stock > 0 "
-        "AND stock_qty <= min_stock ORDER BY stock_qty LIMIT 10",
-        (biz,)).fetchall()
-    recent = conn.execute(
-        "SELECT s.id, s.receipt_no, s.total, s.created_at, c.name AS customer "
-        "FROM sales s LEFT JOIN customers c ON c.id=s.customer_id "
-        "WHERE s.business_id=? ORDER BY s.id DESC LIMIT 8",
-        (biz,)).fetchall()
-    month = conn.execute(
-        "SELECT COALESCE(SUM(total),0) t FROM sales WHERE status IN ('completed','partial','returned') "
-        "AND business_id=? AND created_at LIKE ?",
-        (biz, today[:7] + "%",)).fetchone()
-    return {"sales_today": sales_today["t"], "count_today": sales_today["c"],
-            "expenses_today": expenses_today["t"], "sales_month": month["t"],
-            "low_stock": [dict(r) for r in low_stock],
-            "recent_sales": [dict(r) for r in recent]}
+    return dashboard_cards.cards(conn, user, biz_id(user))
+
+
+@router.get("/api/dashboard/online")
+def dashboard_online(user=Depends(owner_only), conn=Depends(get_db)):
+    """The online service and this shop's assistant bill. Separate, so being offline never delays the rest."""
+    business = biz_id(user)
+    if not cloud.token(conn, business):
+        reply = cloud.access(conn, business)
+        return {"online": reply["online"], "state": reply["state"], "calls": None, "cost_usd": None}
+    try:
+        view = cloud.business(conn, business)
+    except (cloud.Offline, cloud.Refused):
+        return {"online": False, "state": None, "calls": None, "cost_usd": None}
+    mine = next((s for s in view["shops"] if s["id"] == view["this_shop"]), {})
+    return {"online": True, "state": view["state"], "calls": mine.get("calls", 0), "cost_usd": mine.get("cost_usd", 0)}
 
 
 # ---------------- Global search ----------------
@@ -285,7 +275,7 @@ def global_search(q: str = "", user=Depends(current_user),
 
 # ---------------- Recycle bin ----------------
 @router.get("/api/recycle")
-def recycle_bin(user=Depends(current_user), conn=Depends(get_db)):
+def recycle_bin(user=Depends(owner_only), conn=Depends(get_db)):
     items = []
     biz = biz_id(user)
     for table, label in (("products", "Product"), ("customers", "Customer"),

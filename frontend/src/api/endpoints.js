@@ -14,6 +14,7 @@ export const endpoints = {
   getSettings: () => api.get("/api/settings"),
   updateSettings: (payload) => api.put("/api/settings", payload),
   dashboard: () => api.get("/api/dashboard"),
+  dashboardOnline: () => api.get("/api/dashboard/online"),
   search: (q, options) => api.get(`/api/search${buildQuery({ q })}`, options),
 
   // ---- catalogue --------------------------------------------------------

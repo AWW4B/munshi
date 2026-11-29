@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
 import { ErrorBanner } from "../components/ui/Feedback";
 import { Icon } from "../components/ui/Icon";
-import { localDay } from "../lib/format";
+import { formatDateTime, localDay } from "../lib/format";
 import { PageHeader, KpiGrid } from "../components/ui/Layout";
 
 const daysAgo = (n) => {
@@ -80,18 +80,28 @@ function RevenueChart({ items, money }) {
   );
 }
 
+function Kpi({ icon, label, value, hint }) {
+  return (
+    <div className="card kpi">
+      <div className="kpi__label"><Icon name={icon} size={16} /> {label}</div>
+      <div className="kpi__value">{value}</div>
+      <div className="kpi__hint muted">{hint}</div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { money } = useSettings();
   const [rangeDays, setRangeDays] = useState(14);
   const { user } = useAuth();
-  // Cashiers may not see profit; showing them zeros would read as a real figure.
-  const seesProfit = user?.role !== "cashier";
+  // Only the Owner sees the shop's money and profit; staff see their own shift and sales.
+  const owner = user?.role === "owner";
+  const keepsProducts = user?.role !== "cashier";
 
   const dash = useResource(() => endpoints.dashboard());
-  // Reports are refused to cashiers: do not ask, and do not draw an empty chart.
   const summary = useResource(() =>
     endpoints.reportSummary({ from_d: localDay(daysAgo(29)), to_d: localDay(new Date()) }),
-    [seesProfit], { enabled: seesProfit },
+    [owner], { enabled: owner },
   );
   const series = useResource(
     () =>
@@ -99,8 +109,10 @@ export default function DashboardPage() {
         from_d: localDay(daysAgo(rangeDays - 1)),
         to_d: localDay(new Date()),
       }),
-    [rangeDays], { enabled: seesProfit },
+    [rangeDays], { enabled: owner },
   );
+
+  const online = useResource(() => endpoints.dashboardOnline(), [owner], { enabled: owner });
 
   // All hooks must run unconditionally on every render — keep them above
   // the loading/error early-returns (React error #310).
@@ -133,45 +145,49 @@ export default function DashboardPage() {
             <Link className="btn btn--primary btn--sm" to="/pos">
               <Icon name="pos" size={14} /> New sale
             </Link>
-            <Link className="btn btn--sm" to="/products">Add product</Link>
+            {keepsProducts && <Link className="btn btn--sm" to="/products">Add product</Link>}
           </>
         )}
       />
 
       <KpiGrid>
-        <div className="card kpi">
-          <div className="kpi__label"><Icon name="sales" size={16} /> Revenue today</div>
-          <div className="kpi__value">{money(data.sales_today)}</div>
-          <div className="kpi__hint muted">{data.count_today} transactions</div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi__label"><Icon name="reports" size={16} /> This month</div>
-          <div className="kpi__value">{money(data.sales_month)}</div>
-          <div className="kpi__hint muted">Sales to date</div>
-        </div>
-        {seesProfit && (<>
-        <div className="card kpi">
-          <div className="kpi__label"><Icon name="stock" size={16} /> Gross profit · 30d</div>
-          <div className="kpi__value">
-            {summary.loading ? "—" : money(summaryData?.gross_profit ?? 0)}
-          </div>
-          <div className="kpi__hint muted">
-            {summary.loading ? "" : `${summaryData?.orders ?? 0} orders`}
-          </div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi__label"><Icon name="expenses" size={16} /> Net profit · 30d</div>
-          <div className="kpi__value">
-            {summary.loading ? "—" : money(summaryData?.net_profit ?? 0)}
-          </div>
-          <div className="kpi__hint muted">
-            Expenses {summary.loading ? "" : money(summaryData?.expenses ?? 0)}
-          </div>
-        </div>
+        <Kpi icon="sales" label={owner ? "Revenue today" : "My sales today"} value={money(data.sales_today)}
+          hint={`${data.count_today} transactions`} />
+        <Kpi icon="expenses" label={owner ? "Cash in open drawers" : "My drawer should hold"}
+          value={owner ? money(data.expected_cash) : data.shift ? money(data.shift.expected) : "No open shift"}
+          hint={<Link to="/cash">{owner ? `${data.open_shifts} open shift(s)` : data.shift
+            ? `Open since ${formatDateTime(data.shift.opened_at)}` : "Open your shift"}</Link>} />
+        <Kpi icon="pos" label="Held sales" value={data.held_sales} hint={<Link to="/pos">Resume from New sale</Link>} />
+        {owner && (<>
+          <Kpi icon="reports" label="Profit today" value={money(data.profit_today)} hint="After expenses and other income" />
+          <Kpi icon="reports" label="This month" value={money(data.sales_month)} hint="Sales to date" />
+          <Kpi icon="stock" label="Gross profit · 30d" value={summary.loading ? "—" : money(summaryData?.gross_profit ?? 0)}
+            hint={summary.loading ? "" : `${summaryData?.orders ?? 0} orders`} />
+          <Kpi icon="expenses" label="Net profit · 30d" value={summary.loading ? "—" : money(summaryData?.net_profit ?? 0)}
+            hint={`Expenses ${summary.loading ? "" : money(summaryData?.expenses ?? 0)}`} />
+          <Kpi icon="sales" label="Customers owe" value={money(data.receivables)} hint={<Link to="/reports">Reports, Outstanding</Link>} />
+          <Kpi icon="stock" label="You owe suppliers" value={money(data.payables)} hint={<Link to="/suppliers">Suppliers</Link>} />
         </>)}
       </KpiGrid>
 
-      {seesProfit && <section className="card">
+      {owner && (
+        <section className="card" aria-label="Shop status">
+          <div className="card__head"><h3>Shop status</h3></div>
+          <table className="data-table">
+            <tbody>
+              <tr><td>Online service</td><td role="status">{online.loading ? "Checking…" : online.data?.online
+                ? "Connected" : "Offline. Selling works; the assistant and phones away from this network do not."}</td></tr>
+              <tr><td>Assistant use (this shop)</td><td>{online.loading ? "Checking…" : online.data?.cost_usd == null
+                ? (online.data?.online ? "Not requested yet" : "Not available offline")
+                : `${online.data.calls} requests, USD ${Number(online.data.cost_usd).toFixed(4)}`}</td></tr>
+              <tr><td><Link to="/phones">Paired phones</Link></td><td>{data.phones}</td></tr>
+              <tr><td><Link to="/backups">Last backup</Link></td><td>{data.last_backup ? formatDateTime(data.last_backup) : "None yet"}</td></tr>
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {owner && <section className="card">
         <div className="card__head">
           <h3>Revenue · last {rangeDays} days</h3>
           <div className="segmented" role="group" aria-label="Chart period">
@@ -197,7 +213,7 @@ export default function DashboardPage() {
       <div className="two-column">
         <section className="card">
           <div className="card__head">
-            <h3>Recent sales</h3>
+            <h3>{owner ? "Recent sales" : "My recent sales"}</h3>
             <Link className="card__link" to="/sales">View all</Link>
           </div>
           {data.recent_sales.length === 0 ? (
@@ -229,7 +245,7 @@ export default function DashboardPage() {
         <section className="card">
           <div className="card__head">
             <h3>Low stock</h3>
-            <Link className="card__link" to="/products">Manage products</Link>
+            {keepsProducts && <Link className="card__link" to="/products">Manage products</Link>}
           </div>
           {data.low_stock.length === 0 ? (
             <div className="empty">

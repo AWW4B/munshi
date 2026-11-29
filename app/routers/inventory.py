@@ -35,7 +35,11 @@ def adjust(payload: dict = Body(...), user=Depends(current_user),
     biz = biz_id(user)
     if not pid:
         raise HTTPException(400, "Choose a product and a non-zero quantity.")
+    key = request_key(payload)
     with savepoint(conn):
+        replay = begin_idempotent(conn, biz, user["id"], "adjust", key, payload)
+        if replay is not None:
+            return replay
         prod = conn.execute("SELECT * FROM products WHERE id=? AND business_id=?",
                             (pid, biz)).fetchone()
         if not prod:
@@ -61,7 +65,9 @@ def adjust(payload: dict = Body(...), user=Depends(current_user),
             (pid, db_number(qty), reason, "adjustments", None, user["id"], shop_now()))
         audit.log(conn, user["id"], "adjust", "stock", pid,
                   {"from": prod["stock_qty"], "to": new_qty, "reason": reason})
-    return {"ok": True, "stock_qty": new_qty}
+        response = {"ok": True, "stock_qty": new_qty}
+        finish_idempotent(conn, biz, user["id"], "adjust", key, response)
+    return response
 
 
 @router.get("/api/stock/movements")
@@ -85,6 +91,7 @@ def movements(product_id: int = 0, page: int = 1, page_size: int = 50,
 @router.get("/api/purchases")
 def list_purchases(page: int = 1, page_size: int = 25,
                    user=Depends(current_user), conn=Depends(get_db)):
+    _manager(user)
     page = max(page, 1)
     page_size = min(max(page_size, 1), 200)
     rows = conn.execute(

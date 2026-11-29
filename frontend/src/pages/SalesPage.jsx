@@ -26,6 +26,7 @@ export default function SalesPage() {
   const narrow = (key) => (event) => { setPage(1); setFilter((f) => ({ ...f, [key]: event.target.value })); };
   const filtering = Object.values(filter).some(Boolean);
   const payment = useRef(null); // the key of the payment being sent: a retry must not pay twice
+  const returnKey = useRef(null);
   const {
     data: detail,
     loading: detailLoading,
@@ -72,7 +73,11 @@ export default function SalesPage() {
       danger: true,
     }))) return;
     try {
-      await endpoints.returnSale(detailId, { items: chosen, restock: true });
+      // the same return sent twice (lost reply) is recorded once
+      const signature = JSON.stringify([detailId, chosen]);
+      if (returnKey.current?.signature !== signature) returnKey.current = { signature, key: crypto.randomUUID() };
+      await endpoints.returnSale(detailId, { items: chosen, restock: true, idempotency_key: returnKey.current.key });
+      returnKey.current = null;
       toast.success("Return recorded");
       setReturning(false);
       setReturnQty({});

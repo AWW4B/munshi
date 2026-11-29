@@ -1,13 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api, setActingBusiness, setUnauthorizedHandler } from "../api/client";
+import { api, setUnauthorizedHandler } from "../api/client";
 import { clearAssistantHistory } from "../lib/assistantHistory";
 
 const AuthContext = createContext(null);
-
-function clearActingBusiness() {
-  setActingBusiness(null);
-  localStorage.removeItem("actingBusiness");
-}
 
 /**
  * Owns the session lifecycle: bootstrapping, sign-in/out and 401 handling.
@@ -21,7 +16,6 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
 
   const clearLocalSession = useCallback(() => {
-    clearActingBusiness();
     clearAssistantHistory();
     setUser(null);
     setStatus("anonymous");
@@ -51,7 +45,6 @@ export function AuthProvider({ children }) {
         // this returns 401 and we land on the anonymous state
         const me = await api.get("/api/auth/me");
         if (!cancelled) {
-          if (me.role !== "superadmin") clearActingBusiness();
           setUser(me);
           setStatus("authenticated");
         }
@@ -67,7 +60,6 @@ export function AuthProvider({ children }) {
     const { user: me } = await api.post("/api/auth/login", {
       username, password, business_id: businessId ?? null,
     });
-    if (me.role !== "superadmin") clearActingBusiness();
     setUser(me);
     setStatus("authenticated");
     return me;
@@ -75,7 +67,7 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(
     () => ({ status, user, signIn, signOut,
-             isOwner: user?.role === "owner" || user?.role === "superadmin",
+             isOwner: user?.role === "owner",
              isSuper: user?.role === "superadmin" }),
     [status, user, signIn, signOut],
   );

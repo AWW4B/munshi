@@ -36,7 +36,7 @@ PHRASES = {
     "how do I open my shift": "shift_open", "close my shift": "shift_close", "take cash from the drawer": "cash_move",
     "add other income": "income_add", "how do I hold this sale": "hold", "how do I split the payment": "split",
     "how do I show the cash flow": "cashflow", "enable jazzcash": "pay_methods", "set a credit limit": "credit_limit",
-    "how do I add a category": "category_add", "how do I record a purchase": "purchase", "how do I add an expense": "expense_add",
+    "how do I export my sales": "export", "how do I add a category": "category_add", "how do I record a purchase": "purchase", "how do I add an expense": "expense_add",
     "how do I receive payment from a customer": "payment", "return items from a sale": "return",
     "open assistant access": "/ai-access", "where are the settings": "/settings", "open staff": "/users",
 }

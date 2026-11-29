@@ -971,7 +971,8 @@ def _seed_defaults(conn):
             "INSERT INTO businesses(name, created_at) VALUES(?,?)",
             ("My Business", shop_now()),
         )
-    if not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+    # A shop computer gets no platform account: nobody on the platform may see shop data.
+    if not os.environ.get("POS_LOCAL") and not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
         import logging
         import secrets
         sa = conn.execute("SELECT id FROM roles WHERE name='superadmin'").fetchone()

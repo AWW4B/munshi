@@ -230,7 +230,7 @@ def _safe_ident(name: str) -> str:
 
 
 @router.get("/connections")
-def list_connections(user=Depends(current_user), conn=Depends(get_db)):
+def list_connections(user=Depends(owner_only), conn=Depends(get_db)):
     if _business_scoped(conn):
         rows = conn.execute(
             "SELECT id, name, backend, status, last_error, last_sync, created_at "
@@ -364,7 +364,7 @@ def discover(cid: int, user=Depends(owner_only), conn=Depends(get_db)):
 
 
 @router.get("/connections/{cid}/tables")
-def connection_tables(cid: int, user=Depends(current_user),
+def connection_tables(cid: int, user=Depends(owner_only),
                       conn=Depends(get_db)):
     _conn_row(conn, cid, user)
     rows = conn.execute(
@@ -394,7 +394,7 @@ def approve_table(cid: int, ext_table: str, payload: dict = Body(default={}),
 
 @router.get("/connections/{cid}/tables/{ext_table}/rows")
 def browse_rows(cid: int, ext_table: str, limit: int = 50, offset: int = 0,
-                user=Depends(current_user), conn=Depends(get_db)):
+                user=Depends(owner_only), conn=Depends(get_db)):
     """Read-only browsing of an approved external table."""
     _conn_row(conn, cid, user)
     _safe_ident(ext_table)

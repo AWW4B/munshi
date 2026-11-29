@@ -48,11 +48,17 @@ async function refresh() {
     const s = await call("/api/mobile/summary");
     currency = s.currency || currency;
     $("shop").textContent = s.shop;
+    const count = String;
     const cards = [
-      ["Sales today", s.sales_today, money], ["Profit today", s.profit_today, money],
-      ["Customers owe", s.receivables, money], ["Receipts today", s.receipts_today, String],
-      ["AI cost (USD)", s.ai_cost, (v) => Number(v).toFixed(4)],
-      ["My sales today", s.my_sales_today, money], ["My receipts", s.my_receipts_today, String],
+      [s.profit_today === undefined ? "My sales today" : "Sales today", s.sales_today, money],
+      [s.profit_today === undefined ? "My receipts" : "Receipts today", s.count_today, count],
+      ["Profit today", s.profit_today, money],
+      [s.profit_today === undefined ? "My drawer should hold" : "Cash in open drawers",
+        s.profit_today === undefined ? (s.shift ? s.shift.expected : "No open shift") : s.expected_cash,
+        (v) => (typeof v === "number" ? money(v) : v)],
+      ["Customers owe", s.receivables, money], ["You owe suppliers", s.payables, money],
+      ["Held sales", s.held_sales, count],
+      ["AI cost (USD)", s.ai_cost, (v) => (v === null ? "Not available" : Number(v).toFixed(4))],
     ].filter(([, value]) => value !== undefined);
     $("cards").replaceChildren(...cards.map(([label, value, show]) => {
       const card = element("div", undefined, "card");

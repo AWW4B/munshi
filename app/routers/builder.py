@@ -190,7 +190,7 @@ def purge_field(field_id: int, user=Depends(current_user),
 
 
 @router.get("/check-name")
-def check_name(name: str, kind: str = "table", conn=Depends(get_db)):
+def check_name(name: str, kind: str = "table", conn=Depends(get_db), user=Depends(current_user)):
     """Live feedback in the wizard: is this name OK?"""
     try:
         if kind == "table":

@@ -40,10 +40,12 @@ export default function UsersPage() {
                   <td><span className="tag">{user.role}</span></td>
                   <td>{user.is_active ? "Yes" : "No"}</td>
                   <td>
-                    <Button variant="ghost" size="sm" aria-label={`Edit ${user.username}`}
-                      onClick={() => setDialog(user)}>
-                      Edit
-                    </Button>
+                    {(["cashier", "manager"].includes(user.role) || user.id === me?.id) && (
+                      <Button variant="ghost" size="sm" aria-label={`Edit ${user.username}`}
+                        onClick={() => setDialog(user)}>
+                        Edit
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -122,9 +124,9 @@ function UserDialog({ existing, self, onClose, onSaved }) {
       <div className="field-group">
         <label htmlFor="user-role">Role</label>
         <select id="user-role" value={form.role} onChange={set("role")} disabled={self}>
+          {self && !["cashier", "manager"].includes(form.role) && <option>{form.role}</option>}
           <option>cashier</option>
           <option>manager</option>
-          <option>owner</option>
         </select>
       </div>
       {existing && (
