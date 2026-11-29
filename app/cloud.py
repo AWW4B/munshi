@@ -11,7 +11,7 @@ import urllib.request
 
 from .db import DATA_DIR, connect, get_setting, set_setting
 
-URL = os.environ.get("POS_CLOUD", "https://universalpos.duckdns.org/cloud").rstrip("/")
+URL = os.environ.get("POS_CLOUD", "https://munshipos.duckdns.org/cloud").rstrip("/")
 OUTBOX = DATA_DIR / "outbox.jsonl"
 _lock = threading.Lock()
 
