@@ -73,7 +73,7 @@ fn is_app_url(url: &Url) -> bool {
 pub fn run() {
   let remote = std::env::var("POS_SERVER").ok().or_else(|| option_env!("POS_SERVER").map(str::to_owned));
   // Website pages (agent download) open in the system browser.
-  let site = option_env!("POS_SITE").unwrap_or("https://universalpos.duckdns.org");
+  let site = option_env!("POS_SITE").unwrap_or("https://munshipos.duckdns.org");
 
   tauri::Builder::default()
     // Two copies would run two servers over one database: focus the first instead.
