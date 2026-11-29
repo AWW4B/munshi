@@ -2189,6 +2189,7 @@ body.agent-guiding .dock-panel { visibility: hidden; }
 .cart-line__discount { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-top: 4px; }
 .cart-line__discount input { width: 76px; }
 .check-row { display: block; padding: 4px 0; }
+.export-link { margin: 0 8px 8px 0; }
 /* room to scroll the last control clear of the floating assistant buttons */
 main { padding-bottom: 88px; }
 .voice-settings { display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 12px; margin-bottom: 8px; }

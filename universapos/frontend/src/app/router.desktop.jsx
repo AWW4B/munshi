@@ -50,8 +50,7 @@ export const router = createBrowserRouter([
   { path: "/signup", element: withSuspense(<SignupPage />) },
   {
     // ---- Shop app (Owner + staff UI) ------------------------------------
-    // Super admin passes only while acting as a shop (ShopGate bounces
-    // them to their Platform Console otherwise).
+    // Platform accounts are sent to their own console (ShopGate).
     element: <RequireAuth><ShopGate><AppLayout /></ShopGate></RequireAuth>,
     children: [
       { path: "dashboard", element: withSuspense(<DashboardPage />) },

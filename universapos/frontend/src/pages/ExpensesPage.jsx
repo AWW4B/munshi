@@ -123,6 +123,7 @@ function ExpenseDialog({ original, onClose, onSaved }) {
   });
   const [method, setMethod] = useState(original?.method || "cash");
   const [saving, setSaving] = useState(false);
+  const [key] = useState(() => crypto.randomUUID()); // one entry per dialog
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
 
   const save = async () => {
@@ -130,7 +131,7 @@ function ExpenseDialog({ original, onClose, onSaved }) {
     const entry = { category: form.category, note: form.note, amount: Number(form.amount), method };
     try {
       if (original) await endpoints.reverseExpense(original.id, entry);
-      else await endpoints.createExpense(entry);
+      else await endpoints.createExpense({ ...entry, idempotency_key: key });
       onSaved();
     } catch (err) {
       toast.error(err.message);

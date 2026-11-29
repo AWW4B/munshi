@@ -264,6 +264,14 @@ def restore_validated_database(staged_db, *, db_path=DB_PATH,
                 localtime.convert(staged_db)  # an older backup still holds UTC times
             os.replace(staged_db, db_path)
             _fsync_directory(db_path.parent)
+            # the restored database does not know the safety copy: list it, so it can be restored
+            conn = sqlite3.connect(str(db_path), timeout=30)
+            try:
+                conn.execute("INSERT INTO backups(filename, kind, note, created_at) VALUES(?,?,?,?)",
+                             (safety, "pre-restore", "before database restore", shop_now()))
+                conn.commit()
+            finally:
+                conn.close()
             return safety
         finally:
             _restore_in_progress.clear()

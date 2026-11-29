@@ -4,7 +4,6 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { Spinner } from "../../components/ui/Feedback";
 import { useResource } from "../../hooks/useResource";
-import { setActingBusiness } from "../../api/client";
 
 const fmtMoney = (n) =>
   Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -209,13 +208,6 @@ export default function SuperAdminPage() {
                   ${detail.ai.cost_usd.toFixed(6)}, {detail.ai.tokens.toLocaleString()} tokens
                 </span>
                 <span style={{ flex: 1 }} />
-                <button className="console-btn console-btn--solid" onClick={() => {
-                  setActingBusiness(detail.business.id);
-                  localStorage.setItem("actingBusiness", String(detail.business.id));
-                  window.location.href = "/dashboard";
-                }}>
-                  Browse this shop
-                </button>
                 <button className="console-btn" onClick={() => { setDetail(null); setDetailId(null); }}>
                   Close
                 </button>

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from ..security import (verify_password, hash_password, create_session,
                         destroy_session, user_for_token, role_of, COOKIE_NAME,
                         SESSION_DAYS, login_blocked, record_login_failure,
-                        record_login_success)
+                        record_login_success, may_sign_in)
 from ..routers.deps import current_user
 from ..audit import log as audit_log
 
@@ -89,13 +89,19 @@ def login(request: Request, response: Response,
         if not user["biz_active"]:
             raise HTTPException(403, "This shop has been deactivated. "
                                      "Contact the platform administrator.")
+        role = conn.execute("SELECT name FROM roles WHERE id=?",
+                            (user["role_id"],)).fetchone()
+        if not may_sign_in(role["name"] if role else ""):
+            record_login_failure(key)
+            raise HTTPException(401, "Wrong username or password.")
         if not verify_password(password, user["password_hash"]):
             record_login_failure(key)
+            audit_log(conn, user["id"], "sign_in_failed", "user", user["id"],
+                      {"from": ip}, business_id=user["business_id"])
+            conn.commit()
             raise HTTPException(401, "Wrong username or password.")
         record_login_success(key)
         token = create_session(user["id"])
-        role = conn.execute("SELECT name FROM roles WHERE id=?",
-                            (user["role_id"],)).fetchone()
         # session cookie for the browser: HttpOnly (no JS access),
         # SameSite=Lax (CSRF protection), Secure whenever we're on HTTPS
         response.set_cookie(

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from .. import audit, cloud, phones
 from ..db import get_db, get_setting, shop_now
 from ..security import role_of
-from . import ai, reports
+from ..services import dashboard as dashboard_cards
 from .deps import biz_id, current_user, owner_only
 
 router = APIRouter(tags=["phones"])
@@ -122,29 +122,16 @@ def claim(request: Request, payload: dict = Body(...)):
 @router.get("/api/mobile/summary")
 def summary(user=Depends(current_user), conn=Depends(get_db)):
     """The phone's glance at the shop, by role. Figures are read live and not kept."""
-    from .misc import dashboard
-    role, business = role_of(user), biz_id(user)
-    today = dashboard(user=user, conn=conn)
-    money = (get_setting(conn, f"tenant:{business}:currency", "") or get_setting(conn, "currency", "Rs.")).strip()
-    result = {"shop": get_setting(conn, f"tenant:{business}:shop_name", "") or "Shop", "user": user["username"],
-              "role": role, "currency": money,
-              "low_stock": [{"name": p["name"], "qty": p["stock_qty"]} for p in today["low_stock"]]}
-    if role in ("owner", "superadmin"):
-        day = shop_now()[:10]
-        figures = reports.summary(from_d=day, to_d=day, user=user, conn=conn)
-        result.update(sales_today=today["sales_today"], receipts_today=today["count_today"],
-                      profit_today=figures["net_profit"],
-                      receivables=reports.outstanding(user=user, conn=conn)["total_outstanding"])
-        try:
-            result["ai_cost"] = ai.ai_analytics(user=user, conn=conn)["totals"].get("cost_usd", 0)
-        except HTTPException:
-            pass
-    else:
-        mine = conn.execute(
-            "SELECT COALESCE(SUM(total),0) AS t, COUNT(*) AS c FROM sales WHERE business_id=? AND user_id=? "
-            "AND status IN ('completed','partial','returned') AND created_at LIKE ?",
-            (business, user["id"], shop_now()[:10] + "%")).fetchone()
-        result.update(my_sales_today=mine["t"], my_receipts_today=mine["c"])
+    from .misc import dashboard_online
+    business = biz_id(user)
+    result = dashboard_cards.cards(conn, user, business)
+    result.pop("recent_sales")
+    result["low_stock"] = [{"name": p["name"], "qty": p["stock_qty"]} for p in result["low_stock"]]
+    result.update(shop=get_setting(conn, f"tenant:{business}:shop_name", "") or "Shop", user=user["username"],
+                  currency=(get_setting(conn, f"tenant:{business}:currency", "")
+                            or get_setting(conn, "currency", "Rs.")).strip())
+    if role_of(user) == "owner":
+        result["ai_cost"] = dashboard_online(user=user, conn=conn)["cost_usd"]
     return result
 
 

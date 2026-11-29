@@ -22,23 +22,30 @@ Source of the asks: `TASKS.md`. Remove a line when it works in the running app. 
 - Customers: no customer discount; a return has no damaged-goods condition.
 - Expenses: no attached evidence.
 - Cash flow: no opening balance per payment method; purchases made before 2026-11-29 are not counted.
-- Reports: product performance ranks by revenue only; no sales export screen.
+- Reports: product performance ranks by revenue only.
 - New Priority 2 screens have no Urdu text.
 - External POS screen does nothing useful in the desktop app.
 - The website's marketing text still describes the old online product.
 
 ## Priority 3: security
-- Ranks are owner, manager, cashier, platform admin. No Business Owner above Shop Owner, no Developer or Tester,
-  and the create-only-below-your-rank rule is not enforced everywhere.
-- The AI key is stored in the database in plain text; external database passwords are only encoded.
-- The app's sign-in token is a plain file.
-- The assistant's log keeps the first 200 characters of each question.
-- Payment on a past sale, sales return and direct purchase from the old forms may send no idempotency key.
+- Business Owner is not a rank of its own: the main shop's Owner acts as it. Proposed with the Priority 4 web
+  dashboards, where it first has somewhere to sign in.
+- Nobody can switch off a second owner account made by an earlier version (nothing ranks above an Owner there).
+- Managers and cashiers cannot change their own password; the Owner does it.
+- The online-service token and the phone certificate keys are stored unencrypted in the shop's data folder, and
+  the token travels inside backups and packages.
+- Refused (403) requests are not written to the audit log; failed sign-ins of unknown usernames neither.
+- The sign-in lock after failed attempts resets when the app restarts.
+- A cashier still sees the expense list.
 
 ## Priority 4: dashboards
-- Desktop: no per-role cards (expected cash, payables, agent cost, phones, last backup, connection).
-- Phone: only a first role summary.
-- Web: no dashboards; platform views not rebuilt.
+- Web dashboards for Business and Shop Owners: none. No owner web sign-up or sign-in, no live figures on the web,
+  no side-by-side shops, no web device revoking. Waiting for the owner's decision on the design (`STATE.md`).
+- The website still has the old platform console and AI log pages beside the new platform page.
+- Phone: no analytics alerts (they come with Priority 5); no separate PC status card (the header shows it).
+- Platform: request logs and latency cover assistant calls only, not every request; phones are not listed (the
+  online service does not know them).
+- Desktop: "assistant use" is this shop's share; the business total is on Assistant access.
 
 ## Priority 5
 - No analytics (A25), no setup wizard or tutorials (A17), no AI-assisted schema builder (A19).

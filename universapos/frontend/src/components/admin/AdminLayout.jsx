@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { endpoints } from "../../api/endpoints";
-import { setActingBusiness } from "../../api/client";
 import { Icon } from "../ui/Icon";
 
 // Platform Console navigation — deliberately tiny and different from the
@@ -33,42 +32,17 @@ function useMediaQuery(query) {
 /**
  * AdminLayout — the platform super admin's own shell, visually and
  * structurally separate from the shop POS UI (deep-violet chrome, console
- * nav, tenant picker). When the admin "acts as" a shop they leave this
- * shell entirely and browse that shop's Owner UI until they exit back.
+ * nav). Platform accounts never open a shop's own screens.
  */
 export function AdminLayout() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
-  const [shops, setShops] = useState([]);
   const [navOpen, setNavOpen] = useState(false);
   const narrow = useMediaQuery("(max-width: 900px)");
   const [collapsed, setCollapsed] = useState(
     () => typeof window !== "undefined"
       && window.localStorage.getItem(COLLAPSE_KEY) === "1",
   );
-  const acting = Number(localStorage.getItem("actingBusiness")) || null;
-
-  // Tenant picker: every shop except the platform's own business record.
-  useEffect(() => {
-    endpoints.authShops()
-      .then((d) => setShops((d.shops ?? []).filter((s) => s.id !== user?.business_id)))
-      .catch(() => {});
-  }, [user?.business_id]);
-
-  function enterShop(event) {
-    const id = event.target.value ? Number(event.target.value) : "";
-    if (!id) return;
-    localStorage.setItem("actingBusiness", String(id));
-    setActingBusiness(id);
-    window.location.href = "/dashboard"; // full reload: re-scope everything
-  }
-
-  function exitShop() {
-    localStorage.removeItem("actingBusiness");
-    setActingBusiness(null);
-    window.location.href = "/admin";
-  }
-
   async function handleSignOut() {
     try {
       await signOut();
@@ -141,34 +115,6 @@ export function AdminLayout() {
           </button>
           <span className="topbar__title">Universal POS System &mdash; Platform Console</span>
           <div className="topbar__spacer" />
-          {acting && (
-            <>
-              <span className="tag acting-chip">
-                Viewing shop #{acting}
-                {shops.find((s) => s.id === acting)?.name
-                  ? ` · ${shops.find((s) => s.id === acting).name}` : ""}
-              </span>
-              <button className="console-btn" onClick={exitShop}>
-                Exit shop view
-              </button>
-            </>
-          )}
-          {shops.length > 0 && (
-            <div className="console-search">
-              <span className="console-search__icon" aria-hidden="true">
-                <Icon name="search" size={14} />
-              </span>
-              <select aria-label="Enter a shop as its owner"
-                title="Browse a tenant's POS with full owner rights"
-                value=""
-                onChange={enterShop}>
-                <option value="">Enter a shop&hellip;</option>
-                {shops.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
           <span className="console-chip">{user?.role}</span>
         </header>
         <main className="page">

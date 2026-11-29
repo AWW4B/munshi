@@ -17,6 +17,8 @@ from .db import connect, utcnow
 
 SESSION_DAYS = 7
 COOKIE_NAME = "munshi_session"
+# Higher outranks lower. People may only create, change or switch off ranks below their own.
+RANK = {"cashier": 1, "manager": 2, "owner": 3, "superadmin": 4}
 
 
 def _session_key(token: str) -> str:
@@ -93,6 +95,11 @@ def record_login_success(key: str):
         _login_failures.pop(key, None)
 
 
+def may_sign_in(role: str) -> bool:
+    """Platform roles never see shop data, so they cannot sign in on a shop computer."""
+    return not (role == "superadmin" and os.environ.get("POS_LOCAL"))
+
+
 def create_session(user_id: int) -> str:
     token = secrets.token_hex(32)
     conn = connect()
@@ -159,11 +166,12 @@ def user_for_token(token: str):
     conn = connect()
     try:
         row = conn.execute(
-            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+            "SELECT u.*, r.name AS role_name FROM sessions s JOIN users u ON u.id = s.user_id "
+            "LEFT JOIN roles r ON r.id = u.role_id "
             "WHERE s.token=? AND u.is_active=1 AND s.expires_at > ?",
             (_session_key(token), utcnow()),
         ).fetchone()
-        if not row:
+        if not row or not may_sign_in(row["role_name"]):
             return None
         # Logout needs the caller's raw token; the database never contains it.
         user = dict(row)

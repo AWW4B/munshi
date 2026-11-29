@@ -23,8 +23,8 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 |---|---|
 |1 Agent|Built and released (0.3.0 to 0.5.0); gaps in `NOT_WORKING.md`|
 |2 Desktop|Items 1, 3, 4, 5 released (0.2.0). Item 2 remainder committed 2026-11-29, **not released**|
-|3 Security|Next: audit, then fix|
-|4 Dashboards|Not started|
+|3 Security|Audited and fixed 2026-11-29, **not committed or deployed**; rest in `NOT_WORKING.md`|
+|4 Dashboards|Desktop, phone and platform done 2026-11-29, **not committed or deployed**; owner web dashboards not started|
 |5 Analytics, schema, wizard|Not started|
 |6 Ledger OCR (optional), 7 WhatsApp|Not started|
 
@@ -38,8 +38,31 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Last check (2026-11-29): 48 money acceptance figures against the server; new screens clicked through in headless
   Edge against the server run from source, owner and cashier; assistant sale, purchase and expense saved.
 
+- Security (2026-11-29): only ranks below your own can be created, edited or switched off; a Shop PC has no
+  platform account and refuses an old one; platform accounts cannot open any shop's data (the "enter a shop" feature
+  was removed) and the platform AI log has no question text; platform accounts are managed by rank on the platform
+  page; expense, stock change and sale return save once; purchases, recycle bin and external databases are closed to
+  roles that should not see them; CSV export; safety copy stays listed after a restore. Who may do what:
+  `universapos/PERMISSIONS.md`.
+- Checked: 171 requests from a second shop saw and changed nothing of the first; 27 rule checks; restore
+  interrupted and damaged-file cases kept the data; staff, export, return, cashier and platform pages clicked in Edge.
+
+- Dashboards (2026-11-29): one source, `services/dashboard.py` (staff: own shift, sales, drawer, held sales, low
+  stock; Owner adds profit, drawer cash, debts, phones, backup, online service, assistant cost); platform page by
+  role (`/cloud/v1/platform/dashboard`; testers limited to assigned shops, dev_settings `upos_tester:<id>`).
+- Checked: each role clicked on desktop, phone screen (375 px, in Edge) and platform page with a local online
+  service and a fake model provider.
+
+## Decision needed: owner web dashboards
+The tasks want live shop figures on the web, but A5 wants the relay unable to read them, while the page that
+would decrypt them is served by that same server. Proposed: owner account made on the website and linked with a
+one-time code from the Shop PC; browser and PC encrypt end to end (P-256 + AES-GCM), the server only forwards and
+stores account name, password hash and link. Limit to state plainly: it protects stored and logged data, not against
+a server that serves altered pages. Accounts go in the existing `dev_settings` table (no structure change).
+
 ## Next
-1. Priority 3. 2. Release when the owner asks. 3. Try the APK on a real phone.
+1. Commit Priority 3 and 4 when the owner asks. 2. Owner web dashboards after the decision. 3. Release and deploy
+`cloud/` when asked. 4. Try the APK on a real phone.
 
 ## Blocked / deadlines
 - `gpt-4o-mini-tts` stops 2027-01-06, `gpt-4o-mini` 2027-01-14, `gpt-4o-mini-transcribe` 2027-02-26. The OpenAI
@@ -54,13 +77,17 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Unplugged-network run; printing on paper; platform sign-in on the live server.
 - Real microphone with the current speech setup; spoken Urdu numbers; Punjabi and Pashto speech and wording;
   free listening download inside the app and on another PC.
-- Per-shop isolation against a hostile client; SQL injection safety; interrupted restore.
+- SQL injection: identifiers are allow-listed or sanitised where checked (custom lists, relations, sorting);
+  no automated attack run. External-database browsing and the AI query engine were not re-audited.
+- Restore cut off by a real power failure (simulated only); the platform page on the live server (Oracle SQL of
+  the new queries untried); the phone dashboard on a real phone.
 
 ## Flaws in the tasks, with proposed fixes
 1. "Money → Sales", the "Data" tab and "Developer Console" are names from the earlier project. Taken as: Sales
    page; Manage, Backup & data; platform AI log.
 2. Public forms cannot be reached from outside once data is local; they need the relay.
-3. A Shop PC still seeds a platform account (`admin`) with a password nobody knows. Remove it with the rank work.
+3. "Only below your own rank" leaves no one able to manage the shop's single Owner; a forgotten Owner password
+   has no recovery in the app. Proposed: a recovery code printed at shop creation.
 4. Existing online shops move to a PC by package download and restore (fresh-PC restore unverified).
 5. Anyone can register a shop computer online (rate limited). It gets nothing until approved.
 6. The assistant may not change money outside a confirmed list; new money screens are show-only for it.

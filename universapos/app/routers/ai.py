@@ -324,6 +324,8 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
 def ai_set_key(body: KeyBody, user=Depends(owner_only), conn=Depends(get_db)):
     """Save this tenant's key without ever returning it in a settings response."""
     key = body.key.strip()
+    if key and _local():
+        raise HTTPException(400, "The assistant uses the online service. No key is stored on this computer.")
     if key and len(key) < 8:
         raise HTTPException(400, "Enter a valid API key, or leave it empty to remove it.")
     set_setting(conn, KEY_SETTING, key, business_id=biz_id(user))

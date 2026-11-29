@@ -7,6 +7,12 @@ import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { formatDateTime } from "../../lib/format";
 
+const EXPORTS = [
+  ["sales", "Sales"], ["sale-lines", "Sale lines"], ["payments", "Payments"], ["products", "Products and stock"],
+  ["stock-movements", "Stock movements"], ["customers", "Customers"], ["suppliers", "Suppliers"],
+  ["purchases", "Purchases"], ["expenses", "Expenses"],
+];
+
 /** Practice data for an empty shop, and moving the whole shop to another computer. */
 function ShopData() {
   const toast = useToast();
@@ -54,6 +60,13 @@ function ShopData() {
 
   return (
     <>
+      <div className="card">
+        <h3>Export records</h3>
+        <p className="muted">Spreadsheet files (CSV) saved to this computer. They cannot be restored; use a backup for that.</p>
+        {EXPORTS.map(([kind, label]) => (
+          <a key={kind} className="btn btn--ghost export-link" href={`/api/export/${kind}.csv`} download>{label}</a>
+        ))}
+      </div>
       <div className="card">
         <h3>Move this shop to another computer</h3>
         <p className="muted">

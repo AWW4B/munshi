@@ -94,6 +94,7 @@ function AdjustDialog({ products, onClose, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState({ productId: "", change: "0", reason: "" });
   const [saving, setSaving] = useState(false);
+  const [key] = useState(() => crypto.randomUUID()); // one change per dialog
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
 
   const apply = async () => {
@@ -103,6 +104,7 @@ function AdjustDialog({ products, onClose, onSaved }) {
         product_id: Number(form.productId),
         qty: Number(form.change),
         reason: form.reason,
+        idempotency_key: key,
       });
       onSaved();
     } catch (err) {

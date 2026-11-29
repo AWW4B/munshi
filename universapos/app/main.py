@@ -31,6 +31,7 @@ from .routers import udhaar as udhaar_routes
 from .routers import phones as phone_routes
 from .routers import access as access_routes
 from .routers import trade as trade_routes
+from .routers import export as export_routes
 from .services import udhaar
 
 app = FastAPI(title="UniversaPOS", version="0.2.0")
@@ -177,6 +178,7 @@ app.include_router(udhaar_routes.router)
 app.include_router(phone_routes.router)
 app.include_router(access_routes.router)
 app.include_router(trade_routes.router)
+app.include_router(export_routes.router)
 app.include_router(people.router)
 app.include_router(sales.router)
 app.include_router(inventory.router)

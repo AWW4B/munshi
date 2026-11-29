@@ -6,7 +6,6 @@ import { useToast } from "../../context/ToastContext";
 import { useResource, useDebouncedValue } from "../../hooks/useResource";
 import { GlobalSearchResults } from "./GlobalSearchResults";
 import { endpoints } from "../../api/endpoints";
-import { setActingBusiness } from "../../api/client";
 import { Icon } from "../ui/Icon";
 import { PageContainer } from "../ui/Layout";
 import { AssistantDock } from "../assistant/AssistantDock";
@@ -43,7 +42,7 @@ const AREAS = [
     { to: "/products", label: "Products" },
     { to: "/categories", label: "Categories", staff: true },
     { to: "/stock", label: "Stock changes" },
-    { to: "/purchases", label: "Purchases" },
+    { to: "/purchases", label: "Purchases", staff: true },
     { to: "/orders", label: "Orders", staff: true },
     { to: "/suppliers", label: "Suppliers" },
   ] },
@@ -75,15 +74,10 @@ export function AppLayout() {
   const { settings } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
-  const isOwner = user?.role === "owner" || user?.role === "superadmin";
-  const isSuper = user?.role === "superadmin";
+  const isOwner = user?.role === "owner";
   const isStaff = isOwner || user?.role === "manager";
-  const acting = isSuper
-    ? (Number(localStorage.getItem("actingBusiness")) || null) : null;
-  // Three distinct UIs share this shell: Owner (full shop app), User
-  // (manager/cashier — operational only), and the super admin who is here
-  // only while acting as a shop. CSS re-themes via [data-ui].
-  const ui = isSuper ? "owner-acting" : isOwner ? "owner" : "user";
+  // Two shells share this layout: Owner (full shop app) and staff. CSS re-themes via [data-ui].
+  const ui = isOwner ? "owner" : "user";
   const [navOpen, setNavOpen] = useState(false);
   const narrow = useMediaQuery("(max-width: 900px)");
   const [collapsed, setCollapsed] = useState(
@@ -193,9 +187,6 @@ export function AppLayout() {
         <Topbar
           shopName={settings?.shop_name}
           role={user?.role}
-          isSuper={isSuper}
-          actingId={acting}
-          ownBizId={user?.business_id}
           onMenu={toggleNav}
           menuLabel={menuLabel}
           navExpanded={navExpanded}
@@ -245,30 +236,10 @@ function NavSection({ items }) {
   );
 }
 
-function Topbar({ shopName, role, isSuper, actingId, ownBizId, onMenu, menuLabel, navExpanded }) {
+function Topbar({ shopName, role, onMenu, menuLabel, navExpanded }) {
   const [query, setQuery] = useState("");
-  const [shops, setShops] = useState([]);
-  const [acting, setActing] = useState(
-    () => Number(localStorage.getItem("actingBusiness")) || "");
   const debouncedQuery = useDebouncedValue(query, 250);
   const inputRef = useRef(null);
-
-  // Super admin: shop picker to act as any TENANT. The super admin's own
-  // platform business is never offered — it isn't a shop and holds no data.
-  useEffect(() => {
-    if (!isSuper) return;
-    endpoints.authShops()
-      .then((d) => setShops((d.shops ?? []).filter((s) => s.id !== ownBizId)))
-      .catch(() => {});
-  }, [isSuper, ownBizId]);
-
-  function actAs(event) {
-    const id = event.target.value ? Number(event.target.value) : "";
-    if (id) localStorage.setItem("actingBusiness", String(id));
-    else localStorage.removeItem("actingBusiness");
-    setActingBusiness(id || null);
-    window.location.reload(); // refetch every resource under the new scope
-  }
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -310,38 +281,7 @@ function Topbar({ shopName, role, isSuper, actingId, ownBizId, onMenu, menuLabel
         )}
       </div>
       <div className="topbar__spacer" />
-      {isSuper && shops.length > 0 && (
-        <select
-          aria-label="Act as shop"
-          title="Super admin: view the platform as this shop"
-          value={acting}
-          onChange={actAs}
-          style={{ padding: "4px 8px", borderRadius: 8, border: "1px solid var(--border, #d0d5dd)" }}
-        >
-          <option value="">My platform account</option>
-          {shops.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
-      )}
-      <span className="tag">
-        {actingId
-          ? `Acting as: ${shops.find((s) => s.id === actingId)?.name ?? `#${actingId}`}`
-          : isSuper ? "Owner view" : shopName}
-      </span>
-      {isSuper && actingId && (
-        <button
-          className="btn btn--sm"
-          title="Leave this shop and return to the Platform Console"
-          onClick={() => {
-            localStorage.removeItem("actingBusiness");
-            setActingBusiness(null);
-            window.location.href = "/admin";
-          }}
-        >
-          Exit shop view
-        </button>
-      )}
+      <span className="tag">{shopName}</span>
       <span className="console-chip">{role}</span>
     </header>
   );

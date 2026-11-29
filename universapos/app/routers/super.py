@@ -221,10 +221,14 @@ def business_detail(business_id: int, user=Depends(current_user)):
         conn.close()
 
 
+# Shop conversation text and data shapes stay with the shop.
+PRIVATE = {"question", "sql", "answer", "tables"}
+
+
 @router.get("/ai-log")
 def ai_log(business_id: int | None = None, limit: int = 100,
            user=Depends(current_user)):
-    """The actual AI questions: who asked what, when, and what it cost.
+    """AI usage metadata: who, when, cost and errors. Never question or answer text.
     Reads the pos-ai JSONL audit trail (data/ai_analytics.jsonl)."""
     limit = min(max(limit, 1), 500)
     path = None
@@ -257,7 +261,7 @@ def ai_log(business_id: int | None = None, limit: int = 100,
                     if (business_id is not None
                             and rec.get("business_id") != business_id):
                         continue
-                    items.append(rec)
+                    items.append({k: v for k, v in rec.items() if k not in PRIVATE})
         except OSError:
             pass
     return {"items": items[-limit:][::-1], "total": len(items)}

@@ -62,6 +62,7 @@ VOICE_PRICES = {"text_in": 0.60, "audio_in": 10.0, "text_out": 2.40, "audio_out"
 MAX_BYTES = {"llm": 200_000, "stt": 10_000_000, "tts": 20_000}
 # Platform roles, highest first, as the existing accounts table names them.
 ROLES = {"dev_admin": "Project Owner", "dev_analyst": "Developer", "dev_viewer": "Tester"}
+RANK = {"dev_viewer": 1, "dev_analyst": 2, "dev_admin": 3}  # people manage only ranks below their own
 SESSION_HOURS = 12
 COOKIE = "upos_platform"
 
@@ -672,6 +673,113 @@ def logout(request: Request, response: Response):
     return {"ok": True}
 
 
+STARTED = time.time()
+DAY, WEEK = 86_400, 7 * 86_400
+
+
+def may_see_businesses(user: dict) -> bool:
+    return user["role"] == "dev_admin" or may_approve(user)
+
+
+def tester_shops(user_id: str) -> list:
+    try:
+        return json.loads(setting(f"upos_tester:{user_id}") or "[]")
+    except ValueError:
+        return []
+
+
+def calls_since(seconds: int) -> list:
+    """Request metadata only: there is no text to show, none is ever stored."""
+    # shortcut: a week of rows is summed in Python; aggregate in SQL once there are tens of thousands
+    return store.logs.all(
+        "SELECT SUBSTR(request_id,1,23) AS shop_id, created_at, component, model, status, input_tokens, "
+        "output_tokens, total_ms, cost_usd FROM ai_calls WHERE request_id LIKE 'upos!_s!_%' ESCAPE '!' "
+        "AND created_at>:since ORDER BY created_at DESC", since=time.time() - seconds)
+
+
+def latency(rows: list) -> list:
+    out = []
+    for component in sorted({r["component"] for r in rows}):
+        times = sorted(r["total_ms"] or 0 for r in rows if r["component"] == component)
+        out.append({"component": component, "calls": len(times), "average_ms": round(sum(times) / len(times)),
+                    "p95_ms": times[min(len(times) - 1, int(len(times) * 0.95))],
+                    "errors": sum(r["component"] == component and r["status"] != "ok" for r in rows)})
+    return out
+
+
+def health_report() -> dict:
+    def up(database, sql):
+        try:
+            database.one(sql)
+            return True
+        except Exception:  # noqa: BLE001 - the report is how a failure is seen
+            return False
+    return {"identity database": up(store.core, "SELECT COUNT(*) AS n FROM tenants"),
+            "logs database": up(store.logs, "SELECT COUNT(*) AS n FROM ai_calls WHERE created_at>0"),
+            "model key set": bool(OPENAI_KEY), "shop computers connected": len(_hubs),
+            "phone connections waiting": len(_waiting), "running for hours": round((time.time() - STARTED) / 3600, 1)}
+
+
+def computers() -> list:
+    rows = store.core.all("SELECT s.id, s.name, s.tenant_id, a.status, a.last_seen FROM shops s "
+                          "JOIN agents a ON a.shop_id=s.id WHERE s.id LIKE 'upos!_s!_%' ESCAPE '!' ORDER BY s.created_at")
+    return [{"id": r["id"], "name": r["name"], "business": r["tenant_id"], "connected": r["id"] in _hubs,
+             "last_seen": r["last_seen"]} for r in rows]
+
+
+@app.get("/cloud/v1/platform/dashboard")
+def dashboard(user=Depends(platform_user)):
+    """Each platform role gets only its own sections."""
+    role = user["role"]
+    result: dict = {}
+    week = calls_since(WEEK)
+    if role == "dev_viewer":
+        mine = set(tester_shops(user["id"]))
+        week = [r for r in week if r["shop_id"] in mine]
+        result["test_shops"] = sorted(mine)
+    else:
+        result["health"] = health_report()
+        day = [r for r in week if r["created_at"] > time.time() - DAY]
+        result["totals"] = [{"period": label, "calls": len(rows), "errors": sum(r["status"] != "ok" for r in rows),
+                             "tokens_in": sum(r["input_tokens"] or 0 for r in rows),
+                             "tokens_out": sum(r["output_tokens"] or 0 for r in rows),
+                             "cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 6)}
+                            for label, rows in (("24 hours", day), ("7 days", week))]
+        result["requests"] = week[:100]
+    result["latency"] = latency(week)
+    result["errors"] = [{k: r[k] for k in ("shop_id", "created_at", "component", "model", "status", "total_ms")}
+                        for r in week if r["status"] != "ok"][:100]
+    if may_see_businesses(user):
+        result["computers"] = computers()
+        everything = list(usage_by_shop().values())
+        result["all_time"] = {"businesses": len({c["business"] for c in result["computers"]}),
+                              "shop computers": len(result["computers"]),
+                              "AI cost (USD)": round(sum(r["cost"] or 0 for r in everything), 4)}
+    if RANK[role] > RANK["dev_viewer"]:
+        known = [c["id"] for c in computers()]
+        result["assignable_shops"] = known
+        result["testers"] = [{"id": a["id"], "username": a["username"], "shops": tester_shops(a["id"])}
+                             for a in accounts_below(role) if a["role"] == ROLES["dev_viewer"]]
+    return result
+
+
+@app.post("/cloud/v1/platform/testers/{account}/shops")
+def assign(account: str, request: Request, payload: dict = Body(...), user=Depends(platform_user)):
+    _json_only(request)
+    testers = [a["id"] for a in accounts_below(user["role"]) if a["role"] == ROLES["dev_viewer"]]
+    if account not in testers:
+        raise HTTPException(404, "Tester not found.")
+    wanted = payload.get("shop_ids")
+    known = {c["id"] for c in computers()}
+    if not isinstance(wanted, list) or not set(map(str, wanted)) <= known:
+        raise HTTPException(400, "Choose shops from the list.")
+    with store.core.tx() as db:
+        put_setting(db, f"upos_tester:{account}", json.dumps(sorted(set(map(str, wanted)))))
+        db.run("INSERT INTO dev_audit(actor_id,action,target,created_at) VALUES(:a,:act,:t,:at)",
+               a=user["id"], act="tester.shops", t=account, at=time.time())
+    return {"ok": True}
+
+
 def business_list() -> list:
     ids = store.core.all("SELECT t.id FROM tenants t WHERE t.id LIKE 'upos!_t!_%' ESCAPE '!' ORDER BY t.created_at DESC")
     usage, result = usage_by_shop(), []
@@ -687,7 +795,10 @@ def business_list() -> list:
 def shops(user=Depends(platform_user)):
     return {"user": {"username": user["username"], "role": ROLES[user["role"]]},
             "can_approve": may_approve(user), "developers": developers() if user["role"] == "dev_admin" else [],
-            "businesses": business_list()}
+            "may_create": [{"role": r, "name": ROLES[r]} for r in ROLES if RANK[r] < RANK[user["role"]]],
+            "accounts": accounts_below(user["role"]),
+            "businesses": business_list() if may_see_businesses(user) else [],
+            "can_see_businesses": may_see_businesses(user)}
 
 
 def set_access(shop_id: str, state: str, actor: str):
@@ -737,6 +848,59 @@ def grant(user_id: str, request: Request, payload: dict = Body(...), user=Depend
     return {"ok": True}
 
 
+def accounts_below(role: str) -> list:
+    rows = store.core.all("SELECT id, username, role, active FROM dev_users ORDER BY username")
+    return [{"id": r["id"], "username": r["username"], "role": ROLES[r["role"]], "active": bool(r["active"])}
+            for r in rows if RANK.get(r["role"], 9) < RANK[role]]
+
+
+def new_account(username: str, password: str, role: str) -> str:
+    username = username.strip().lower()
+    if not re.fullmatch(r"[a-z0-9._-]{3,40}", username):
+        raise HTTPException(400, "Use 3 to 40 letters, digits, dots or dashes for the username.")
+    if len(password) < 10:
+        raise HTTPException(400, "Use a password of at least 10 characters.")
+    if store.core.one("SELECT id FROM dev_users WHERE username=:u", u=username):
+        raise HTTPException(409, "That username is taken.")
+    account = f"upos_d_{secrets.token_hex(8)}"
+    store.core.run(
+        "INSERT INTO dev_users(id,username,password_hash,role,active,failed_logins,locked_until,created_at) "
+        "VALUES(:id,:u,:p,:r,1,0,0,:at)", id=account, u=username, p=hash_password(password), r=role, at=time.time())
+    return account
+
+
+def _json_only(request: Request):
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(415, "JSON only.")
+
+
+@app.post("/cloud/v1/platform/accounts")
+def create_account(request: Request, payload: dict = Body(...), user=Depends(platform_user)):
+    _json_only(request)
+    role = str(payload.get("role") or "")
+    if RANK.get(role, 9) >= RANK[user["role"]]:
+        raise HTTPException(403, "You can only create roles below your own.")
+    account = new_account(str(payload.get("username") or ""), str(payload.get("password") or ""), role)
+    store.core.run("INSERT INTO dev_audit(actor_id,action,target,created_at) VALUES(:a,:act,:t,:at)",
+                   a=user["id"], act=f"account.created.{role}", t=account, at=time.time())
+    return {"ok": True}
+
+
+@app.post("/cloud/v1/platform/accounts/{account}/active")
+def switch_account(account: str, request: Request, payload: dict = Body(...), user=Depends(platform_user)):
+    _json_only(request)
+    if account not in [a["id"] for a in accounts_below(user["role"])]:
+        raise HTTPException(404, "Account not found.")
+    active = 1 if payload.get("active") else 0
+    with store.core.tx() as db:
+        db.run("UPDATE dev_users SET active=:v, failed_logins=0, locked_until=0 WHERE id=:id", v=active, id=account)
+        if not active:
+            db.run("UPDATE dev_sessions SET revoked=1 WHERE user_id=:id", id=account)
+        db.run("INSERT INTO dev_audit(actor_id,action,target,created_at) VALUES(:a,:act,:t,:at)",
+               a=user["id"], act=f"account.{'switched_on' if active else 'switched_off'}", t=account, at=time.time())
+    return {"ok": True}
+
+
 STATIC = Path(__file__).resolve().parent
 
 
@@ -761,12 +925,10 @@ def main(args: list):
     elif args[0] == "create-account" and len(args) == 3 and args[2] in ROLES:
         import getpass
         password = getpass.getpass("Password: ") if sys.stdin.isatty() else sys.stdin.readline().strip()
-        if len(password) < 10:
-            sys.exit("Use at least 10 characters.")
-        store.core.run(
-            "INSERT INTO dev_users(id,username,password_hash,role,active,failed_logins,locked_until,created_at) "
-            "VALUES(:id,:u,:p,:r,1,0,0,:at)", id=f"upos_d_{secrets.token_hex(8)}", u=args[1].lower(),
-            p=hash_password(password), r=args[2], at=time.time())
+        try:
+            new_account(args[1], password, args[2])
+        except HTTPException as refused:
+            sys.exit(refused.detail)
         print(f"created {args[1].lower()} ({ROLES[args[2]]})")
     elif args == ["shops"]:
         for b in business_list():

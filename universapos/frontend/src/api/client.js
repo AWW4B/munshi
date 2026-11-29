@@ -21,15 +21,6 @@ export class ApiError extends Error {
 
 let handleUnauthorized = null;
 
-/** Super admin "act as tenant": restore the saved scope before the first request. */
-let actingBusinessId =
-  Number(globalThis.localStorage?.getItem("actingBusiness")) || null;
-
-/** Set/clear the acting tenant (super admin only effect). Pass null to reset. */
-export function setActingBusiness(id) {
-  actingBusinessId = id;
-}
-
 let agentActing = false;
 
 /** Marks requests made while the assistant drives the screens; the server limits them. */
@@ -59,9 +50,6 @@ export async function request(method, path, { body, signal, raw } = {}) {
     headers["Content-Type"] = "application/json";
   }
   if (agentActing) headers["X-Agent-Action"] = "1";
-  if (actingBusinessId) {
-    headers["X-Acting-Business"] = String(actingBusinessId);
-  }
 
   let response;
   try {
