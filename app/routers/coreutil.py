@@ -40,7 +40,7 @@ def _finite(data, fields):
         if not math.isfinite(value):
             raise HTTPException(400, f"{field.replace('_', ' ').title()} must be finite.")
         if field in {"cost_price", "sale_price", "tax_percent", "min_stock",
-                     "stock_qty", "balance"} and value < 0:
+                     "stock_qty", "balance", "credit_limit"} and value < 0:
             raise HTTPException(400, f"{field.replace('_', ' ').title()} cannot be negative.")
         data[field] = value
 
@@ -49,7 +49,7 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
                   required_cols=("name",)):
     router = APIRouter(prefix=f"/api/{table}", tags=[label])
     numeric_fields = {"cost_price", "sale_price", "tax_percent", "stock_qty",
-                      "min_stock", "balance"} & set(writable_cols)
+                      "min_stock", "balance", "credit_limit"} & set(writable_cols)
 
     def _own(row, user):
         if (row["business_id"] or 1) != biz_id(user):
@@ -133,6 +133,8 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
         _can_write(table, "create", user)
         data = {k: payload.get(k) for k in writable_cols if k in payload}
         data.pop("balance", None)  # ledger-derived; never manually editable
+        if role_of(user) == "cashier":
+            data.pop("credit_limit", None)  # a manager or the owner sets how much someone may owe
         for col in required_cols:
             if not str(data.get(col) or "").strip():
                 raise HTTPException(400, f"'{col.replace('_', ' ')}' is required.")

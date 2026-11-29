@@ -11,6 +11,9 @@ import { RequireAuth } from "./RequireAuth";
 // Builder are the heaviest screens and are rarely the landing page.
 const LoginPage = lazy(() => import("../pages/LoginPage"));
 const AccessPage = lazy(() => import("../pages/admin/AccessPage"));
+const OrdersPage = lazy(() => import("../pages/OrdersPage"));
+const IncomePage = lazy(() => import("../pages/IncomePage"));
+const CashPage = lazy(() => import("../pages/CashPage"));
 const PhonesPage = lazy(() => import("../pages/admin/PhonesPage"));
 const SignupPage = lazy(() => import("../pages/SignupPage"));
 const DashboardPage = lazy(() => import("../pages/DashboardPage"));
@@ -57,6 +60,10 @@ export const router = createBrowserRouter([
       { path: "products", element: withSuspense(<EntityPage entityKey="products" />) },
       { path: "customers", element: withSuspense(<EntityPage entityKey="customers" />) },
       { path: "suppliers", element: withSuspense(<EntityPage entityKey="suppliers" />) },
+      { path: "categories", element: withSuspense(<EntityPage entityKey="categories" />) },
+      { path: "orders", element: withSuspense(<OrdersPage />) },
+      { path: "income", element: withSuspense(<IncomePage />) },
+      { path: "cash", element: withSuspense(<CashPage />) },
       { path: "sales", element: withSuspense(<SalesPage />) },
       { path: "purchases", element: withSuspense(<PurchasesPage />) },
       { path: "expenses", element: withSuspense(<ExpensesPage />) },

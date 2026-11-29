@@ -4,6 +4,13 @@
  * through sales, purchases and adjustments — never direct edits).
  */
 export const ENTITIES = {
+  categories: {
+    title: "Categories",
+    singular: "Category",
+    noCustomFields: true,
+    columns: [{ key: "name", label: "Name" }],
+    formFields: [{ key: "name", label: "Name", type: "text" }],
+  },
   products: {
     title: "Products",
     columns: [
@@ -38,6 +45,7 @@ export const ENTITIES = {
       { key: "email", label: "Email", type: "text" },
       { key: "tax_number", label: "Tax number", type: "text" },
       { key: "address", label: "Address", type: "textarea" },
+      { key: "credit_limit", label: "Credit limit (0 = none)", type: "number", staffOnly: true },
     ],
   },
   suppliers: {
@@ -64,6 +72,7 @@ export function buildEntityPayload(entityKey, formState, customValues, isEdit = 
     const value = formState[field.key];
     // An empty picker means "none": the API rejects "" as a foreign key.
     if (value !== undefined) payload[field.key] = field.type === "ref" && value === "" ? null : value;
+    if (field.key === "credit_limit" && value === "") payload[field.key] = 0;
   }
   if (Object.keys(customValues ?? {}).length > 0) {
     payload.custom = customValues;

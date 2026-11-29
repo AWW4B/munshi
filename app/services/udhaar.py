@@ -48,8 +48,8 @@ def apply_to_sale(conn, business_id, sale, amount, method, reference, user_id, n
         raise HTTPException(400, f"Payment exceeds the outstanding balance ({due}).")
     conn.execute("UPDATE sales SET paid=ROUND(COALESCE(paid,0)+?,2), status=? WHERE id=? AND business_id=?",
                  (db_number(amount), "completed" if amount == due else "partial", sale["id"], business_id))
-    conn.execute("INSERT INTO payments(sale_id, method, amount, reference, created_at) VALUES(?,?,?,?,?)",
-                 (sale["id"], method, db_number(amount), reference, shop_now()))
+    conn.execute("INSERT INTO payments(sale_id, method, amount, reference, created_at, user_id, business_id) "
+                 "VALUES(?,?,?,?,?,?,?)", (sale["id"], method, db_number(amount), reference, shop_now(), user_id, business_id))
     if sale["customer_id"]:
         post(conn, business_id, sale["customer_id"], sale["id"], "payment", -amount, user_id, note)
 
@@ -78,6 +78,8 @@ def receive(conn, business_id, customer_id, amount, method, user_id, note=""):
             left -= part
     if left > 0:  # owed but not tied to a sale
         post(conn, business_id, customer_id, None, "payment", -left, user_id, note)
+        conn.execute("INSERT INTO payments(sale_id, method, amount, reference, created_at, user_id, business_id) "
+                     "VALUES(NULL,?,?,?,?,?,?)", (method, db_number(left), "udhaar payment", shop_now(), user_id, business_id))
     return {"ok": True, "customer": customer["name"], "paid": db_number(amount),
             "balance": db_number(money(balance - amount))}
 

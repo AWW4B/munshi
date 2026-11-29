@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { endpoints } from "../api/endpoints";
+import { METHOD_NAMES, MOVE_NAMES } from "../components/ui/MethodSelect";
 import { useResource } from "../hooks/useResource";
 import { useSettings } from "../context/SettingsContext";
 import { Spinner, ErrorBanner, EmptyState } from "../components/ui/Feedback";
@@ -12,6 +13,7 @@ const TABS = [
   ["products", "Top products"],
   ["outstanding", "Outstanding"],
   ["expenses", "Expenses"],
+  ["cashflow", "Cash flow"],
   ["stock", "Stock"],
   ["custom", "Custom lists"],
 ];
@@ -59,7 +61,32 @@ export default function ReportsPage() {
       {tab === "outstanding" && <OutstandingTab money={money} />}
       {tab === "expenses" && <ExpensesTab params={params} money={money} />}
       {tab === "stock" && <StockTab money={money} />}
+      {tab === "cashflow" && <CashFlowTab params={params} money={money} />}
       {tab === "custom" && <CustomTab params={params} money={money} />}
+    </>
+  );
+}
+
+/** Money in and out for the period, by kind and by method; and what is owed each way today. */
+function CashFlowTab({ params, money }) {
+  const { data, loading, error, refetch } = useResource(() => endpoints.cashflow(params), [params]);
+  if (loading) return <Spinner />;
+  if (error) return <ErrorBanner error={error} onRetry={refetch} />;
+  return (
+    <>
+      <p>Net movement: <strong>{money(data.net)}</strong> · Customers owe you {money(data.receivables)} · You owe suppliers {money(data.payables)}</p>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead><tr><th>Payment method</th><th>In</th><th>Out and refunds</th><th>Net</th></tr></thead>
+          <tbody>{data.methods.map((m) => <tr key={m.method}><td>{METHOD_NAMES[m.method] ?? m.method}</td><td>{money(m.in)}</td><td>{money(m.out)}</td><td>{money(m.net)}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead><tr><th>Kind</th><th>Amount</th></tr></thead>
+          <tbody>{data.kinds.map((k) => <tr key={k.kind}><td>{MOVE_NAMES[k.kind] ?? k.kind}</td><td>{money(k.amount)}</td></tr>)}</tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -111,6 +138,7 @@ function SummaryTab({ params, money }) {
     ["Discounts given", money(data.discount)],
     ["Cost of goods sold", money(data.cost_of_goods)],
     ["Gross profit", money(data.gross_profit)],
+    ["Other income", money(data.other_income ?? 0)],
     ["Expenses", money(data.expenses)],
   ];
   return (
@@ -127,7 +155,7 @@ function SummaryTab({ params, money }) {
         </tbody>
       </table>
       <p className="muted">
-        Net profit = revenue − cost of goods − expenses, for {data.from} → {data.to}.
+        Net profit = gross profit + other income − expenses, for {data.from} → {data.to}.
       </p>
     </div>
   );

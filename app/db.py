@@ -648,6 +648,37 @@ AGENT_DDL = [
 
 MIGRATIONS.append((9, AGENT_DDL))
 
+# Migration 10: held sales, supplier money, purchase orders and returns, income, cash drawer.
+# Additive only: dropping these tables and columns returns the older schema.
+TRADE_DDL = [
+    "CREATE TABLE IF NOT EXISTS held_sales (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "user_id INTEGER, label TEXT DEFAULT '', cart TEXT NOT NULL, created_at TEXT)",
+    "CREATE TABLE IF NOT EXISTS purchase_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "supplier_id INTEGER NOT NULL, status TEXT NOT NULL, note TEXT DEFAULT '', user_id INTEGER, created_at TEXT, updated_at TEXT)",
+    "CREATE TABLE IF NOT EXISTS purchase_order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, "
+    "product_id INTEGER NOT NULL, qty REAL NOT NULL, cost_price REAL DEFAULT 0, received REAL DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS purchase_returns (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "purchase_id INTEGER NOT NULL, purchase_item_id INTEGER NOT NULL, qty REAL NOT NULL, total REAL NOT NULL, "
+    "user_id INTEGER, created_at TEXT)",
+    "CREATE TABLE IF NOT EXISTS other_income (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "source TEXT DEFAULT '', amount REAL NOT NULL, method TEXT DEFAULT 'cash', note TEXT DEFAULT '', user_id INTEGER, "
+    "created_at TEXT, reverses_id INTEGER)",
+    "CREATE TABLE IF NOT EXISTS cash_moves (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "user_id INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, method TEXT DEFAULT 'cash', ref_id INTEGER, "
+    "note TEXT DEFAULT '', created_at TEXT)",
+    "ALTER TABLE payments ADD COLUMN user_id INTEGER",
+    "ALTER TABLE payments ADD COLUMN business_id INTEGER",
+    "ALTER TABLE expenses ADD COLUMN method TEXT DEFAULT 'cash'",
+    "ALTER TABLE supplier_ledger ADD COLUMN method TEXT",
+    "ALTER TABLE purchases ADD COLUMN paid REAL",
+    "ALTER TABLE shifts ADD COLUMN business_id INTEGER DEFAULT 1",
+    "ALTER TABLE shifts ADD COLUMN expected REAL",
+    "ALTER TABLE shifts ADD COLUMN summary TEXT",
+    "ALTER TABLE customers ADD COLUMN credit_limit REAL DEFAULT 0",
+]
+
+MIGRATIONS.append((10, TRADE_DDL))
+
 
 def _apply_statement(conn, stmt):
     """Run a migration statement; skip ALTER TABLE ADD COLUMN when the

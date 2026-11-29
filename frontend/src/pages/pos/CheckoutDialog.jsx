@@ -1,32 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { endpoints } from "../../api/endpoints";
 import { useSettings } from "../../context/SettingsContext";
+import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
+import { MethodSelect } from "../../components/ui/MethodSelect";
 
-const PAYMENT_METHODS = ["cash", "card", "wallet", "bank"];
-
-/** Take payment and submit the sale. */
+/** Take payment, in one or several methods, and submit the sale. */
 export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted }) {
   const { money } = useSettings();
+  const { user } = useAuth();
   const toast = useToast();
-  const [method, setMethod] = useState("cash");
-  const [paid, setPaid] = useState("");
+  const due = totals.due;
+  const [parts, setParts] = useState([{ method: "cash", amount: due.toFixed(2) }]);
   const [submitting, setSubmitting] = useState(false);
-
-  const due = useMemo(
-    () => Math.max(0, totals.subtotal - (checkout?.discount ?? 0) + totals.tax),
-    [totals, checkout],
-  );
-
-  useEffect(() => setPaid(due.toFixed(2)), [due]);
-
-  const change = Number(paid) - due;
   const [allowPartial, setAllowPartial] = useState(false);
+  const [limit, setLimit] = useState(""); // the server's words when the sale passes a credit limit
+  const [overLimit, setOverLimit] = useState(false);
+
+  const paid = parts.reduce((sum, part) => sum + (Number(part.amount) || 0), 0);
+  const change = Math.round((paid - due) * 100) / 100;
   const hasCustomer = Boolean(checkout?.customerId);
   // One key per checkout: sending the same sale twice records it once.
   const [saleKey] = useState(() => crypto.randomUUID());
+  const set = (index, change_) => setParts((all) => all.map((p, i) => (i === index ? { ...p, ...change_ } : p)));
 
   const completeSale = async () => {
     setSubmitting(true);
@@ -36,48 +34,58 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
           product_id: line.productId,
           qty: line.qty,
           unit_price: line.price,
+          discount: line.discount || 0,
         })),
         discount: checkout?.discount ?? 0,
         customer_id: checkout?.customerId ?? null,
-        payments: Number(paid) > 0 ? [{ method, amount: Number(paid) }] : [],
+        payments: parts.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount) })),
+        // a refused request keeps no key, so the allowed retry may use the same one
         idempotency_key: saleKey,
         custom: checkout?.custom ?? {},
         allow_partial: allowPartial,
+        over_limit: overLimit,
       });
       onCompleted(sale);
     } catch (err) {
-      toast.error(err.message);
+      if (err.message.startsWith("Over the credit limit")) setLimit(err.message);
+      else toast.error(err.message);
       setSubmitting(false);
     }
   };
 
   return (
     <Modal title={`Charge ${money(due)}`} onClose={onClose}>
-      <div className="field-group">
-        <label htmlFor="pay-amount">Amount paid</label>
-        <input
-          id="pay-amount"
-          type="number"
-          step="0.01"
-          value={paid}
-          autoFocus
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => setPaid(event.target.value)}
-        />
-      </div>
-      <div className="field-group">
-        <label htmlFor="pay-method">Method</label>
-        <select
-          id="pay-method"
-          value={method}
-          onChange={(event) => setMethod(event.target.value)}
-        >
-          {PAYMENT_METHODS.map((option) => (
-            <option key={option} value={option}>{option}</option>
-          ))}
-        </select>
-      </div>
-      <p className="muted">
+      {parts.map((part, index) => (
+        <div className="pay-part" key={index}>
+          <div className="field-group">
+            <label htmlFor={index ? `pay-amount-${index}` : "pay-amount"}>Amount paid</label>
+            <input
+              id={index ? `pay-amount-${index}` : "pay-amount"}
+              type="number"
+              step="0.01"
+              min="0"
+              value={part.amount}
+              autoFocus={index === 0}
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => set(index, { amount: event.target.value })}
+            />
+          </div>
+          <div className="field-group">
+            <label htmlFor={index ? `pay-method-${index}` : "pay-method"}>Method</label>
+            <MethodSelect id={index ? `pay-method-${index}` : "pay-method"} value={part.method}
+              onChange={(method) => set(index, { method })} />
+          </div>
+          {index > 0 && (
+            <Button variant="ghost" size="sm" aria-label={`Remove payment ${index + 1}`}
+              onClick={() => setParts((all) => all.filter((_, i) => i !== index))}>✕</Button>
+          )}
+        </div>
+      ))}
+      <Button variant="ghost" size="sm"
+        onClick={() => setParts((all) => [...all, { method: "cash", amount: change < 0 ? (-change).toFixed(2) : "0" }])}>
+        + Another method
+      </Button>
+      <p className="muted" role="status">
         {change >= 0 ? `Change due: ${money(change)}` : `Remaining: ${money(-change)}`}
       </p>
       {change < 0 && !hasCustomer && (
@@ -85,8 +93,8 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
           To leave a balance (udhaar), close this and choose the customer first.
         </p>
       )}
-      {hasCustomer && Number(paid) > 0 && (
-        <Button variant="ghost" size="sm" onClick={() => { setPaid("0"); setAllowPartial(true); }}>
+      {hasCustomer && paid > 0 && (
+        <Button variant="ghost" size="sm" onClick={() => { setParts([{ method: "cash", amount: "0" }]); setAllowPartial(true); }}>
           All on udhaar
         </Button>
       )}
@@ -97,8 +105,19 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
             checked={allowPartial}
             onChange={(event) => setAllowPartial(event.target.checked)}
           />{" "}
-          Add the balance to the customer's udhaar
+          Add the balance to the customer&apos;s udhaar
         </label>
+      )}
+      {limit && (
+        <div role="alert">
+          <p className="muted">{limit}</p>
+          {user?.role !== "cashier" && (
+            <label className="field-editor__flags" style={{ marginBottom: 12 }}>
+              <input type="checkbox" checked={overLimit} onChange={(event) => setOverLimit(event.target.checked)} />{" "}
+              Allow over the limit
+            </label>
+          )}
+        </div>
       )}
       <Button
         size="lg"

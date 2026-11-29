@@ -2184,6 +2184,13 @@ label.btn:focus-within { outline: 3px solid #d08b00; outline-offset: 2px; }
 @keyframes guide-pulse { 50% { outline-color: #ffd27a; } }
 @media (prefers-reduced-motion: reduce) { .guide-target { animation: none; } }
 body.agent-guiding .dock-panel { visibility: hidden; }
+.pay-part { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.pay-part .field-group { flex: 1 1 130px; }
+.cart-line__discount { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-top: 4px; }
+.cart-line__discount input { width: 76px; }
+.check-row { display: block; padding: 4px 0; }
+/* room to scroll the last control clear of the floating assistant buttons */
+main { padding-bottom: 88px; }
 .voice-settings { display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 12px; margin-bottom: 8px; }
 .voice-settings label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; flex: 1 1 180px; }
 .voice-settings p { flex-basis: 100%; margin: 0; font-size: 12px; }

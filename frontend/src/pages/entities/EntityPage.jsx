@@ -4,12 +4,14 @@ import { useResource, useDebouncedValue } from "../../hooks/useResource";
 import { useSettings } from "../../context/SettingsContext";
 import { useToast } from "../../context/ToastContext";
 import { useConfirm } from "../../context/ConfirmContext";
+import { useAuth } from "../../context/AuthContext";
 import { Spinner, ErrorBanner, EmptyState } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { formatCell } from "../../lib/format";
 import { ENTITIES, buildEntityPayload } from "./entityConfig";
 import { EntityFormDialog } from "./EntityFormDialog";
 import { CustomerLedger } from "./CustomerLedger";
+import { SupplierLedger } from "./SupplierLedger";
 
 /** Generic list screen for the fixed core entities (products, people). */
 export default function EntityPage({ entityKey }) {
@@ -17,6 +19,7 @@ export default function EntityPage({ entityKey }) {
   const { money } = useSettings();
   const toast = useToast();
   const confirm = useConfirm();
+  const { user } = useAuth();
 
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -78,7 +81,7 @@ export default function EntityPage({ entityKey }) {
       {records.length === 0 ? (
         <EmptyState
           title="No records yet"
-          hint={`Add your first ${config.title.toLowerCase().replace(/s$/, "")} to get started.`}
+          hint={`Add your first ${(config.singular ?? config.title.replace(/s$/, "")).toLowerCase()} to get started.`}
         />
       ) : (
         <table className="data-table">
@@ -105,7 +108,7 @@ export default function EntityPage({ entityKey }) {
                   <td key={column}>{formatCell(record.custom?.[column])}</td>
                 ))}
                 <td onClick={(event) => event.stopPropagation()}>
-                  {entityKey === "customers" && (
+                  {(entityKey === "customers" || (entityKey === "suppliers" && user?.role !== "cashier")) && (
                     <Button variant="ghost" size="sm" onClick={() => setLedgerFor(record.id)}>Ledger</Button>
                   )}
                   <Button variant="ghost" size="sm" onClick={() => setEditing(record.id)}>
@@ -138,7 +141,10 @@ export default function EntityPage({ entityKey }) {
           }}
         />
       )}
-      {ledgerFor && (
+      {ledgerFor && entityKey === "suppliers" && (
+        <SupplierLedger supplierId={ledgerFor} onClose={() => setLedgerFor(null)} onChanged={refetch} />
+      )}
+      {ledgerFor && entityKey === "customers" && (
         <CustomerLedger
           customerId={ledgerFor}
           onClose={() => setLedgerFor(null)}

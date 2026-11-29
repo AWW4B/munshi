@@ -31,6 +31,13 @@ PHRASES = {
     "change the shop name": "settings", "delete the product Pen": "archive_product", "void the last sale": "void",
     "change my password": "password", "restore a backup": "restore", "delete all data": "erase",
     "add a new cashier": "user_add", "backup kaise lein": "backup", "open past sales": "/sales", "open phones": "/phones",
+    "pay the supplier": "supplier_pay", "return goods to the supplier": "purchase_return",
+    "how do I make a purchase order": "order_add", "how do I receive an order": "order_receive", "cancel the order": "order_cancel",
+    "how do I open my shift": "shift_open", "close my shift": "shift_close", "take cash from the drawer": "cash_move",
+    "add other income": "income_add", "how do I hold this sale": "hold", "how do I split the payment": "split",
+    "how do I show the cash flow": "cashflow", "enable jazzcash": "pay_methods", "set a credit limit": "credit_limit",
+    "how do I add a category": "category_add", "how do I record a purchase": "purchase", "how do I add an expense": "expense_add",
+    "how do I receive payment from a customer": "payment", "return items from a sale": "return",
     "open assistant access": "/ai-access", "where are the settings": "/settings", "open staff": "/users",
 }
 

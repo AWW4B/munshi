@@ -8,6 +8,7 @@ import { useConfirm } from "../context/ConfirmContext";
 import { Spinner, ErrorBanner, EmptyState } from "../components/ui/Feedback";
 import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
+import { MethodSelect } from "../components/ui/MethodSelect";
 import { formatDateTime } from "../lib/format";
 
 export default function ExpensesPage() {
@@ -120,12 +121,13 @@ function ExpenseDialog({ original, onClose, onSaved }) {
   const [form, setForm] = useState({
     category: original?.category ?? "", note: original?.note ?? "", amount: original?.amount ?? "",
   });
+  const [method, setMethod] = useState(original?.method || "cash");
   const [saving, setSaving] = useState(false);
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
 
   const save = async () => {
     setSaving(true);
-    const entry = { category: form.category, note: form.note, amount: Number(form.amount) };
+    const entry = { category: form.category, note: form.note, amount: Number(form.amount), method };
     try {
       if (original) await endpoints.reverseExpense(original.id, entry);
       else await endpoints.createExpense(entry);
@@ -149,6 +151,10 @@ function ExpenseDialog({ original, onClose, onSaved }) {
       <div className="field-group">
         <label htmlFor="expense-amount">Amount</label>
         <input id="expense-amount" type="number" min="0" step="0.01" value={form.amount} onChange={set("amount")} />
+      </div>
+      <div className="field-group">
+        <label htmlFor="expense-method">Paid by</label>
+        <MethodSelect id="expense-method" value={method} onChange={setMethod} />
       </div>
       {original && <p className="muted">The old entry is reversed and this one replaces it, on the same date.</p>}
       <div className="modal-actions">

@@ -63,14 +63,17 @@ def summary(from_d: str = "", to_d: str = "",
         (biz_id(user), start, end)).fetchone()
     revenue, cogs_v, expenses_v = (sales["revenue"], cogs["c"],
                                    expenses["e"])
+    income = conn.execute("SELECT COALESCE(SUM(amount),0) i FROM other_income WHERE business_id=? "
+                          "AND created_at BETWEEN ? AND ?", (biz_id(user), start, end)).fetchone()["i"]
     return {
         "from": from_d or "beginning", "to": to_d or "today",
         "orders": sales["orders"],
         "revenue": revenue, "tax": sales["tax"],
         "discount": sales["discount"], "cost_of_goods": cogs_v,
         "expenses": expenses_v,
+        "other_income": income,
         "gross_profit": revenue - sales["tax"] - cogs_v,
-        "net_profit": revenue - sales["tax"] - cogs_v - expenses_v,
+        "net_profit": revenue - sales["tax"] - cogs_v + income - expenses_v,
     }
 
 
