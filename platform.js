@@ -16,12 +16,85 @@ function show(signedIn, message = "") {
   $("message").textContent = message;
 }
 
+function table(title, columns, rows, empty) {
+  const box = document.createElement("section");
+  box.setAttribute("aria-label", title);
+  box.append(Object.assign(document.createElement("h2"), { textContent: title }));
+  if (!rows.length) {
+    box.append(Object.assign(document.createElement("p"), { textContent: empty }));
+    return box;
+  }
+  const scroll = Object.assign(document.createElement("div"), { className: "scroll" });
+  const grid = document.createElement("table");
+  const head = grid.createTHead().insertRow();
+  for (const name of columns) head.append(Object.assign(document.createElement("th"), { textContent: name }));
+  const body = grid.createTBody();
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value ?? "";
+  }
+  scroll.append(grid);
+  box.append(scroll);
+  return box;
+}
+
+const when = (seconds) => (seconds ? new Date(seconds * 1000).toLocaleString() : "never");
+
+function testers(data) {
+  const box = document.createElement("section");
+  box.setAttribute("aria-label", "Test shops");
+  box.append(Object.assign(document.createElement("h2"), { textContent: "Test shops for each tester" }));
+  if (!data.testers.length || !data.assignable_shops.length) {
+    box.append(Object.assign(document.createElement("p"), { textContent: "Needs a tester account and a registered shop." }));
+  }
+  for (const tester of data.assignable_shops.length ? data.testers : []) {
+    const set = document.createElement("fieldset");
+    set.append(Object.assign(document.createElement("legend"), { textContent: tester.username }));
+    for (const shop of data.assignable_shops) {
+      const label = document.createElement("label");
+      const tick = Object.assign(document.createElement("input"), { type: "checkbox", value: shop, checked: tester.shops.includes(shop) });
+      tick.onchange = async () => {
+        const chosen = [...set.querySelectorAll("input:checked")].map((i) => i.value);
+        try { await call(`testers/${encodeURIComponent(tester.id)}/shops`, { shop_ids: chosen }); $("message").textContent = ""; }
+        catch (error) { $("message").textContent = error.message; await load(); }
+      };
+      label.append(tick, ` ${shop}`);
+      set.append(label);
+    }
+    box.append(set);
+  }
+  return box;
+}
+
+function sections(data) {
+  const top = [];
+  if (data.all_time) top.push(table("Overview", Object.keys(data.all_time), [Object.values(data.all_time)], ""));
+  if (data.health) top.push(table("Health", ["Check", "Now"], Object.entries(data.health).map(([k, v]) => [k, v === true ? "ok" : v === false ? "NOT OK" : v]), ""));
+  $("overview").replaceChildren(...top);
+  const parts = [];
+  if (data.computers) parts.push(table("Shop computers", ["Shop ID", "Name", "Reachable by phones", "Last seen"],
+    data.computers.map((c) => [c.id, c.name, c.connected ? "yes" : "no", when(c.last_seen)]), "No shop computer has registered."));
+  if (data.test_shops) parts.push(table("Your test shops", ["Shop ID"], data.test_shops.map((s) => [s]), "No test shop is assigned to you yet."));
+  if (data.totals) parts.push(table("Use", ["Period", "Calls", "Errors", "Tokens in / out", "Cost (USD)"],
+    data.totals.map((t) => [t.period, t.calls, t.errors, `${t.tokens_in} / ${t.tokens_out}`, t.cost_usd]), ""));
+  parts.push(table("Latency, 7 days", ["Kind", "Calls", "Average ms", "95th percentile ms", "Errors"],
+    data.latency.map((l) => [l.component, l.calls, l.average_ms, l.p95_ms, l.errors]), "No calls in the last 7 days."));
+  parts.push(table("Errors, 7 days", ["When", "Shop ID", "Kind", "Model", "Status", "ms"],
+    data.errors.map((e) => [when(e.created_at), e.shop_id, e.component, e.model, e.status, e.total_ms]), "No errors in the last 7 days."));
+  if (data.requests) parts.push(table("Latest requests", ["When", "Shop ID", "Kind", "Model", "Status", "Tokens in / out", "ms", "Cost (USD)"],
+    data.requests.map((r) => [when(r.created_at), r.shop_id, r.component, r.model, r.status, `${r.input_tokens} / ${r.output_tokens}`, r.total_ms, r.cost_usd]), "No requests in the last 7 days."));
+  if (data.testers) parts.push(testers(data));
+  $("sections").replaceChildren(...parts);
+}
+
 async function load() {
   try {
-    const data = await call("shops");
+    const [data, board] = [await call("shops"), await call("dashboard")];
+    sections(board);
+    $("businesses").hidden = !data.can_see_businesses;
     show(true);
     $("who").textContent = `${data.user.username} (${data.user.role})`;
-    $("empty").hidden = data.businesses.length > 0;
+    $("empty").hidden = !data.can_see_businesses || data.businesses.length > 0;
     $("people").hidden = data.developers.length === 0;
     $("developers").replaceChildren(...data.developers.map((person) => {
       const item = document.createElement("li");
@@ -33,6 +106,22 @@ async function load() {
         catch (error) { $("message").textContent = error.message; }
       };
       item.append(`${person.username}${person.can_approve ? " (may approve) " : " "}`, button);
+      return item;
+    }));
+    $("team").hidden = data.may_create.length === 0;
+    const chosen = $("new-role").value;
+    $("new-role").replaceChildren(...data.may_create.map((r) => new Option(r.name, r.role)));
+    if (chosen) $("new-role").value = chosen;
+    $("accounts").replaceChildren(...data.accounts.map((person) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.textContent = person.active ? "Switch off" : "Switch on";
+      button.setAttribute("aria-label", `${button.textContent}: ${person.username}`);
+      button.onclick = async () => {
+        try { await call(`accounts/${encodeURIComponent(person.id)}/active`, { active: !person.active }); await load(); }
+        catch (error) { $("message").textContent = error.message; }
+      };
+      item.append(`${person.username}, ${person.role}${person.active ? " " : " (off) "}`, button);
       return item;
     }));
     const line = (values, className) => {
@@ -77,6 +166,16 @@ $("login").addEventListener("submit", async (event) => {
   try {
     await call("login", { username: $("username").value, password: $("password").value });
     $("password").value = "";
+    await load();
+  } catch (error) {
+    $("message").textContent = error.message;
+  }
+});
+$("create").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await call("accounts", { username: $("new-name").value, password: $("new-password").value, role: $("new-role").value });
+    $("create").reset();
     await load();
   } catch (error) {
     $("message").textContent = error.message;

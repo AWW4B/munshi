@@ -7,7 +7,7 @@
   body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 24px 16px; color: #0b0d1f; background: #fff; }
   h1 { font-size: 22px; }
   label { display: block; margin: 10px 0 4px; }
-  input { padding: 8px; width: 260px; max-width: 100%; }
+  input, select { padding: 8px; width: 260px; max-width: 100%; }
   button { padding: 7px 14px; margin: 2px; cursor: pointer; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
@@ -15,6 +15,10 @@
   tr.branch td { color: #4a5266; font-size: 14px; }
   tr.branch td:first-child { padding-inline-start: 28px; }
   [role=alert] { color: #a3002f; }
+  h2 { font-size: 18px; margin-top: 28px; }
+  .scroll td, .scroll th { font-size: 14px; }
+  fieldset { border: 1px solid #ddd; margin: 8px 0; }
+  fieldset label { display: inline-block; margin: 4px 12px 4px 0; }
 </style>
 <h1>Universal POS System: platform</h1>
 <p id="message" role="alert"></p>
@@ -25,7 +29,8 @@
 </form>
 <section id="board" hidden>
   <p><span id="who"></span> <button id="refresh">Refresh</button> <button id="logout">Sign out</button></p>
-  <div class="scroll"><table>
+  <div id="overview"></div>
+  <div class="scroll" id="businesses"><table>
     <thead><tr><th>Business and shops</th><th>Assistant access</th><th>AI calls</th><th>Tokens in / out</th><th>Cost (USD)</th><th>Decide (whole business)</th></tr></thead>
     <tbody id="shops"></tbody>
   </table></div>
@@ -33,6 +38,17 @@
   <div id="people" hidden>
     <h2>Developers who may approve</h2>
     <ul id="developers"></ul>
+  </div>
+  <div id="sections"></div>
+  <div id="team" hidden>
+    <h2>Platform accounts</h2>
+    <ul id="accounts"></ul>
+    <form id="create">
+      <label for="new-name">New username</label><input id="new-name" autocomplete="off" required>
+      <label for="new-password">Password (10 or more characters)</label><input id="new-password" type="password" autocomplete="new-password" required>
+      <label for="new-role">Role</label><select id="new-role"></select>
+      <p><button>Create account</button></p>
+    </form>
   </div>
 </section>
 <script src="platform.js"></script>
