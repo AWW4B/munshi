@@ -7,8 +7,8 @@ android {
         applicationId "com.universapos.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "0.6.0"
         // Where the relay is. A development build can point elsewhere: -Prelay=ws://10.0.2.2:8700/cloud/v1/relay
         buildConfigField "String", "RELAY", "\"" + (project.findProperty("relay") ?: "wss://universalpos.duckdns.org/cloud/v1/relay") + "\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
