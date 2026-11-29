@@ -1,6 +1,6 @@
 # UniversaPOS on the Oracle VM
 
-Live: **https://universalpos.duckdns.org** · VM `ubuntu@137.23.39.255` (shared with Munshi)
+Live: **https://munshipos.duckdns.org** · VM `ubuntu@137.23.39.255` (shared with Munshi)
 
 | What | Where on the VM |
 |---|---|
@@ -15,7 +15,7 @@ It uses no Oracle database. Nothing below touches Munshi.
 ## Online service for the desktop app
 
 `upos-cloud` (127.0.0.1:8700, code in `/opt/upos-cloud`, settings and Oracle wallets in `/etc/upos-cloud`, copied
-once from the Munshi settings). Public under `/cloud/`; approval page `https://universalpos.duckdns.org/cloud/platform`.
+once from the Munshi settings). Public under `/cloud/`; approval page `https://munshipos.duckdns.org/cloud/platform`.
 It uses the two Oracle databases' existing tables and keeps no shop data or text.
 
 Create your platform account once (it asks for a password; PowerShell on the PC):
