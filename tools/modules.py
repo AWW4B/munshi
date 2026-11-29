@@ -7,7 +7,8 @@
 
 A change made only on a module branch lands in main's folder; a change made only on main lands on
 the branch; if both changed, the two are merged and a conflict stops the run without changing
-anything. Nothing is pushed.
+anything. Nothing is pushed. After a sync, main records the branch tips,
+so push main and the changed branches together.
 """
 import os
 import subprocess
@@ -109,6 +110,16 @@ def sync(module):
     return what + " -> synced"
 
 
+def join():
+    """Record every synced branch tip in main's history, changing no file: otherwise the branches look
+    ahead of main and GitHub keeps offering pull requests that would put their files in the wrong place."""
+    main = git("rev-parse", "refs/heads/main")
+    heads = [s["head"] for s in map(look, MODULES) if s and state(s) == "in step"]
+    loose = [h for h in heads if git("merge-base", h, main, check=False) != h]
+    if loose:
+        move_main(commit(git("rev-parse", f"{main}^{{tree}}"), [main, *loose], "Record synced module branches"))
+
+
 def check():
     here = os.getcwd()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as repo:
@@ -146,6 +157,8 @@ def check():
         assert sync("cloud").startswith("both changed")
         assert git("show", "main:cloud/a.txt") == git("show", "cloud:a.txt")
         assert "uno" in git("show", "cloud:a.txt") and "FIVE" in git("show", "cloud:a.txt")
+        join()
+        assert git("rev-list", "--count", "main..cloud") == "0" and sync("cloud") == "in step"
         on_branch("branch\n")
         write("cloud/a.txt", "main\n", "clash")
         before = git("rev-parse", "main", "cloud")
@@ -173,6 +186,8 @@ def main(args):
         else:
             s = look(module)
             print(f"{module:12} {state(s) if s else 'no branch'}")
+    if args[0] == "sync":
+        join()
 
 
 if __name__ == "__main__":
