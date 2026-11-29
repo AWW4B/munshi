@@ -14,7 +14,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Installer: `bash universapos/build-server.sh`, then `cd desktop-app && npx tauri build` (stop the running app first).
   New version: raise it in `desktop-app/src-tauri/tauri.conf.json` and `app_map.APP_VERSION`.
 - Modules: commit on `main`, then `python tools/modules.py sync`; never `git merge` a module branch.
-- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.6.0). Website https://universalpos.duckdns.org
+- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.6.1). Website https://munshipos.duckdns.org
 - Server: `ssh -i "C:\Users\allai\Documents\ssh-key-2026-11-17.key" ubuntu@137.23.39.255`; services `universapos`
   (website), `upos-cloud` (:8700), `caddy`; scripts and runbook in `deploy/`.
 
