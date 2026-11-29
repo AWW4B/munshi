@@ -14,7 +14,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Installer: `bash universapos/build-server.sh`, then `cd desktop-app && npx tauri build` (stop the running app first).
   New version: raise it in `desktop-app/src-tauri/tauri.conf.json` and `app_map.APP_VERSION`.
 - Modules: commit on `main`, then `python tools/modules.py sync`; never `git merge` a module branch.
-- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.5.0). Website https://universalpos.duckdns.org
+- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.6.0). Website https://universalpos.duckdns.org
 - Server: `ssh -i "C:\Users\allai\Documents\ssh-key-2026-11-17.key" ubuntu@137.23.39.255`; services `universapos`
   (website), `upos-cloud` (:8700), `caddy`; scripts and runbook in `deploy/`.
 
@@ -22,9 +22,9 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 | P | Status |
 |---|---|
 |1 Agent|Built and released (0.3.0 to 0.5.0); gaps in `NOT_WORKING.md`|
-|2 Desktop|Items 1, 3, 4, 5 released (0.2.0). Item 2 remainder committed 2026-11-29, **not released**|
-|3 Security|Audited and fixed 2026-11-29, **not committed or deployed**; rest in `NOT_WORKING.md`|
-|4 Dashboards|Desktop, phone and platform done 2026-11-29, **not committed or deployed**; owner web dashboards not started|
+|2 Desktop|Items 1, 3, 4, 5 released (0.2.0). Item 2 remainder committed 2026-11-29, released in 0.6.0|
+|3 Security|Audited and fixed 2026-11-29, released and deployed in 0.6.0; rest in `NOT_WORKING.md`|
+|4 Dashboards|Desktop, phone and platform done 2026-11-29, released and deployed in 0.6.0; owner web dashboards not started|
 |5 Analytics, schema, wizard|Not started|
 |6 Ledger OCR (optional), 7 WhatsApp|Not started|
 
@@ -60,9 +60,14 @@ one-time code from the Shop PC; browser and PC encrypt end to end (P-256 + AES-G
 stores account name, password hash and link. Limit to state plainly: it protects stored and logged data, not against
 a server that serves altered pages. Accounts go in the existing `dev_settings` table (no structure change).
 
-## Next
-1. Commit Priority 3 and 4 when the owner asks. 2. Owner web dashboards after the decision. 3. Release and deploy
-`cloud/` when asked. 4. Try the APK on a real phone.
+## Next (paused 2026-11-29 at the owner's weekly usage limit; resume on "continue")
+1. Priority 5, not started: A25 analytics, A17 setup wizard and tutorials, A19 schema builder.
+2. Owner web dashboards after the decision above. 3. Try the APK on a real phone.
+
+Released 2026-11-29: 0.6.0 pushed, website and `cloud/` deployed (server backup `~/before-0.6.0.tar.gz`, service
+files), installer and APK in the downloads repository. Checked live: health, site, platform page, new route refuses
+without sign-in. Packaged server started and signed up a shop; **installer and 0.6.0 APK not installed or run**.
+APK build needs `ANDROID_HOME="X:/IDES/Andriod temp"` and `JAVA_HOME="C:/Users/allai/.jdks/jbr-21.0.11"`.
 
 ## Blocked / deadlines
 - `gpt-4o-mini-tts` stops 2027-01-06, `gpt-4o-mini` 2027-01-14, `gpt-4o-mini-transcribe` 2027-02-26. The OpenAI
