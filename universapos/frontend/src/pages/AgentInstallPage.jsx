@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SiteFooter, SiteHeader } from "../components/site/SiteParts";
 import { Link } from "react-router-dom";
 
 /** Inline stroke icon helper (no icon font needed). */
@@ -17,8 +18,9 @@ const I = ({ size = 18, children }) => (
  * address the customer is browsing right now, so they work on localhost,
  * LAN or a public tunnel alike.
  */
-export default function AgentInstallPage() {
-  const [os, setOs] = useState("bash");
+function AgentInstallPageBody() {
+  // the visitor's own system first
+  const [os, setOs] = useState(() => (/Win/i.test(navigator.userAgent) ? "powershell" : "bash"));
   const [copied, setCopied] = useState(false);
 
   const base = window.location.origin;
@@ -310,4 +312,8 @@ export default function AgentInstallPage() {
       </div>
     </div>
   );
+}
+
+export default function AgentInstallPage() {
+  return (<div className="site"><SiteHeader /><div style={{ paddingTop: 72 }}><AgentInstallPageBody /></div><SiteFooter /></div>);
 }

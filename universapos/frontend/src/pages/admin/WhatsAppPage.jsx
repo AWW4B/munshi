@@ -7,7 +7,7 @@ import { Spinner, ErrorBanner, EmptyState } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { formatDateTime } from "../../lib/format";
 
-const FIELDS = [["phone_number_id", "Phone number ID"], ["language", "Template language code (for example en or ur)"],
+const ADVANCED = [["language", "Template language code (for example en or ur)"],
   ["country_code", "Country code added to local numbers"], ["api_version", "API version"]];
 
 /** The shop's own WhatsApp Business account: connect it, and see what was sent. */
@@ -38,6 +38,14 @@ export default function WhatsAppPage() {
     }
     setBusy(false);
   };
+  const field = ([key, label]) => (
+    <div className="field-group" key={key}>
+      <label htmlFor={`wa-${key}`}>{label}</label>
+      <input id={`wa-${key}`} value={form[key] ?? data[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
+    </div>
+  );
+  const copy = (text) => navigator.clipboard.writeText(text).then(
+    () => toast.success("Copied"), () => toast.error("Select the words and copy them."));
   const retry = async (m) => {
     let anyway = false;
     if (m.status === "unsure") {
@@ -56,7 +64,7 @@ export default function WhatsAppPage() {
 
   return (
     <>
-      <div className="page-head"><h2 className="grow">WhatsApp</h2><span className={`tag ${data.ready ? "tag--ok" : ""}`}>{data.ready ? "connected" : "not set up"}</span></div>
+      <div className="page-head"><h2 className="grow">WhatsApp</h2><span className={`tag ${data.ready ? "tag--ok" : ""}`}>{data.ready ? "Connected" : "Not set up"}</span></div>
       <div className="card">
         <h3>1. Your WhatsApp Business account</h3>
         <p>This uses Meta&apos;s WhatsApp Cloud API with <strong>your own</strong> account. Meta charges your account for messages
@@ -67,22 +75,22 @@ export default function WhatsAppPage() {
           <li>Copy its Phone number ID. Make a permanent access token for a system user with permission to send messages.</li>
           <li>In WhatsApp Manager create the four templates below, category Utility, and wait for approval.</li>
         </ol>
-        {FIELDS.map(([key, label]) => (
-          <div className="field-group" key={key}>
-            <label htmlFor={`wa-${key}`}>{label}</label>
-            <input id={`wa-${key}`} value={form[key] ?? data[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
-          </div>
-        ))}
+        {field(["phone_number_id", "Phone number ID"])}
         <div className="field-group">
           <label htmlFor="wa-token">Access token {data.ready ? "(saved; fill only to replace)" : ""}</label>
           <input id="wa-token" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
         </div>
+        <details>
+          <summary>Advanced</summary>
+          {ADVANCED.map(field)}
+        </details>
         <h3>2. Message templates</h3>
         {data.kinds.map((k) => (
           <div className="field-group" key={k.kind}>
             <label htmlFor={`wa-t-${k.kind}`}>{k.title}: template name</label>
             <input id={`wa-t-${k.kind}`} value={templates[k.kind] ?? data.templates[k.kind]} onChange={(e) => setTemplates((t) => ({ ...t, [k.kind]: e.target.value }))} />
-            <p className="muted">Body to create in Meta: <code>{k.text}</code></p>
+            <p className="muted">Body to create in Meta: <code>{k.text}</code>{" "}
+              <button type="button" className="link-btn" onClick={() => copy(k.text)}>Copy</button></p>
           </div>
         ))}
         <Button loading={busy} onClick={() => save()}>Save WhatsApp setup</Button>{" "}
@@ -90,7 +98,7 @@ export default function WhatsAppPage() {
       </div>
       <h3>Messages</h3>
       {messages.error ? <ErrorBanner error={messages.error} onRetry={messages.refetch} /> : !messages.data?.items.length ? (
-        <EmptyState title="Nothing sent yet" hint="Send from a receipt, a customer's ledger or a purchase order." />
+        <EmptyState title="Nothing sent yet." hint="Send from a receipt, a customer's ledger or a purchase order." />
       ) : (
         <div className="table-wrap">
           <table className="data-table">

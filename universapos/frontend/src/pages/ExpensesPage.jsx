@@ -9,7 +9,17 @@ import { Spinner, ErrorBanner, EmptyState } from "../components/ui/Feedback";
 import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
 import { MethodSelect } from "../components/ui/MethodSelect";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, localDay } from "../lib/format";
+import { RangeChips, rangeDates } from "../components/ui/RangeChips";
+import { RowMenu } from "../components/ui/RowMenu";
+import { Bars } from "../components/ui/Bars";
+
+/** First and last day of the month before this one. */
+const lastMonth = () => {
+  const today = new Date();
+  return { date_from: localDay(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+    date_to: localDay(new Date(today.getFullYear(), today.getMonth(), 0)) };
+};
 
 export default function ExpensesPage() {
   const { money } = useSettings();
@@ -18,14 +28,22 @@ export default function ExpensesPage() {
   const confirm = useConfirm();
   const mayCorrect = ["owner", "manager", "superadmin"].includes(user?.role);
   const [dialog, setDialog] = useState(null); // {} for a new entry, the entry being corrected otherwise
-  const [filter, setFilter] = useState({ category: "", date_from: "", date_to: "" });
+  const [filter, setFilter] = useState(() => {
+    const [date_from, date_to] = rangeDates("month");
+    return { category: "", range: "month", date_from, date_to };
+  });
   const [page, setPage] = useState(1);
   const category = useDebouncedValue(filter.category.trim(), 250);
   const { data, loading, error, refetch } = useResource(
-    (signal) => endpoints.listExpenses({ ...filter, category, page, page_size: 25 }, { signal }),
+    (signal) => endpoints.listExpenses(
+      { category, date_from: filter.date_from, date_to: filter.date_to, page, page_size: 25 }, { signal }),
     [category, filter.date_from, filter.date_to, page],
   );
-  const narrow = (key) => (event) => { setPage(1); setFilter((f) => ({ ...f, [key]: event.target.value })); };
+  const before = useResource(() => endpoints.listExpenses({ ...lastMonth(), page_size: 1 }), [data?.sum]);
+  // the breakdown covers every entry in the dates, not only this page
+  const byCategory = useResource(
+    () => endpoints.reportExpenses({ from_d: filter.date_from, to_d: filter.date_to }),
+    [filter.date_from, filter.date_to, data?.sum], { enabled: mayCorrect });
 
   const reverse = async (expense) => {
     if (!(await confirm({
@@ -51,41 +69,49 @@ export default function ExpensesPage() {
   return (
     <>
       <div className="page-head">
-        <h2 className="grow">Expenses</h2>
-        <Button onClick={() => setDialog({})}>+ Add expense</Button>
+        <div className="grow">
+          <h2>{filter.range === "month" ? "Expenses this month" : "Expenses"} {money(data?.sum ?? 0)}</h2>
+          <div className="page-head__sub">
+            {before.data?.total ? `Last month ${money(before.data.sum)}` : "No earlier month yet"}
+            {user?.role === "cashier" ? " · entries you made" : ""}
+          </div>
+        </div>
+        <Button onClick={() => setDialog({})}>Add expense</Button>
       </div>
-      <div className="filters">
-        <label>Category<input type="search" value={filter.category} onChange={narrow("category")} /></label>
-        <label>From<input type="date" value={filter.date_from} onChange={narrow("date_from")} /></label>
-        <label>To<input type="date" value={filter.date_to} onChange={narrow("date_to")} /></label>
-        <strong role="status">Total shown: {money(data?.sum ?? 0)}</strong>
+      <div className="range">
+        <label>Category<input type="search" value={filter.category}
+          onChange={(e) => { setPage(1); setFilter((f) => ({ ...f, category: e.target.value })); }} /></label>
+        <RangeChips options={["today", "week", "month", "all", "custom"]} value={filter.range}
+          from={filter.date_from} to={filter.date_to}
+          onChange={(range, date_from, date_to) => { setPage(1); setFilter((f) => ({ ...f, range, date_from, date_to })); }} />
       </div>
+      {!category && byCategory.data?.items?.length > 1 && (
+        <Bars label="Expenses by category" items={byCategory.data.items.map((row) => (
+          { name: row.category, value: row.total, text: money(row.total) }))} />
+      )}
       {items.length === 0 ? (
-        <EmptyState title="No expenses" hint="Nothing matches, or nothing was recorded yet." />
+        <EmptyState title="No expenses" hint="Nothing matches, or nothing was recorded in these dates." />
       ) : (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
-              <tr><th>Date</th><th>Category</th><th>Note</th><th>By</th><th>Amount</th><th /></tr>
+              <tr><th>Category</th><th>Date</th><th>Note</th><th>By</th><th className="num">Amount</th><th aria-label="Actions" /></tr>
             </thead>
             <tbody>
               {items.map((expense) => (
                 <tr key={expense.id}>
+                  <td>{expense.category}{expense.reversed ? <span className="cell-sub">Reversed</span> : null}</td>
                   <td>{formatDateTime(expense.created_at)}</td>
-                  <td>{expense.category}</td>
                   <td>{expense.note || ""}</td>
                   <td>{expense.user_name || ""}</td>
-                  <td>{money(expense.amount)}</td>
-                  <td>
-                    <div className="table-actions">
-                    {expense.reversed ? <span className="tag">reversed</span>
-                      : !expense.reverses_id && mayCorrect && (
-                        <>
-                          <Button variant="ghost" size="sm" onClick={() => setDialog(expense)}>Correct</Button>
-                          <Button variant="ghost" size="sm" onClick={() => reverse(expense)}>Reverse</Button>
-                        </>
-                      )}
-                    </div>
+                  <td className="num">{money(expense.amount)}</td>
+                  <td className="num">
+                    {!expense.reversed && !expense.reverses_id && mayCorrect && (
+                      <RowMenu label={`More for ${expense.category}`}>
+                        <button type="button" onClick={() => setDialog(expense)}>Correct</button>
+                        <button type="button" className="bad-text" onClick={() => reverse(expense)}>Reverse</button>
+                      </RowMenu>
+                    )}
                   </td>
                 </tr>
               ))}

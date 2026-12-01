@@ -13,7 +13,7 @@ import { formatDateTime } from "../../lib/format";
 const KINDS = { purchase: "Bought on credit", payment: "Paid", return: "Goods returned" };
 
 /** What the shop owes one supplier, every entry with the balance after it. */
-export function SupplierLedger({ supplierId, onClose, onChanged }) {
+export function SupplierLedger({ supplierId, onClose, onChanged, onEdit }) {
   const { money } = useSettings();
   const { user } = useAuth();
   const toast = useToast();
@@ -58,19 +58,24 @@ export function SupplierLedger({ supplierId, onClose, onChanged }) {
           {data.entries.length === 0 ? <EmptyState title="Nothing owed or paid yet" /> : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead><tr><th>Date</th><th>Entry</th><th>Reference</th><th>Amount</th><th>Balance</th></tr></thead>
+                <thead><tr><th>Date</th><th>Entry</th><th>Reference</th><th className="num">Amount</th><th className="num">Owed after</th></tr></thead>
                 <tbody>
                   {data.entries.map((entry) => (
                     <tr key={entry.id}>
                       <td>{formatDateTime(entry.created_at)}</td>
                       <td>{KINDS[entry.entry_type] ?? entry.entry_type}{entry.method ? ` (${entry.method})` : ""}</td>
                       <td>{entry.note}</td>
-                      <td>{money(entry.amount)}</td>
-                      <td>{money(entry.balance)}</td>
+                      <td className="num">{money(entry.amount)}</td>
+                      <td className="num">{money(entry.balance)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {onEdit && (
+            <div className="modal-actions">
+              <Button variant="ghost" onClick={onEdit}>Edit</Button>
             </div>
           )}
         </>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { endpoints } from "../api/endpoints";
 import { useResource } from "../hooks/useResource";
 import { useToast } from "../context/ToastContext";
@@ -33,22 +34,23 @@ export default function PaperLedgerPage() {
 
   return (
     <>
+      <div><Link to="/customers">‹ Customers</Link></div>
       <div className="page-head">
-        <h2 className="grow">Paper ledger</h2>
+        <h2 className="grow">Import paper register</h2>
         <label className="btn btn--primary">
           Add pictures
           <input type="file" accept="image/jpeg,image/png" multiple className="visually-hidden" disabled={Boolean(busy)}
             onChange={(e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) add(files); }} />
         </label>
       </div>
-      <p className="muted">
-        {data.reader
-          ? `A reader on this computer (${data.reader.join(" and ")}) drafts the entries. It is made for print: expect mistakes on handwriting and check every line.`
-          : "No reader is installed on this computer: type the entries while looking at each picture, or open a page and press Read online (paid)."}
-        {" "}A paired phone of the Owner can photograph pages too.
-      </p>
+      <ol className="steps">
+        <li><strong>Add a photo</strong> of one page, clear and straight. The owner’s paired phone can take it too.</li>
+        <li><strong>Check each line</strong>: type the entries while looking at the picture,
+          or press Read online for paid drafts.{data.reader ? ` A reader on this computer (${data.reader.join(" and ")}) also drafts printed pages.` : ""}</li>
+        <li><strong>Import</strong> the lines you ticked. Only then do balances change.</li>
+      </ol>
       {busy && <p role="status">{busy}</p>}
-      {data.items.length === 0 ? <EmptyState title="No pages yet" hint="Add a clear, straight picture of one page." /> : (
+      {data.items.length === 0 ? <EmptyState title="No pages added yet." /> : (
         <div className="table-wrap">
           <table className="data-table">
             <thead><tr><th>Picture</th><th>Added</th><th>Entries</th><th>Imported</th><th /></tr></thead>

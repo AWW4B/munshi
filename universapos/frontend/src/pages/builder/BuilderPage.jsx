@@ -4,6 +4,7 @@ import { endpoints } from "../../api/endpoints";
 import { useResource } from "../../hooks/useResource";
 import { Spinner, ErrorBanner, EmptyState } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
+import { count } from "../../lib/format";
 import { CreateListDialog } from "./CreateListDialog";
 import { DescribeListDialog } from "./DescribeListDialog";
 
@@ -22,36 +23,23 @@ export default function BuilderPage() {
   return (
     <>
       <div className="page-head">
-        <h2 className="grow">Business Builder</h2>
+        <h2 className="grow">Your lists</h2>
         <Button variant="ghost" onClick={() => setDescribing(true)}>Describe it to the assistant</Button>
-        <Button onClick={() => setCreating(true)}>+ Create a list</Button>
+        <Button onClick={() => setCreating(true)}>New list</Button>
       </div>
-      <p className="muted">
-        Create your own lists (tables) and fields. Every change is backed up and
-        audited automatically.
-      </p>
+      <p className="muted">Lists you design yourself. Every change is backed up and recorded.</p>
 
       {tables.length === 0 ? (
-        <EmptyState
-          icon="🧩"
-          title="No lists yet"
-          hint="Create your first list — e.g. Vehicles, Jobs or Members."
-        />
+        <EmptyState title="No lists yet." hint="Make one for repairs, deliveries or members." />
       ) : (
-        <div className="stat-grid">
+        <div className="figures">
           {tables.map((table) => (
-            <button
-              key={table.id}
-              className="card list-card"
-              onClick={() => navigate(`/builder/${table.id}`)}
-            >
-              <h4>
-                <span className="color-dot" style={{ background: table.color }} />
-                {table.name}
-              </h4>
-              <div className="muted">
-                {table.fields.length} fields · {table.record_count} records
-              </div>
+            <button key={table.id} type="button" className="figure figure--button"
+              onClick={() => navigate(`/builder/${table.id}`)}>
+              <span className="figure__value">{table.name}</span>
+              <span className="figure__note">
+                {count(table.record_count, "record")} · {count(table.fields.length, "field")}
+              </span>
             </button>
           ))}
         </div>

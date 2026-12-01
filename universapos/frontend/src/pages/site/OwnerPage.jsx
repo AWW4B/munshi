@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { SiteShell } from "./SiteShell";
+import { SiteFooter, SiteHeader } from "../../components/site/SiteParts";
 
 // The links this device keeps: [{ shop, key, name }]. The keys stay in this browser.
 const SAVED = "upos_owner_shops";
@@ -50,7 +50,7 @@ async function figures({ shop, key }) {
   return data;
 }
 
-function Shop({ entry, round, onForget }) {
+function Shop({ entry, round, onForget, onRefresh }) {
   const [state, setState] = useState({});
   useEffect(() => {
     let gone = false;
@@ -61,33 +61,41 @@ function Shop({ entry, round, onForget }) {
   }, [entry, round]);
 
   const { data, error, at } = state;
-  const money = (n) => `${data.currency} ${Number(n ?? 0).toLocaleString()}`;
-  const tiles = data && [
-    ["Sales today", money(data.sales_today)], ["Sales today (count)", data.count_today],
-    ["This month", money(data.sales_month)], ["Profit today", money(data.profit_today)],
-    ["Cash in open drawers", money(data.expected_cash)], ["Customers owe", money(data.receivables)],
-    ["You owe suppliers", money(data.payables)], ["Held sales", data.held_sales],
-  ];
+  const money = (n) => `${Number(n) < 0 ? "\u2212 " : ""}${data.currency} ${Math.abs(Number(n ?? 0)).toLocaleString("en-US")}`;
+  const time = (d) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase();
+  const loss = data && Number(data.profit_today) < 0;
   return (
-    <section className="owner-shop">
-      <h2>{data?.shop ?? "Shop"}</h2>
-      {error && <p role="alert">{error}</p>}
-      {!data && !error && <p role="status">Asking the shop computer…</p>}
+    <section aria-label={data?.shop ?? "Shop"}>
+      <div className="owner__head">
+        <h1>{data?.shop ?? "Your shop"}</h1>
+        <button type="button" className="link-btn" onClick={onRefresh}>{at ? `Updated ${time(at)}` : "Refresh"}</button>
+      </div>
+      {error && <p className="alert" role="alert">{error}{data ? " Showing the figures from before." : ""}</p>}
+      {!data && !error && <p role="status" className="quiet">Asking the shop computer…</p>}
       {data && (
         <>
-          <p>As of {at.toLocaleTimeString()}{error ? " (older figures)" : ""}</p>
-          <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px" }}>
-            {tiles.map(([name, value]) => (
-              <div key={name}><dt>{name}</dt><dd style={{ margin: 0, fontSize: "1.35rem", fontWeight: 600 }}>{value}</dd></div>
-            ))}
-          </dl>
-          <h3>Low stock</h3>
-          {data.low_stock.length === 0 ? <p>Nothing is low.</p>
-            : <ul>{data.low_stock.map((p) => <li key={p.name}>{p.name}: {p.qty}</li>)}</ul>}
-          <p>Phones paired: {data.phones}. Last backup: {data.last_backup ?? "none yet"}.</p>
+          <div className="headline"><span className="quiet">Sales today</span><b>{money(data.sales_today)}</b>
+            <span className="quiet">{data.count_today} {Number(data.count_today) === 1 ? "bill" : "bills"} · This month {money(data.sales_month)}</span></div>
+          <p className={loss ? "bad" : ""} style={{ marginTop: 16, fontWeight: 600 }}>
+            {loss ? "Loss today" : "Profit today"}: {money(Math.abs(Number(data.profit_today)))}
+          </p>
+          <h2>Money</h2>
+          <ul className="rows">
+            <li><span>Cash in drawers</span><span>{money(data.expected_cash)}</span></li>
+            <li><span>Customers owe you</span><span>{money(data.receivables)}</span></li>
+            <li><span>You owe suppliers</span><span>{money(data.payables)}</span></li>
+          </ul>
+          <h2>Needs attention</h2>
+          {data.low_stock.length === 0 && Number(data.held_sales) === 0 ? <p className="quiet">Nothing needs you right now.</p> : (
+            <ul className="rows">
+              {data.low_stock.map((p) => <li key={p.name}><span>{p.name}</span><span className={Number(p.qty) <= 0 ? "bad" : ""}>{Number(p.qty) <= 0 ? "Out" : `${p.qty} left`}</span></li>)}
+              {Number(data.held_sales) > 0 && <li><span>Held sales on the computer</span><span>{data.held_sales}</span></li>}
+            </ul>
+          )}
+          <p className="quiet" style={{ marginTop: 16 }}>Phones paired: {data.phones}. Last backup: {data.last_backup ?? "none yet"}.</p>
         </>
       )}
-      <button type="button" className="lp-btn" onClick={onForget}>Forget this shop on this device</button>
+      <button type="button" className="link-btn" onClick={onForget}>Forget this shop on this device</button>
     </section>
   );
 }
@@ -121,26 +129,28 @@ export default function OwnerPage() {
   };
 
   return (
-    <SiteShell title="Owner dashboard">
-        <p>
-          Live figures from your shop computer, read only. They travel encrypted with a key that only your link holds,
-          so the online service cannot read them. The shop computer must be on, with the app open and internet.
-        </p>
-        {shops.length > 0 && <button type="button" className="lp-btn" onClick={() => setRound((n) => n + 1)}>Refresh</button>}
+    <div className="site">
+      <SiteHeader />
+      <main className="owner">
         {shops.map((entry) => (
-          <Shop key={entry.shop + entry.key} entry={entry} round={round}
+          <Shop key={entry.shop + entry.key} entry={entry} round={round} onRefresh={() => setRound((n) => n + 1)}
             onForget={() => change(shops.filter((s) => s.shop !== entry.shop))} />
         ))}
-        <h2>{shops.length ? "Add another shop" : "Add your shop"}</h2>
-        <p>In the desktop app open Manage, Business, turn on the web dashboard, and open its link here (or paste it).</p>
-        <form onSubmit={add}>
-          <label htmlFor="owner-link">Dashboard link</label>{" "}
-          <input id="owner-link" maxLength={200} value={pasted} onChange={(e) => setPasted(e.target.value)}
-            autoComplete="off" style={{ minWidth: 260 }} />{" "}
-          <button type="submit" className="lp-btn lp-btn--navy">Add</button>
-          {wrong && <p role="alert">That is not a dashboard link.</p>}
-        </form>
-        <p>Anyone who has the link can see these figures. If a device is lost, make a new link on the shop computer.</p>
-    </SiteShell>
+        {shops.length === 0 && <h1>Owner dashboard</h1>}
+        <details open={shops.length === 0} style={{ marginTop: 24 }}>
+          <summary style={{ fontWeight: 600, cursor: "pointer" }}>{shops.length ? "Add another shop" : "Add your shop"}</summary>
+          <p className="quiet">Live figures from your shop computer, read only. They travel encrypted with a key that only your link holds.
+            In the desktop app open Settings, then Business, turn on the web dashboard, and open its link here (or paste it).</p>
+          <form onSubmit={add} className="signin__small" style={{ border: 0, paddingTop: 8 }}>
+            <div className="field"><label htmlFor="owner-link">Dashboard link</label>
+              <input id="owner-link" maxLength={200} value={pasted} onChange={(e) => setPasted(e.target.value)} autoComplete="off" /></div>
+            <button type="submit" className="s-btn">Add</button>
+            {wrong && <p className="alert" role="alert">That is not a dashboard link.</p>}
+          </form>
+          <p className="quiet">Anyone who has the link can see these figures. If a device is lost, make a new link on the shop computer.</p>
+        </details>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

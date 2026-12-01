@@ -6,12 +6,17 @@ import { useConfirm } from "../../context/ConfirmContext";
 import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { formatDateTime } from "../../lib/format";
+import { RowMenu } from "../../components/ui/RowMenu";
 
 const EXPORTS = [
   ["sales", "Sales"], ["sale-lines", "Sale lines"], ["payments", "Payments"], ["products", "Products and stock"],
   ["stock-movements", "Stock movements"], ["customers", "Customers"], ["suppliers", "Suppliers"],
-  ["purchases", "Purchases"], ["expenses", "Expenses"],
+  ["purchases", "Purchases"], ["expenses", "Expenses"], ["income", "Other income"],
 ];
+// the kinds of copy in everyday words
+const KINDS = { manual: "Made by you", daily: "Daily, automatic", "auto-schema": "Before a list changed",
+  "pre-restore": "Safety copy before a restore" };
+const kindName = (kind) => KINDS[kind] ?? String(kind).replace(/[-_]/g, " ");
 
 /** Practice data for an empty shop, and moving the whole shop to another computer. */
 function ShopData() {
@@ -60,17 +65,18 @@ function ShopData() {
 
   return (
     <>
-      <div className="card">
-        <h3>Export records</h3>
-        <p className="muted">Spreadsheet files (CSV) saved to this computer. They cannot be restored; use a backup for that.</p>
-        {EXPORTS.map(([kind, label]) => (
-          <a key={kind} className="btn btn--ghost export-link" href={`/api/export/${kind}.csv`} download>{label}</a>
-        ))}
-      </div>
+      <section>
+        <h3>Export to a spreadsheet</h3>
+        <p className="muted">CSV files saved to this computer. They cannot be restored; use a backup for that.</p>
+        <RowMenu label="Choose what to export" text="Export to spreadsheet">
+          {EXPORTS.map(([kind, label]) => <a key={kind} href={`/api/export/${kind}.csv`} download>{label}</a>)}
+        </RowMenu>
+      </section>
       <div className="card">
         <h3>Move this shop to another computer</h3>
         <p className="muted">
-          Download everything (database, uploaded files and settings) as one file, or restore such a file here.
+          Download everything (database, uploaded files and settings) as one file. Restoring such a file
+          replaces all the data on this computer.
         </p>
         {/* cookie-authenticated download: the session cookie is sent automatically */}
         <a className="btn btn--ghost" href={endpoints.packageUrl}>Download package (.zip)</a>{" "}
@@ -116,7 +122,7 @@ export default function BackupsPage() {
   const restore = async (backup) => {
     if (!(await confirm({
       title: "Restore backup?",
-      message: `"${backup.filename}" replaces the current database. A safety snapshot is taken first.`,
+      message: `The copy made ${formatDateTime(backup.created_at)} replaces today’s data. A safety copy of today is taken first.`,
       confirmLabel: "Restore",
       danger: true,
     }))) return;
@@ -136,38 +142,38 @@ export default function BackupsPage() {
   return (
     <>
       <div className="page-head">
-        <h2 className="grow">Backup &amp; data</h2>
-        <Button onClick={createNow}>Create backup now</Button>
+        <div className="grow">
+          <h2>Backup &amp; data</h2>
+          <div className="page-head__sub">
+            {backups[0] ? `Last backup ${formatDateTime(backups[0].created_at)}` : "No backup yet"}
+          </div>
+        </div>
+        <Button onClick={createNow}>Back up now</Button>
       </div>
-      <div className="table-wrap">
-      <table className="data-table">
-        <thead>
-          <tr><th>File</th><th>Kind</th><th>Created</th><th>Size</th><th /></tr>
-        </thead>
-        <tbody>
-          {backups.map((backup) => (
-            <tr key={backup.filename}>
-              <td>{backup.filename}</td>
-              <td>{backup.kind}</td>
-              <td>{formatDateTime(backup.created_at)}</td>
-              <td>{Math.round(Number(backup.size ?? backup.size_bytes ?? 0) / 1024).toLocaleString()} KB</td>
-              <td><div className="table-actions">
-                <Button variant="ghost" size="sm" onClick={() => restore(backup)}>
-                  Restore
-                </Button>
-                <a
-                  className="text-link"
-                  href={`/api/backups/${encodeURIComponent(backup.filename)}/download`}
-                  download
-                >
-                  download
-                </a>
-              </div></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
+      {backups.length > 0 && (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr><th>Copy made</th><th>Why</th><th className="num">Size</th><th aria-label="Actions" /></tr>
+            </thead>
+            <tbody>
+              {backups.map((backup) => (
+                <tr key={backup.filename}>
+                  <td title={backup.filename}>{formatDateTime(backup.created_at)}</td>
+                  <td>{kindName(backup.kind)}</td>
+                  <td className="num">{Math.round(Number(backup.size ?? backup.size_bytes ?? 0) / 1024).toLocaleString("en-US")} KB</td>
+                  <td className="num">
+                    <RowMenu label={`More for ${backup.filename}`}>
+                      <a href={`/api/backups/${encodeURIComponent(backup.filename)}/download`} download>Download</a>
+                      <button type="button" className="bad-text" onClick={() => restore(backup)}>Restore</button>
+                    </RowMenu>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <ShopData />
     </>
   );

@@ -37,11 +37,29 @@ def find_task(said: str):
     return next((t for t in TASKS if re.search(t["match"], said)), None)
 
 
+# screens that are not a tab of their own
+_VIA_ASSISTANT = {"/ai": ("Assistant", "Full page"), "/ai-access": ("Assistant", "Access")}
+_VIA = {
+    "/categories": (("Products", "tabs"), ("Categories", "main")),
+    "/orders": (("Buying", "tabs"),),
+    "/paper-ledger": (("Import paper register", "main"),),
+    "/expenses": (("Money in and out", "tabs"),),
+    "/income": (("Money in and out", "tabs"), ("Other income", "main")),
+}
+
+
 def _way_to(target: dict) -> list:
     """Press the area in the sidebar, then the screen's tab."""
-    steps = [{"press": target["area"], "in": "nav", "say": f"Press {target['area']} in the menu."}]
-    if sum(1 for s in SCREENS if s["area"] == target["area"]) > 1:
-        steps.append({"press": target["name"], "in": "tabs", "say": f"Press the {target['name']} tab."})
+    area, name, path = target["area"], target["name"], target["path"]
+    if path in _VIA_ASSISTANT:
+        return [{"press": label, "in": "body", "say": f"Press {label}."} for label in _VIA_ASSISTANT[path]]
+    steps = [{"press": area, "in": "nav", "say": f"Press {area} in the menu."}]
+    if area == "Settings":  # a side list beside the page, not tabs
+        steps.append({"press": name, "in": "main", "say": f"Press {name} in the list."})
+    elif path in _VIA:
+        steps += [{"press": label, "in": where_, "say": f"Press {label}."} for label, where_ in _VIA[path]]
+    elif sum(1 for s in SCREENS if s["area"] == area) > 1 and area not in ("Home", "Customers"):
+        steps.append({"press": name, "in": "tabs", "say": f"Press the {name} tab."})
     return steps
 
 

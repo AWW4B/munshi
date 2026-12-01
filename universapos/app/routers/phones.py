@@ -164,7 +164,6 @@ def summary(user=Depends(current_user), conn=Depends(get_db)):
     from .misc import dashboard_online
     business = biz_id(user)
     result = dashboard_cards.cards(conn, user, business)
-    result.pop("recent_sales")
     result["low_stock"] = [{"name": p["name"], "qty": p["stock_qty"]} for p in result["low_stock"]]
     result.update(shop=get_setting(conn, f"tenant:{business}:shop_name", "") or "Shop", user=user["username"],
                   currency=(get_setting(conn, f"tenant:{business}:currency", "")
@@ -174,12 +173,16 @@ def summary(user=Depends(current_user), conn=Depends(get_db)):
     return result
 
 
+LATIN, EXT = "inter-latin.woff2", "inter-latin-ext.woff2"
+
+
 @router.get("/app/{name:path}", include_in_schema=False)
 def page(name: str):
-    file = {"": "index.html", "app.js": "app.js", "app.css": "app.css"}.get(name)
+    file = {"": "index.html", "app.js": "app.js", "app.css": "app.css", f"fonts/{LATIN}": f"fonts/{LATIN}",
+            f"fonts/{EXT}": f"fonts/{EXT}"}.get(name)
     if not file:
         raise HTTPException(404, "Not found")
     if file == "app.js":
         script = pathcodes.encode_script((PAGES / file).read_text(encoding="utf-8"))
         return Response(script, media_type="text/javascript", headers={"Cache-Control": "no-store"})
-    return FileResponse(PAGES / file, headers={"Cache-Control": "no-store"})
+    return FileResponse(PAGES / file, headers={"Cache-Control": "no-store" if not file.startswith("fonts/") else "public, max-age=31536000, immutable"})

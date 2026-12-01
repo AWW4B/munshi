@@ -20,7 +20,7 @@ NOT_SCREENS = {"", "/", "setup", "login", "signup", "builder/:tableId", "lists/:
 PLAIN = {"Save", "Cancel", "Close", "Edit", "Remove", "Back to list", "View", "Exit shop view"}
 SKIP_FILES = {"HomePage.jsx", "AgentSignupPage.jsx", "AgentInstallPage.jsx", "SignupPage.jsx", "LoginPage.jsx",
               "PublicFormPage.jsx", "SuperAdminPage.jsx", "AdminAgentsPage.jsx", "AdminAiLogPage.jsx", "ImportDialog.jsx",
-              "RecordDetailPage.jsx", "RecordListPage.jsx", "RecordFormDialog.jsx", "ErrorBoundary.jsx"}
+              "RecordDetailPage.jsx", "RecordListPage.jsx", "RecordFormDialog.jsx", "ErrorBoundary.jsx", "SiteParts.jsx"}
 
 
 # What people say, and where it must lead without any model.
@@ -94,14 +94,20 @@ def problems() -> list:
     layout = (SRC / "components/layout/AppLayout.jsx").read_text(encoding="utf-8")
     areas = layout[layout.index("const AREAS"):layout.index("const within")]
     menu, area = {}, ""
+    inside = {}  # screens reached from within an area, named by the map alone
     for line in areas.splitlines():
         heading = re.search(r'\{ label: "([^"]+)", icon', line)
         if heading:
             area = heading[1]
-        for to, label in re.findall(r'to: "(/[^"]+)", label: "([^"]+)"', line):
+        for to, label in re.findall(r'to: "(/[^"]+)", label: "([^"]+)"', line) + re.findall(r'\["(/[^"]+)", "([^"]+)"\]', line):
             menu[to] = (area, label)
+        for listed in re.findall(r"more: \[([^\]]*)\]", line):
+            inside.update({path: area for path in re.findall(r'"(/[^"]+)"', listed)})
     for s in SCREENS:
-        if menu.get(s["path"]) != (s["area"], s["name"]):
+        if s["path"] in inside:
+            if inside[s["path"]] != s["area"]:
+                found.append(f"{s['path']} is under {inside[s['path']]}; the map says {s['area']}")
+        elif menu.get(s["path"]) != (s["area"], s["name"]):
             found.append(f"menu shows {menu.get(s['path'])} for {s['path']}; the map says {(s['area'], s['name'])}")
     found += [f"menu entry {path} is not in the map" for path in sorted(set(menu) - {s['path'] for s in SCREENS})]
 

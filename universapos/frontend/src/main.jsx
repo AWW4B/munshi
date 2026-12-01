@@ -10,6 +10,11 @@ import { ConfirmProvider } from "./context/ConfirmContext";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import "./styles/global.css";
 
+// The website keeps its heavy parts on the visitor's device (public/sw.js); the desktop app needs no such thing.
+if (import.meta.env.PROD && import.meta.env.MODE !== "desktop" && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}
+
 // A new build replaces hashed chunk files. A tab that is still holding the
 // previous build's index asks for files that no longer exist and React Router
 // throws "Failed to fetch dynamically imported module". Reload once to pick

@@ -26,19 +26,22 @@ export default function RecyclePage() {
 
   return (
     <>
-      <h2>Recycle bin</h2>
+      <div>
+        <h2>Recycle bin</h2>
+        <p className="page-subtitle">Removed products, people and lists wait here until you restore them.</p>
+      </div>
       {items.length === 0 ? (
-        <EmptyState icon="🗑" title="Recycle bin is empty" />
+        <p className="muted">Nothing has been removed.</p>
       ) : (
         <table className="data-table">
           <thead>
-            <tr><th>Kind</th><th>Label</th><th>Archived at</th><th /></tr>
+            <tr><th>Name</th><th>Kind</th><th>Removed</th><th /></tr>
           </thead>
           <tbody>
             {items.map((item, index) => (
               <tr key={index}>
-                <td>{item.kind}</td>
                 <td>{item.label}</td>
+                <td>{String(item.kind).replace(/_/g, " ")}</td>
                 <td>{formatDateTime(item.when)}</td>
                 <td>
                   <Button variant="ghost" size="sm" onClick={() => restore(item)}>

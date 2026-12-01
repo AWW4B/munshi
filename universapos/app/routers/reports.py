@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from ..db import get_db
 from ..routers.deps import current_user, biz_id
 from ..security import role_of
+from ..services import dashboard
 from ..builder import BuilderError, table_row, fields_for, field_dict
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -144,7 +145,7 @@ def stock_report(user=Depends(staff_only), conn=Depends(get_db)):
     rows = conn.execute(
         "SELECT id, name, sku, stock_qty, min_stock, cost_price, sale_price, "
         "(stock_qty * cost_price) stock_value, "
-        "CASE WHEN stock_qty <= min_stock THEN 1 ELSE 0 END low "
+        f"CASE WHEN {dashboard.LOW} THEN 1 ELSE 0 END low "
         "FROM products WHERE is_archived=0 AND business_id=? ORDER BY name",
         (biz_id(user),)).fetchall()
     items = [dict(r) for r in rows]

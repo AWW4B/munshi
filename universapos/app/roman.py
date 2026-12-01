@@ -29,6 +29,7 @@ FIXED = {
 # (English pattern, Roman Urdu) — {0}, {1} are the matched parts, translated again on the way
 PATTERNS = [
     (r"Press (.+) in the menu\.", "Menu mein {0} dabayein."),
+    (r"Press (.+) in the list\.", "List mein {0} dabayein."),
     (r"Press the (.+) tab\.", "{0} wala tab dabayein."),
     (r"Opening (.+?): (.+)\.", "{0} khol raha hoon: {1}."),
     (r"Your role cannot open (.+)\.", "Aap ka role {0} nahi khol sakta."),

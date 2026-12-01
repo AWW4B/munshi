@@ -12,6 +12,12 @@ const seen = (user) => {
   }
 };
 
+const remember = (user, path) => {
+  try {
+    localStorage.setItem(`upos_help:${user}`, JSON.stringify([...new Set([...seen(user), path])]));
+  } catch { /* private storage: the tip will simply show again */ }
+};
+
 /**
  * The tip for the current screen, from the same map the assistant uses. It appears the first time,
  * stays away once dismissed, and comes back from the Help button.
@@ -22,15 +28,17 @@ export function ScreenHelp({ user, path, asked, onClose }) {
     let current = true;
     setTip(null);
     if (!asked && seen(user).includes(path)) return undefined;
-    endpoints.screenHelp(path).then((reply) => current && setTip(reply.screen && { ...reply.screen, style: reply.style }), () => {});
+    endpoints.screenHelp(path).then((reply) => {
+      if (!current) return;
+      setTip(reply.screen && { ...reply.screen, style: reply.style });
+      remember(user, path); // shown once; after that it is under Help
+    }, () => {});
     return () => { current = false; };
   }, [user, path, asked]);
   if (!tip) return null;
 
   const dismiss = () => {
-    try {
-      localStorage.setItem(`upos_help:${user}`, JSON.stringify([...new Set([...seen(user), path])]));
-    } catch { /* private storage: the tip will simply show again */ }
+    remember(user, path);
     setTip(null);
     onClose();
   };
@@ -41,9 +49,9 @@ export function ScreenHelp({ user, path, asked, onClose }) {
       .map(([label, meaning]) => ({ press: label, in: "main", say: `${label}: ${meaning}.` }));
     const urdu = tip.style !== "en";
     showGuide({ style: tip.style, guide: [
-      { css: "a", in: "nav", say: urdu ? "Menu: Home, Sell, Stock, Customers, Money aur Manage. Screen ke upar wale tab us ke hisse kholte hain." : "The menu: Home, Sell, Stock, Customers, Money and Manage. The tabs above a screen open its parts." },
+      { css: "a", in: "nav", say: urdu ? "Menu: Home, Sell, Stock, Customers, Money aur Settings. Screen ke upar wale tab us ke hisse kholte hain." : "The menu: Home, Sell, Stock, Customers, Money and Settings. The tabs above a screen open its parts." },
       ...steps,
-      { css: ".dock-buttons button", in: "body", say: urdu ? "Ask assistant ya Speak: batayein kya karna hai, woh dikhayega ya kar dega." : "Ask assistant, or Speak: say what you want to do and it shows you or does it." },
+      { css: ".dock-cta__main, .topbar__assistant", in: "body", say: urdu ? "Ask your assistant: har screen par neeche daayein. Likh kar ya bol kar batayein kya karna hai; woh dikhayega ya kar dega." : "Ask your assistant, at the bottom right of every screen: type or say what you want to do and it shows you or does it." },
     ] });
     dismiss();
   };

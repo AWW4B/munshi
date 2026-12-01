@@ -3,6 +3,22 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+- A new look for the desktop app and the phone screen: one calm colour, one typeface, one main button on each screen, day-first dates ("2 Dec 2026, 8:54 pm") and amounts with a clear minus ("− Rs. 420").
+- Menu: Home, Sell, Stock, Customers, Money, Settings. The assistant opens from the top bar as a panel on the right; your name at the top right holds My password and Sign out.
+- Home shows today's sales against a usual day, cash in the drawer, who owes you and whom you owe, profit for the last 30 days with every part, what needs you, and sales per day with their values.
+- New sale: search first, categories as buttons, prices with "Rs.", stock shown only when low or out, plus and minus for quantity, the customer's discount named on the bill, and a Charge button that shows the amount.
+- Stock: Products (with Categories), Buying (what is on its way, then what arrived), Suppliers, Stock history in plain words. Customers: who owes you first, with Receive payment where money is due. Paper ledger is now "Import paper register" on Customers.
+- Money: Cash drawer says what it should hold and tells you at once if your count is short or over; Money in and out puts Expenses and Other income together with this month and last month; Reports compare each period with the one before; Analytics is now called Advice.
+- Settings has four groups: Shop, People, Connections, Data. Shop details shows a receipt preview. Backups say when they were made, Activity reads as sentences, the Staff list says what each role may do.
+- One rule for low stock everywhere (out at zero, low at the minimum you set). A bill with nothing paid says Unpaid, not Partial. The sample data no longer includes a customer named "Walk-in Customer".
+- A phone is no longer preset to act as the owner: choose who will use it.
+- The phone shows Sales today with a usual day, the money you hold and owe, what needs you and today's bills; the assistant sits at the bottom with a microphone, and a confirmation shows once and folds away.
+- Past sales: Today, Yesterday, 7 days, All or Custom, with totals and the amount still due.
+- Other income can be exported to a spreadsheet.
+- The assistant is one press away on every screen: "Ask your assistant" and a microphone at the bottom, with a question worth asking on that screen.
+- One chat for each person, kept for good on the shop computer, also shown on the phone. Older messages are one press away ("Earlier messages"). The assistant is told a short summary of what is older plus the last 20 messages, so it follows what you said before without sending the whole chat.
+- After 200 messages the older part of the chat is compressed into a log on this computer and the last 20 carry on; you do not notice. Under Voice you choose who writes the summary: the online model (default), a small free model you can download to this computer (about 1.1 GB; needs a newer processor), or simple rules.
+- Inter, the typeface, now comes inside the app: no download, and it works offline.
 
 ## 0.8.0 - 2026-12-01
 - The assistant explains every screen and common word (udhaar, shift, void, backup and more) in everyday language, and says what each job will change.

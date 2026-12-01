@@ -33,7 +33,7 @@ export function SendWhatsApp({ kind, id, label }) {
     try {
       const result = await endpoints.whatsappSend({ kind, ref: id, phone, confirmed: sure, idempotency_key: key });
       if (result.status === "sent") toast.success("Sent on WhatsApp");
-      else toast.error(`Not sent: ${result.error || result.status}. See Manage, WhatsApp.`);
+      else toast.error(`Not sent: ${result.error || result.status}. See Settings, WhatsApp.`);
       setDraft(null);
     } catch (err) {
       toast.error(err.message);

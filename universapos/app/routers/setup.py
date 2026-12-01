@@ -109,8 +109,7 @@ def load_demo_data(user=Depends(owner_only), conn=Depends(get_db)):
         pids.append(cur.lastrowid)
     cust_ids = []
     for name, phone in [("Ahmed Traders", "0300-1112223"),
-                        ("Fatima Stores", "0301-4445556"),
-                        ("Walk-in Customer", "")]:
+                        ("Fatima Stores", "0301-4445556")]:
         cur = conn.execute(
             "INSERT INTO customers(name, phone, business_id, created_at) "
             "VALUES(?,?,?,?)", (name, phone, biz, shop_now()))

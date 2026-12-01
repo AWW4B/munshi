@@ -65,7 +65,11 @@ def list_tables(user=Depends(current_user), conn=Depends(get_db)):
     rows = conn.execute(
         "SELECT * FROM bb_tables WHERE is_archived=0 AND business_id=? "
         "ORDER BY name", (biz_id(user),)).fetchall()
-    return {"tables": [table_dict(conn, t) for t in rows],
+    tables = [table_dict(conn, t) for t in rows]
+    for table in tables:  # the name was checked when the list was made
+        table["record_count"] = conn.execute(
+            f'SELECT COUNT(*) c FROM "{table["tname"]}" WHERE is_archived=0').fetchone()["c"]
+    return {"tables": tables,
             "field_types": builder.FTYPES}
 
 

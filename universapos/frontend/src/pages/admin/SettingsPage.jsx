@@ -6,16 +6,17 @@ import { Spinner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { METHOD_NAMES } from "../../components/ui/MethodSelect";
 
-const EDITABLE_KEYS = [
-  "shop_name",
-  "currency",
-  "currency_position",
-  "default_tax_percent",
-  "receipt_header",
-  "receipt_footer",
-  "low_stock_alert",
-  "language",
+const FIELDS = [
+  ["shop_name", "Shop name"],
+  ["currency", "Currency sign"],
+  ["currency_position", "Amounts are written", (form) => [["before", `${form.currency || "Rs."} 100`], ["after", `100 ${form.currency || "Rs."}`]]],
+  ["default_tax_percent", "Tax on a new product (%)"],
+  ["receipt_header", "Words at the top of the receipt"],
+  ["receipt_footer", "Words at the bottom of the receipt"],
+  ["low_stock_alert", "Low-stock alerts", () => [["1", "On"], ["0", "Off"]]],
+  ["language", "Receipt and app language", () => [["en", "English"], ["ur", "Urdu"]]],
 ];
+const EDITABLE_KEYS = FIELDS.map(([key]) => key);
 
 /** Which ways of paying the shop accepts. */
 function PaymentMethods() {
@@ -34,6 +35,7 @@ function PaymentMethods() {
   return (
     <fieldset className="card settings-card">
       <legend>Payment methods</legend>
+      <p className="muted small">Each tick is saved at once.</p>
       {data.all.map((method) => (
         <label key={method} className="check-row">
           <input type="checkbox" checked={data.enabled.includes(method)} disabled={method === "cash"}
@@ -71,19 +73,36 @@ export default function SettingsPage() {
     }
   };
 
+  const shown = (value) => (form.currency_position === "after"
+    ? `${value} ${form.currency}` : `${form.currency} ${value}`);
+
   return (
     <>
-      <h2>Settings</h2>
-      <div className="card settings-card">
-        {EDITABLE_KEYS.map((key) => (
-          <div key={key} className="field-group">
-            <label>{key.replace(/_/g, " ")}</label>
-            <input value={form[key]} onChange={set(key)} />
-          </div>
-        ))}
-        <Button className="full-width" loading={saving} onClick={save}>
-          Save settings
-        </Button>
+      <h2>Shop details</h2>
+      <div className="halves">
+        <div>
+          {FIELDS.map(([key, label, options]) => (
+            <div key={key} className="field-group">
+              <label htmlFor={`set-${key}`}>{label}</label>
+              {options ? (
+                <select id={`set-${key}`} value={form[key]} onChange={set(key)}>
+                  {options(form).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                </select>
+              ) : <input id={`set-${key}`} value={form[key]} onChange={set(key)} />}
+            </div>
+          ))}
+          <Button loading={saving} onClick={save}>Save settings</Button>
+        </div>
+        <figure className="receipt-preview" aria-label="Receipt preview">
+          <figcaption className="muted small">How the receipt will read</figcaption>
+          <strong>{form.shop_name || "Your shop"}</strong>
+          {form.receipt_header && <p>{form.receipt_header}</p>}
+          <dl className="statement">
+            <div><dt>Sample item × 2</dt><dd>{shown(200)}</dd></div>
+            <div className="total"><dt>Total</dt><dd>{shown(200)}</dd></div>
+          </dl>
+          {form.receipt_footer && <p>{form.receipt_footer}</p>}
+        </figure>
       </div>
 
       <PaymentMethods />

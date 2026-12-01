@@ -110,7 +110,8 @@
       {
        "title": "Make a new recovery code",
        "steps": [
-        "Press My password at the bottom of the menu.",
+        "Press your name at the top right.",
+        "Press My password.",
         "Type your current password.",
         "Press New recovery code."
        ]
@@ -118,7 +119,8 @@
       {
        "title": "Change your own password",
        "steps": [
-        "Press My password at the bottom of the menu.",
+        "Press your name at the top right.",
+        "Press My password.",
         "Type your current password.",
         "Type the new password.",
         "Press Change password."
@@ -154,7 +156,7 @@
        "title": "Add a shop to the business",
        "steps": [
         "Main shop: press Add another shop to get a code.",
-        "On the other shop's computer open Home, Assistant access, type the code, press Join business.",
+        "On the other shop's computer press Assistant, then Access, type the code, press Join business.",
         "To stop a shop, press its On · switch off button."
        ]
       },
@@ -180,7 +182,7 @@
        "title": "Hold a sale and resume it",
        "steps": [
         "With products in the cart, press Hold sale.",
-        "To bring it back, press Held sales, then Resume."
+        "To bring it back, press Held, then Resume."
        ]
       },
       {
@@ -204,7 +206,8 @@
       {
        "title": "Give a discount",
        "steps": [
-        "Type the discount on the whole sale; for one product use Off this line under it.",
+        "Press Add discount; for one product press its name in the cart.",
+        "Type the discount on the whole sale.",
         "Press Charge."
        ]
       },
@@ -237,7 +240,7 @@
        "steps": [
         "Find the receipt.",
         "Click the sale.",
-        "Press Void sale and confirm. Stock goes back."
+        "Press Cancel sale and confirm. Stock goes back."
        ]
       },
       {
@@ -280,14 +283,14 @@
       {
        "title": "Remove a product",
        "steps": [
-        "Press Edit beside the product.",
+        "Press the product.",
         "Press Archive and confirm. It can be restored from Recycle bin."
        ]
       },
       {
        "title": "Add a product",
        "steps": [
-        "Press + Add.",
+        "Press Add product.",
         "Fill name, cost price, sale price and opening stock.",
         "Press Save."
        ]
@@ -296,7 +299,7 @@
        "title": "Change a price",
        "steps": [
         "Search the product.",
-        "Press Edit.",
+        "Press the product.",
         "Change Sale price.",
         "Press Save."
        ]
@@ -304,14 +307,14 @@
      ]
     },
     {
-     "screen": "Stock changes",
+     "screen": "Stock history",
      "what": "stock counts and recent changes",
      "who": "everyone",
      "tasks": [
       {
        "title": "Correct stock",
        "steps": [
-        "Press + Adjust stock.",
+        "Press Adjust stock.",
         "Choose the product.",
         "Type + to add or - to remove, and a reason.",
         "Press Apply."
@@ -327,7 +330,7 @@
       {
        "title": "Add a category",
        "steps": [
-        "Press + Add.",
+        "Press Add category.",
         "Type the name.",
         "Press Save."
        ]
@@ -342,7 +345,8 @@
       {
        "title": "Cancel a purchase order",
        "steps": [
-        "Press Cancel order beside it and confirm."
+        "Press More beside the order.",
+        "Press Cancel order and confirm."
        ]
       },
       {
@@ -356,7 +360,7 @@
       {
        "title": "Make a purchase order",
        "steps": [
-        "Press + New order.",
+        "Press New order.",
         "Choose the supplier, then products and quantities.",
         "Press Save order."
        ]
@@ -364,14 +368,14 @@
      ]
     },
     {
-     "screen": "Purchases",
+     "screen": "Buying",
      "what": "goods bought from suppliers",
      "who": "owner and manager",
      "tasks": [
       {
        "title": "Return goods to a supplier",
        "steps": [
-        "Open the purchase.",
+        "Press the purchase.",
         "Type how many are going back.",
         "Press Return to supplier."
        ]
@@ -379,7 +383,7 @@
       {
        "title": "Record a purchase",
        "steps": [
-        "Press + Record purchase.",
+        "Press Record purchase.",
         "Choose product and supplier, enter quantity and unit cost.",
         "Press Save."
        ]
@@ -395,7 +399,7 @@
        "title": "Pay a supplier",
        "steps": [
         "Search the supplier.",
-        "Press Ledger.",
+        "Press the supplier.",
         "Type the amount.",
         "Press Pay supplier."
        ]
@@ -403,7 +407,7 @@
       {
        "title": "Add a supplier",
        "steps": [
-        "Press + Add.",
+        "Press Add supplier.",
         "Type name and phone.",
         "Press Save."
        ]
@@ -424,6 +428,7 @@
        "title": "Set a customer's credit limit",
        "steps": [
         "Search the customer.",
+        "Press the customer.",
         "Press Edit.",
         "Type the Credit limit (0 means none).",
         "Press Save."
@@ -432,14 +437,15 @@
       {
        "title": "Remove a customer or supplier",
        "steps": [
-        "Press Edit beside the person (suppliers are under Stock, Suppliers).",
+        "Press the person (suppliers are under Stock, Suppliers).",
+        "Press Edit.",
         "Press Archive and confirm."
        ]
       },
       {
        "title": "Send on WhatsApp",
        "steps": [
-        "Open the customer's Ledger.",
+        "Open the customer.",
         "Press it, check the number, then Send message."
        ]
       },
@@ -447,6 +453,7 @@
        "title": "Give a customer their own discount",
        "steps": [
         "Search the customer.",
+        "Press the customer.",
         "Press Edit.",
         "Type Discount % on every sale.",
         "Press Save."
@@ -456,7 +463,7 @@
        "title": "Receive udhaar money",
        "steps": [
         "Search the customer.",
-        "Press Ledger.",
+        "Press the customer.",
         "Type the amount.",
         "Press Receive payment."
        ]
@@ -464,7 +471,7 @@
       {
        "title": "Add a customer",
        "steps": [
-        "Press + Add.",
+        "Press Add customer.",
         "Type name and phone.",
         "Press Save."
        ]
@@ -472,7 +479,7 @@
      ]
     },
     {
-     "screen": "Paper ledger",
+     "screen": "Paper register",
      "what": "photos of old ledger books: check each line, then import into udhaar",
      "who": "owner only",
      "tasks": [
@@ -508,6 +515,7 @@
       {
        "title": "Correct or reverse an expense",
        "steps": [
+        "Press More beside the entry.",
         "Press Correct to replace it, or Reverse to cancel it.",
         "Press Save (or confirm)."
        ]
@@ -515,7 +523,7 @@
       {
        "title": "Add an expense",
        "steps": [
-        "Press + Add expense.",
+        "Press Add expense.",
         "Type the category.",
         "Type the amount.",
         "Press Save."
@@ -531,6 +539,7 @@
       {
        "title": "Put cash in or take it out of the drawer",
        "steps": [
+        "Press Add or take cash.",
         "Type the amount.",
         "Type why.",
         "Press Take cash out, or Add cash."
@@ -560,13 +569,14 @@
       {
        "title": "Reverse other income",
        "steps": [
-        "Press Reverse beside the entry and confirm."
+        "Press More beside the entry.",
+        "Press Reverse and confirm."
        ]
       },
       {
        "title": "Record other income",
        "steps": [
-        "Press + Add income.",
+        "Press Add income.",
         "Type where it came from.",
         "Type the amount.",
         "Press Save."
@@ -582,14 +592,14 @@
       {
        "title": "See money in and out",
        "steps": [
-        "Choose the dates.",
-        "Press Cash flow."
+        "Press Cash flow.",
+        "Choose the dates above the report."
        ]
       },
       {
        "title": "See who owes money",
        "steps": [
-        "Press Outstanding."
+        "Press Who owes you."
        ]
       },
       {
@@ -602,14 +612,14 @@
       {
        "title": "See profit and sales totals",
        "steps": [
-        "Choose the dates.",
-        "Press Summary."
+        "Press Summary.",
+        "Choose the dates above the report."
        ]
       }
      ]
     },
     {
-     "screen": "Analytics",
+     "screen": "Advice",
      "what": "restock advice, sales forecast and margins from your records; nothing is ordered",
      "who": "owner only",
      "tasks": [
@@ -636,7 +646,7 @@
    ]
   },
   {
-   "area": "Manage",
+   "area": "Settings",
    "screens": [
     {
      "screen": "WhatsApp",
@@ -653,7 +663,7 @@
      ]
     },
     {
-     "screen": "Settings",
+     "screen": "Shop details",
      "what": "shop name, currency, tax, receipt text",
      "who": "owner only",
      "tasks": [
@@ -686,7 +696,7 @@
       {
        "title": "Change a password",
        "steps": [
-        "Press Edit beside the person.",
+        "Press the person.",
         "Type the new password.",
         "Press Save."
        ]
@@ -694,7 +704,7 @@
       {
        "title": "Switch off or change a staff sign-in",
        "steps": [
-        "Press Edit beside the person.",
+        "Press the person.",
         "Choose the role, or untick Can sign in to switch them off.",
         "Press Save."
        ]
@@ -702,7 +712,7 @@
       {
        "title": "Add a staff sign-in",
        "steps": [
-        "Press + Add user.",
+        "Press Add user.",
         "Type a username.",
         "Choose the role.",
         "Type a password of 8 or more characters.",
@@ -719,7 +729,7 @@
       {
        "title": "Pair a phone",
        "steps": [
-        "Choose who the phone acts as.",
+        "Choose who will use the phone.",
         "Press Show pairing code.",
         "In the phone app press Scan the code on the computer. The code works once, for 3 minutes."
        ]
@@ -754,7 +764,8 @@
       {
        "title": "Restore a backup",
        "steps": [
-        "Press Restore beside the copy you want and confirm. Today's data is saved first. Then restart the app."
+        "Press More beside the copy you want.",
+        "Press Restore and confirm. Today's data is saved first. Then restart the app."
        ]
       },
       {
@@ -766,13 +777,13 @@
       {
        "title": "Export records to a spreadsheet",
        "steps": [
-        "Under Export records press the kind you want; the file is saved on this computer."
+        "Press Export to spreadsheet and choose the kind you want; the file is saved on this computer."
        ]
       },
       {
        "title": "Take a backup",
        "steps": [
-        "Press Create backup now. Use download beside it to keep a copy elsewhere."
+        "Press Back up now. Use More beside it to download a copy to keep elsewhere."
        ]
       },
       {
@@ -798,8 +809,8 @@
       {
        "title": "Archive a list or field",
        "steps": [
-        "Open the list in Lists.",
-        "Use Archive beside a field, or Archive list."
+        "Open the list under Lists.",
+        "Use Archive beside a field, or Archive list at the bottom."
        ]
       },
       {
@@ -813,7 +824,7 @@
       {
        "title": "Create your own list",
        "steps": [
-        "Press + Create a list.",
+        "Press New list.",
         "Name it and add fields.",
         "Press Create list."
        ]
@@ -834,7 +845,7 @@
      ]
     },
     {
-     "screen": "Audit log",
+     "screen": "Activity",
      "what": "who changed what",
      "who": "owner only",
      "tasks": []

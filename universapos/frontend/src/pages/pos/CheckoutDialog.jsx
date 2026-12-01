@@ -55,10 +55,16 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
 
   return (
     <Modal title={`Charge ${money(due)}`} onClose={onClose}>
+      <dl className="statement pay-figures">
+        <div><dt>Total</dt><dd>{money(due)}</dd></div>
+        <div className={change < 0 ? "warn-text" : ""} role="status">
+          <dt>{change >= 0 ? "Change due" : "Remaining"}</dt><dd>{money(Math.abs(change))}</dd>
+        </div>
+      </dl>
       {parts.map((part, index) => (
         <div className="pay-part" key={index}>
           <div className="field-group">
-            <label htmlFor={index ? `pay-amount-${index}` : "pay-amount"}>Amount paid</label>
+            <label htmlFor={index ? `pay-amount-${index}` : "pay-amount"}>Money received</label>
             <input
               id={index ? `pay-amount-${index}` : "pay-amount"}
               type="number"
@@ -85,9 +91,6 @@ export function CheckoutDialog({ cart, totals, checkout, onClose, onCompleted })
         onClick={() => setParts((all) => [...all, { method: "cash", amount: change < 0 ? (-change).toFixed(2) : "0" }])}>
         + Another method
       </Button>
-      <p className="muted" role="status">
-        {change >= 0 ? `Change due: ${money(change)}` : `Remaining: ${money(-change)}`}
-      </p>
       {change < 0 && !hasCustomer && (
         <p className="muted" role="status">
           To leave a balance (udhaar), close this and choose the customer first.

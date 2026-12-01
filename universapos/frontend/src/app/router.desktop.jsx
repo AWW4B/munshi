@@ -15,7 +15,6 @@ const PaperLedgerPage = lazy(() => import("../pages/PaperLedgerPage"));
 const WhatsAppPage = lazy(() => import("../pages/admin/WhatsAppPage"));
 const AnalyticsPage = lazy(() => import("../pages/AnalyticsPage"));
 const SetupWizard = lazy(() => import("../pages/SetupWizard"));
-const OrdersPage = lazy(() => import("../pages/OrdersPage"));
 const IncomePage = lazy(() => import("../pages/IncomePage"));
 const CashPage = lazy(() => import("../pages/CashPage"));
 const PhonesPage = lazy(() => import("../pages/admin/PhonesPage"));
@@ -64,7 +63,7 @@ export const router = createBrowserRouter([
       { path: "customers", element: withSuspense(<EntityPage entityKey="customers" />) },
       { path: "suppliers", element: withSuspense(<EntityPage entityKey="suppliers" />) },
       { path: "categories", element: withSuspense(<EntityPage entityKey="categories" />) },
-      { path: "orders", element: withSuspense(<OrdersPage />) },
+      { path: "orders", element: withSuspense(<PurchasesPage />) },
       { path: "income", element: withSuspense(<IncomePage />) },
       { path: "setup", element: <OwnerGate>{withSuspense(<SetupWizard />)}</OwnerGate> },
       { path: "paper-ledger", element: <OwnerGate>{withSuspense(<PaperLedgerPage />)}</OwnerGate> },

@@ -32,6 +32,8 @@ KINDS = {
                   "purchases t LEFT JOIN suppliers p ON p.id=t.supplier_id WHERE t.business_id=? ORDER BY t.id"),
     "expenses": ("t.id, t.created_at, t.category, t.amount, t.method, t.paid_to, t.note, t.reverses_id",
                  "expenses t WHERE t.business_id=? ORDER BY t.id"),
+    "income": ("t.id, t.created_at, t.source, t.amount, t.method, t.note, t.reverses_id",
+               "other_income t WHERE t.business_id=? ORDER BY t.id"),
     "stock-movements": ("t.id, t.created_at, p.name AS product, t.qty, t.reason",
                         "stock_movements t JOIN products p ON p.id=t.product_id WHERE p.business_id=? ORDER BY t.id"),
 }

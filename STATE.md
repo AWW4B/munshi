@@ -132,6 +132,40 @@ mobile data and the Windows firewall are untested.
   money, restore, analytics, schema, ledger and WhatsApp; clicked in Edge: recovery code, passwords, web dashboard
   at 390 px, coded-path screens, discount, damaged return and exchange, ranking, roles.
 
+## Desktop and phone redesign (2026-12-02, from the owner's redesign doc; web paused). Uncommitted, not released.
+- Doc: claude.ai/artifact/Ey7aJM6Z5REgLQj2WsHHBe (tabs Overview, Desktop app, Web, Mobile app). Owner approved the six
+  sample screens and asked to apply the critique. Web waits for app images and clips.
+- Look: `frontend/src/styles/shop.css` replaces the old ledger theme (removed from `global.css`); everything is under
+  `html[data-shop-ui]` or `.login-screen`, so the website is untouched. Shared parts: `lib/format.js` (day-first dates, money
+  minus sign), `lib/status.js` (one stock and payment reading), `components/ui/{DateInput,RangeChips,RowMenu,Bars}.jsx`.
+- Menu in `components/layout/AppLayout.jsx` (`AREAS`; Settings has a side list; `more:` paths belong to an area without a tab).
+  Assistant is a right panel opened from the top bar. Tips show once per screen, then under Help.
+- Server: `services/dashboard.py` (`LOW`, usual day, owed suppliers, waiting orders, 30-day profit), `routers/coreutil.py`
+  (`only=owed|low`, owed first, `summary`), `routers/sales.py` (list totals and amount due), `inventory.py` (receipt number
+  in stock history), `export.py` (other income), `builder.py` (record count), `ai.py` (`reply` in status).
+- Assistant: map and Roman Urdu follow the new names; `agent_help._VIA` says how to reach screens without a tab;
+  `agent_screens.py` presses the new buttons; `check_map` reads the Settings side list and `more:` paths.
+- Phone: `app/mobile/` and `mobile-app/www/`; the dark band stays because the Android app shows white status icons.
+- Checked 2026-12-02 (scratchpad `redesign_ui.js`, Edge): 66 steps passed, no console or server errors: every screen and
+  report tab, sale with discount (Rs. 27), hold and resume, payments, drawer, expenses, orders, designer, user menu, narrow
+  window, ten typed assistant commands carried out on the new screens, 70 job guides, cashier, phone (owner and cashier).
+  All earlier server checks passed again.
+- Added 2026-12-02 on the owner's word: Inter shipped as a font file (`frontend/src/assets/fonts`, `app/mobile/fonts`,
+  `mobile-app/www/fonts`, SIL OFL licence beside them); the assistant on every screen (`.dock-cta`, hint per page from
+  `lib/suggest.js`; `AssistantDock.jsx`); one permanent chat per person (`agent_chat.py`, migration 15: `chats`,
+  `chat_messages`, `chat_archive` gzip logs, `chat_memory` rolling summary). Limit 200 messages, 20 carried over, 20 told word
+  for word, summary refreshed in the background at 30 older messages and at each rotation. Summary writer chosen under Voice:
+  online model (default, stage "summary"), small Qwen2.5-1.5B on this PC (`summary_local.py`, llama.cpp b12903 + 1.1 GB
+  GGUF, pinned fingerprints, needs AVX2) or free rules; each falls back to the next. Context goes to the model only for
+  questions of 8 words or fewer, and last in the prompt, so caching of the fixed part is kept. Checks: `chat_check.py`
+  (rotation, paging, summary, context, settings) and the click-through; the local model, the online summary and the
+  download were NOT run (no real model call, no 1.1 GB download).
+- Not done or not verified: translucent sidebar (solid
+  tint used); phone pull to refresh (tap "Updated"); effect line in the assistant's confirm card; cost shown before online
+  reading; QR first on the web dashboard card; compact product list for hundreds of products; installed app and APK not
+  rebuilt; a real phone; Urdu wording by another speaker. Web items in the doc (header, home, download, docs, support,
+  sign-in, public form title, consoles) are untouched; the public form title is still white on white.
+
 ## Next
 1. Install 0.8.0 on this PC (it still has 0.7.0) and try it on a real shop and phone.
 2. Real-model checks (schema builder, Roman Urdu data answers, cache hit rate, ledger handwriting): need permission

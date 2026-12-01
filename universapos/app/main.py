@@ -127,8 +127,14 @@ async def security_middleware(request: Request, call_next):
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     # don't cache authenticated API responses
-    if request.url.path.startswith("/api/"):
+    path = request.url.path
+    if path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    elif path.startswith(("/assets/", "/media/")):
+        # these file names carry their content: a browser may keep them for a year
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif path == "/sw.js" or response.headers.get("content-type", "").startswith("text/html"):
+        response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
 

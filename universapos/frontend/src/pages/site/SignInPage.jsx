@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { Button } from "../../components/ui/Button";
+import { Link } from "react-router-dom";
 import { SiteShell } from "./SiteShell";
 
-/** The website's way in. Platform accounts live on the online service; older accounts live on the website server. */
+/** The website's way in. Shop owners come first; the platform and the server's administrator are small links. */
 export default function SignInPage() {
   const { status, user, signIn, signOut } = useAuth();
   const navigate = useNavigate();
@@ -34,29 +34,29 @@ export default function SignInPage() {
 
   return (
     <SiteShell title="Sign in">
-      <div className="signin-grid">
-        <section className="card" aria-label="Platform dashboard">
-          <h2>Platform dashboard</h2>
-          <p>For the Project Owner, Developers and Testers: assistant approvals, shop computers, health, requests, errors, cost and platform accounts.</p>
-          <a className="lp-btn lp-btn--navy" href="/cloud/platform">Open the platform dashboard</a>
-        </section>
-        <section className="card" aria-label="Website server console">
-          <h2>Website server console</h2>
-          <p className="muted">For the website server&apos;s administrator: its shop accounts, standalone AI agents and AI use.</p>
-          {error && <div className="error-banner" role="alert"><span>{error}</span></div>}
-          <form onSubmit={submit}>
-            <div className="field-group"><label htmlFor="signin-user">Administrator username</label>
-              <input id="signin-user" maxLength={64} autoComplete="username" required value={form.username} onChange={set("username")} /></div>
-            <div className="field-group"><label htmlFor="signin-pass">Password</label>
-              <input id="signin-pass" maxLength={128} type="password" autoComplete="current-password" required value={form.password} onChange={set("password")} /></div>
-            <Button type="submit" loading={busy}>Sign in</Button>
-          </form>
-        </section>
-        <section className="card" aria-label="Shop owners">
+      <div className="signin">
+        <section className="signin__main" aria-label="Shop owners and staff">
           <h2>Shop owners and staff</h2>
-          <p>Your shop runs on your own computer, and your records stay there. Use the desktop app, or pair a phone under Manage, Phones. Owners can also see live figures here: turn on the web dashboard under Manage, Business.</p>
-          <a className="lp-btn lp-btn--navy" href="/owner">Open the owner dashboard</a>
-          <a className="lp-btn lp-btn--ghost" href="/download">Get the app</a>
+          <p>Your shop runs on your own computer, and your records stay there. Use the desktop app, or pair a phone under Settings, then Phones.
+            Owners can also see live figures here: turn on the web dashboard under Settings, then Business.</p>
+          <Link className="s-btn s-btn--big" to="/owner">Open the owner dashboard</Link>
+          <Link className="s-link" to="/download">Get the app</Link>
+        </section>
+
+        <section className="signin__small" aria-label="Platform and server">
+          <p>For the Project Owner, developers and testers: <a href="/cloud/platform">the platform dashboard</a>.</p>
+          <details>
+            <summary>Website server administrator</summary>
+            <p>Its shop accounts, standalone AI agents and AI use.</p>
+            {error && <p className="alert" role="alert">{error}</p>}
+            <form onSubmit={submit}>
+              <div className="field"><label htmlFor="signin-user">Administrator username</label>
+                <input id="signin-user" maxLength={64} autoComplete="username" required value={form.username} onChange={set("username")} /></div>
+              <div className="field"><label htmlFor="signin-pass">Password</label>
+                <input id="signin-pass" maxLength={128} type="password" autoComplete="current-password" required value={form.password} onChange={set("password")} /></div>
+              <button type="submit" className="s-btn" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+            </form>
+          </details>
         </section>
       </div>
     </SiteShell>

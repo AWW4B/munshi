@@ -6,6 +6,9 @@ import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { formatCell, formatDateTime } from "../../lib/format";
 import { RecordFormDialog } from "./RecordFormDialog";
+import { showValue } from "./show";
+
+const DID = { create: "Created", update: "Changed", archive: "Removed", restore: "Brought back", import: "Imported" };
 
 /** Read-only record view with links to related records and a change history. */
 export default function RecordDetailPage() {
@@ -29,11 +32,15 @@ export default function RecordDetailPage() {
   const record = recordQuery.data;
   const table = tableQuery.data;
 
+  // the first two values name the record: "Ali · Fan motor"
+  const name = (table.fields ?? []).slice(0, 2)
+    .map((field) => formatCell(record[field.col_name])).filter(Boolean).join(" · ");
+
   return (
     <>
+      <div><Link to={`/lists/${tname}`}>‹ {table.name}</Link></div>
       <div className="page-head">
-        <Link to={`/lists/${tname}`}>‹ {table.name}</Link>
-        <h2 className="grow">Record #{record.id}</h2>
+        <h2 className="grow">{name || `Record ${record.id}`}</h2>
         <Button onClick={() => setEditing(true)}>Edit</Button>
       </div>
 
@@ -59,7 +66,7 @@ export default function RecordDetailPage() {
                   </a>
                 )
               ) : (
-                formatCell(record[field.col_name])
+                showValue(field, record[field.col_name])
               )}
             </div>
           </div>
@@ -104,9 +111,8 @@ export default function RecordDetailPage() {
             return (
               <div key={entry.id} className="detail-row">
                 <div>
-                  <span className="tag">{entry.action}</span>{" "}
-                  <span className="muted">
-                    {formatDateTime(entry.when)} · {entry.by ?? "system"}
+                  <span>
+                    {DID[entry.action] ?? entry.action} by {entry.by ?? "the system"}, {formatDateTime(entry.when)}
                   </span>
                   {changes.length > 0 && (
                     <div className="muted" style={{ fontSize: "0.85em" }}>

@@ -978,6 +978,22 @@ MIGRATIONS.append((14, [
 ]))
 
 
+# One permanent chat per person: live messages, compressed logs of older chats, and the rolling summary. Additive.
+MIGRATIONS.append((15, [
+    "CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "user_id INTEGER NOT NULL, started_at REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, tool TEXT DEFAULT '', at REAL NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS ix_chat_messages_user ON chat_messages(business_id, user_id, id)",
+    "CREATE TABLE IF NOT EXISTS chat_archive (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, first_id INTEGER NOT NULL, last_id INTEGER NOT NULL, "
+    "messages INTEGER NOT NULL, started_at REAL, ended_at REAL, log BLOB NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS ix_chat_archive_user ON chat_archive(business_id, user_id, id)",
+    "CREATE TABLE IF NOT EXISTS chat_memory (business_id INTEGER NOT NULL, user_id INTEGER NOT NULL, upto INTEGER NOT NULL DEFAULT 0, "
+    "summary TEXT NOT NULL DEFAULT '', PRIMARY KEY (business_id, user_id))",
+]))
+
+
 def init_db():
     conn = connect()
     try:

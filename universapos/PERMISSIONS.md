@@ -135,6 +135,11 @@ A "yes" can still be limited inside the action (a cashier gives no discount and 
 | `POST /api/ai/access/request` | no | no |
 | `POST /api/ai/operated` | yes | yes |
 | `POST /api/ai/confirm` | yes | yes |
+| `GET /api/ai/chat` | yes | yes |
+| `POST /api/ai/chat/note` | yes | yes |
+| `GET /api/ai/memory` | yes | yes |
+| `POST /api/ai/memory` | no | no |
+| `POST /api/ai/memory/install` | no | no |
 | `POST /api/ai/ask` | yes | yes |
 | `POST /api/ai/key` | no | no |
 | `GET /api/ai/analytics` | no | no |

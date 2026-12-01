@@ -36,6 +36,13 @@ export default function SetupWizard() {
     }
   };
 
+  // finishing the earlier steps counts as setup done when one of these is chosen
+  const leave = async (to) => {
+    if (STEPS.slice(0, 3).every(([key]) => done.includes(key))) await complete("finish");
+    else sessionStorage.setItem("upos_setup_later", "1");
+    navigate(to);
+  };
+
   return (
     <>
       <div className="page-head">
@@ -55,16 +62,21 @@ export default function SetupWizard() {
         {step === "data" && (
           <>
             <p>The app already keeps products, customers, suppliers, sales, purchases and money. Most shops need nothing more.</p>
-            <p>To keep something else, such as repairs or deliveries, make your own list under Manage, Lists, or describe it there to the assistant. You can do this at any time.</p>
+            <p>To keep something else, such as repairs or deliveries, make your own list under Settings, Lists, or describe it there to the assistant. You can do this at any time.</p>
             <Button onClick={() => complete("data")}>Use the standard records</Button>{" "}
             <Button variant="ghost" onClick={async () => { await complete("data"); navigate("/builder"); }}>Make my own list now</Button>
           </>
         )}
         {step === "finish" && (
           <>
-            <p>Next: add products under Stock, add staff under Manage, and make your first backup under Manage, Backup &amp; data.</p>
+            <p>Your shop is ready. What next?</p>
+            <div className="table-actions">
+              <Button onClick={() => leave("/products")}>Add products</Button>
+              <Button variant="ghost" onClick={() => leave("/users")}>Add staff</Button>
+              <Button variant="ghost" onClick={() => leave("/backups")}>Back up now</Button>
+            </div>
             {STEPS.slice(0, 3).some(([key]) => !done.includes(key)) && <p className="muted">Complete the earlier steps first.</p>}
-            <Button disabled={STEPS.slice(0, 3).some(([key]) => !done.includes(key))} onClick={() => complete("finish")}>Finish setup</Button>
+            <Button variant="ghost" disabled={STEPS.slice(0, 3).some(([key]) => !done.includes(key))} onClick={() => complete("finish")}>Finish setup</Button>
           </>
         )}
       </div>

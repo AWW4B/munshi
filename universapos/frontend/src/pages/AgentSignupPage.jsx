@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SiteFooter, SiteHeader } from "../components/site/SiteParts";
 import { Link } from "react-router-dom";
 import { endpoints } from "../api/endpoints";
 
@@ -19,7 +20,7 @@ const I = ({ size = 18, children }) => (
  * the agent app can sign in and use the platform's AI key, and so the platform
  * admin can see the agent and its usage.
  */
-export default function AgentSignupPage() {
+function AgentSignupPageBody() {
   const [form, setForm] = useState({
     name: "", username: "", password: "", confirm: "", email: "",
   });
@@ -458,4 +459,8 @@ export default function AgentSignupPage() {
       </div>
     </div>
   );
+}
+
+export default function AgentSignupPage() {
+  return (<div className="site"><SiteHeader /><div style={{ paddingTop: 72 }}><AgentSignupPageBody /></div><SiteFooter /></div>);
 }

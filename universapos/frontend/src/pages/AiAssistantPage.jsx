@@ -12,6 +12,7 @@ import { lastPage } from "../components/assistant/AssistantDock";
 import { readHistory, writeHistory } from "../lib/assistantHistory";
 import { Button } from "../components/ui/Button";
 import { Spinner } from "../components/ui/Feedback";
+import { LOCAL_SHOP } from "../lib/site";
 
 /**
  * AI Assistant — ask questions about this shop's data in English,
@@ -20,18 +21,15 @@ import { Spinner } from "../components/ui/Feedback";
  * business and runs read-only SQL only.
  */
 
-const SAMPLES = [
-  "آج کی فروخت کتنی ہے؟",
-  "aaj ki sale kitni hai?",
-  "سب سے زیادہ فروخت والا پروڈکٹ کون سا ہے؟",
-  "kam stock wale products dikhao",
-  "اسٹاک ختم ہونے والے پروڈکٹس",
-  "Which customers still owe money?",
-];
+// examples in the language the person chose for replies
+const SAMPLES = {
+  en: ["What are today's sales?", "Which products are running low?", "Which customers still owe money?"],
+  roman_ur: ["aaj ki sale kitni hai?", "kam stock wale products dikhao", "kis gahak ka udhaar baqi hai?"],
+};
 
 
 /** The assistant. `docked` is the small panel available on every screen. */
-export default function AiAssistantPage({ docked = false, autoListen = false }) {
+export default function AiAssistantPage({ docked = false, autoListen = false, starter = "" }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -61,6 +59,30 @@ export default function AiAssistantPage({ docked = false, autoListen = false }) 
 
   const loadStatus = () => endpoints.aiStatus().then(setStatus).catch(() => setStatus(null));
   useEffect(() => { loadStatus(); }, []);
+
+  // One chat for good: what is kept on the shop computer is the truth, and older messages are one press away.
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    endpoints.aiChat().then((chat) => {
+      const kept = chat.messages.map(({ id, role, text }) => ({ id, role, text }));
+      if (kept.length) { writeHistory(user?.id, kept); setShown(kept); }
+      setMore(chat.more);
+    }, () => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  async function loadEarlier() {
+    const first = msgs.find((m) => m.id);
+    if (!first) return;
+    try {
+      const chat = await endpoints.aiChat(first.id);
+      const older = chat.messages.map(({ id, role, text }) => ({ id, role, text }));
+      setShown((current) => [...older, ...current]);
+      setMore(chat.more);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+  // a question handed over from the call to action on another screen
+  useEffect(() => { if (starter) ask(starter); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Token/cost usage summary (owners + super admin only; others get 403).
   const [usage, setUsage] = useState(null);
@@ -106,6 +128,7 @@ export default function AiAssistantPage({ docked = false, autoListen = false }) 
     }
     endpoints.aiOperated(ok).catch(() => {});
     const text = ok ? res.done_text : `${res.failed_text} ${reason}`;
+    endpoints.aiChatNote(ok ? "ai" : "err", text, ok).catch(() => {});
     setMsgs((m) => [...m, { role: ok ? "ai" : "err", text }]);
     if (ok) toast.success(text);
     else toast.error(text);
@@ -307,21 +330,25 @@ export default function AiAssistantPage({ docked = false, autoListen = false }) 
       )}
       {docked && <span className={"ai-status ai-status--" + badge.tone} role="status">
         <span className="ai-status__dot" aria-hidden="true" />{badge.text}</span>}
-      {docked && status && !status.enabled && (
-        <p className="muted" role="status">
-          {status.reason}
-        </p>
-      )}
-
-      {!docked && status && !status.enabled && (
-        <div className="ai-banner ai-banner--danger" role="alert">
-          <span className="ai-banner__mark" aria-hidden="true">!</span>
-          <div className="ai-banner__body">
-            <strong>{status.access === "offline" ? "Questions are unavailable." : "The assistant is unavailable."}</strong>{" "}
-            {status.reason || "The optional pos-ai package is missing."}{" "}
-            {status.access === "offline" && "Typed commands still work if your business was already approved."}
+      {status?.access && !status.enabled && (
+        <div className="ai-setup" role="status">
+          <p>
+            {status.access === "offline"
+              ? "Assistant is offline. Selling still works, and typed commands work if your business was approved."
+              : status.reason}
+          </p>
+          <div className="ai-setup__row">
+            {isOwner && ["not_requested", "denied", "revoked"].includes(status.access) && (
+              <Button variant="primary" size="sm" onClick={requestAccess} disabled={requesting}>
+                {requesting ? <Spinner size={14} /> : "Request access"}
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={loadStatus}>Check again</Button>
           </div>
         </div>
+      )}
+      {!status?.access && status && !status.enabled && (
+        <p className="muted" role="status">{status.reason || "The assistant is unavailable."}</p>
       )}
 
       {status?.enabled && !status.key_set && (
@@ -336,20 +363,7 @@ export default function AiAssistantPage({ docked = false, autoListen = false }) 
         </div>
       )}
 
-      {!docked && status?.access && !status.enabled && (
-        <div className="ai-setup">
-          <div className="ai-setup__row">
-            {isOwner && ["not_requested", "denied", "revoked"].includes(status.access) && (
-              <Button variant="primary" size="sm" onClick={requestAccess} disabled={requesting}>
-                {requesting ? <Spinner size={14} /> : "Request access"}
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" onClick={loadStatus}>Check again</Button>
-          </div>
-        </div>
-      )}
-
-      {!docked && usage?.totals && (
+      {!docked && !LOCAL_SHOP && usage?.totals && (
         <div className="ai-usage">
           <strong>
             {user?.role === "superadmin"
@@ -390,12 +404,10 @@ export default function AiAssistantPage({ docked = false, autoListen = false }) 
       )}
 
       <div className="ai-messages" ref={scrollRef} aria-live="polite">
+        {more && <button type="button" className="link-btn ai-earlier" onClick={loadEarlier}>Earlier messages</button>}
         {msgs.length === 0 && (
           <div className="ai-empty">
-            <div className="ai-empty__title">Ask anything about your shop</div>
-            <p className="ai-empty__text">
-              Sales, stock, customers, expenses - in English, Urdu or Roman Urdu.
-            </p>
+            <p className="ai-empty__text">Ask about sales, stock, customers or expenses.</p>
           </div>
         )}
         {msgs.map((m, i) =>
@@ -438,7 +450,7 @@ export default function AiAssistantPage({ docked = false, autoListen = false }) 
       <div className="ai-composer">
         {voiceOpen && <VoiceSettings onChange={loadStatus} />}
         {!docked && <div className="ai-chips" aria-label="Sample questions">
-          {SAMPLES.map((s) => (
+          {(SAMPLES[status?.reply] ?? SAMPLES.roman_ur).map((s) => (
             <button key={s} type="button" className="ai-chip" dir="auto"
               disabled={!ready || busy} onClick={() => ask(s)}>{s}</button>
           ))}
