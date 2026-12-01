@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Button } from "../components/ui/Button";
 import { RecoverForm } from "../components/RecoverForm";
@@ -136,14 +136,6 @@ export default function LoginPage() {
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForgot(true)}>Forgot password?</button>
           </p>
         )}
-        {!LOCAL_SHOP && (
-          <p className="muted login-card__hint">
-            New shop? <Link to="/signup">Create your shop</Link>
-          </p>
-        )}
-        <p className="muted login-card__hint login-card__hint--tiny">
-          <a href={`${SITE}/agent/signup`}>AI Agent customers</a> sign in from the agent app.
-        </p>
       </div>
     </div>
   );
