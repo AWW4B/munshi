@@ -14,7 +14,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Installer: `bash universapos/build-server.sh`, then `cd desktop-app && npx tauri build` (stop the running app first).
   New version: raise it in `desktop-app/src-tauri/tauri.conf.json` and `app_map.APP_VERSION`.
 - Modules: commit on `main`, then `python tools/modules.py sync`; never `git merge` a module branch.
-- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.7.1; older versions keep notes, not files). Website https://munshipos.duckdns.org
+- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.8.0; older versions keep notes, not files). Website https://munshipos.duckdns.org
 - Server: `ssh -i "C:\Users\allai\Documents\ssh-key-2026-11-17.key" ubuntu@137.23.39.255`; services `universapos`
   (website), `upos-cloud` (:8700), `caddy`; scripts and runbook in `deploy/`.
 
@@ -100,7 +100,13 @@ Fix: a computer that paired a phone while offline now registers with the online 
 registration, other network through relay, relay down message, back offline: all passed. Real phone, real Wi-Fi,
 mobile data and the Windows firewall are untested.
 
-## Hardening and agent work (2026-12-01, `TASKS_2.md`). Uncommitted, not released, not deployed.
+## Hardening and agent work (2026-12-01, `TASKS_2.md`). Released and deployed in 0.8.0.
+- Plain-word knowledge: `app_map.py` `ABOUT` (every screen), `CONCEPTS` (common words), `NOTES` (what each job
+  changes), Roman Urdu in `roman_text.py`; the map check fails if a screen or job has none. Asked through the
+  assistant with no model: 28 screens, 62 word questions, 70 jobs. Urdu wording not checked by another speaker.
+- Live checks after release: coded and plain paths answer, oversized sign-in refused, `/owner` shows its message for
+  an unknown shop, website pages without errors, database at migration 14 and sound, no server errors, services
+  active (website 58 MB, online service 46 MB). Data copy before release: `~/data-before-0.8.0.tar.gz` on the server.
 - Limits: username 64, password 128, request bodies 1 MB (sign-in 8 KB, online service 16 KB). Strangers get no
   shop names, API description or account state.
 - Coded paths: screens ask `/q/<12 characters>/…` (`app/pathcodes.py`, `vite.config.js`); plain paths still work.
@@ -120,17 +126,16 @@ mobile data and the Windows firewall are untested.
 - Online ledger reader: `/api/ledger/pages/{id}/read-online`, model `gpt-4.1-mini` (falls back to `gpt-4o-mini`).
 - Smaller: void records money handed back and voids its returns; damaged returns; return and exchange; product
   description and customer discount (migration 14); product ranking; cashier sees own expenses.
-- Release needs the website, the online service (`cloud/`) and the desktop app together: an older app does not
-  answer the web dashboard, an older service refuses the picture reader.
+- A desktop app older than 0.8.0 does not answer the web dashboard.
 - Checked (scratchpad scripts, all passed, one known false positive in `urdu_check`): permissions, isolation, roles,
   coded paths, memory (stand-in model), recovery, online reader (local service, stand-in provider), concurrency,
   money, restore, analytics, schema, ledger and WhatsApp; clicked in Edge: recovery code, passwords, web dashboard
   at 390 px, coded-path screens, discount, damaged return and exchange, ranking, roles.
 
 ## Next
-1. Owner: say when to commit and release (website, online service and desktop together).
+1. Install 0.8.0 on this PC (it still has 0.7.0) and try it on a real shop and phone.
 2. Real-model checks (schema builder, Roman Urdu data answers, cache hit rate, ledger handwriting): need permission
-for a test shop on the live service and more calls. 3. Real shop, real phone, real WhatsApp account.
+for a test shop on the live service and more calls. 3. Real WhatsApp account.
 
 ## Blocked / deadlines
 - `gpt-4o-mini-tts` stops 2027-01-06, `gpt-4o-mini` 2027-01-14, `gpt-4o-mini-transcribe` 2027-02-26. The OpenAI
@@ -145,7 +150,7 @@ for a test shop on the live service and more calls. 3. Real shop, real phone, re
 - Android on a real phone: QR scan with the camera, same Wi-Fi, mobile data, speech; result tables on the phone.
 - Windows firewall prompt; installer on another PC; minimum Windows version (1809+ is from component requirements).
 - Installed desktop app and installer with the 2026-11-29 changes; migration 10 on a real shop's database.
-- The web dashboard through the live server; `gpt-4.1-mini` allowed for this OpenAI project; whether the model
+- 0.8.0 installer and APK not installed or opened; the web dashboard with a real shop through the live server; `gpt-4.1-mini` allowed for this OpenAI project; whether the model
   service accepts `prompt_cache_key` through the proxy (standard parameter, not sent to the real service yet).
 - Core 2 Duo / 2 GB speed (measured here: server 49 MB, app with web view 368 MB, online service 50 MB).
 - Unplugged-network run; printing on paper; platform sign-in on the live server.
