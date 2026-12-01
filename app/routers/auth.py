@@ -17,6 +17,7 @@ from ..routers.deps import current_user
 from ..audit import log as audit_log
 
 from ..db import connect, get_setting, set_setting, tx
+from .. import accounts, cloud
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -160,6 +161,21 @@ def public_shops():
         conn.close()
 
 
+def _adopt(conn, found: dict) -> None:
+    """Set an owner account up on this computer: the shop (empty) and its Business Owner, with the password hash the online service kept."""
+    from ..db import shop_now, set_setting, tx
+    with tx(conn):
+        role = conn.execute("SELECT id FROM roles WHERE name='business_owner'").fetchone()
+        business = conn.execute("INSERT INTO businesses(name, is_active, created_at) VALUES(?,1,?)",
+                                (found["business_name"] or "My shop", shop_now())).lastrowid
+        set_setting(conn, f"tenant:{business}:shop_name", found["business_name"] or "My shop")
+        user = conn.execute(
+            "INSERT INTO users(username, password_hash, display_name, role_id, is_active, business_id, created_at) VALUES(?,?,?,?,1,?,?)",
+            (found["username"], found["hash"], found["display_name"] or found["username"], role["id"], business, shop_now())).lastrowid
+        set_setting(conn, f"tenant:{business}:cloud_owner_hash", found["hash"])
+        audit_log(conn, user, "create", "business", business, {"name": found["business_name"], "source": "online account"})
+
+
 @router.post("/login")
 def login(request: Request, response: Response,
           payload: dict = Body(...)):
@@ -188,6 +204,17 @@ def login(request: Request, response: Response,
             params.append(business_id)
         users = conn.execute(sql, params).fetchall()
 
+        # A new computer with no shop yet: an owner account made elsewhere can sign in here once the online service knows it.
+        if not users and os.environ.get("POS_LOCAL") and not conn.execute("SELECT 1 FROM businesses WHERE id<>1").fetchone():
+            try:
+                found = accounts.pull(username, password)
+            except cloud.Offline:
+                raise HTTPException(503, "This computer has no shop yet. Signing in with an existing account needs internet "
+                                         "this first time. No internet? Create a new shop here instead.")
+            if found:
+                _adopt(conn, found)
+                users = conn.execute(sql, params).fetchall()
+
         # Nothing is said about who exists until the password is right. The same work is done for an unknown
         # name, so the time taken says nothing either.
         if not users:
@@ -214,6 +241,8 @@ def login(request: Request, response: Response,
         user = open_shops[0]
         role = roles[user["id"]]
         record_login_success(key)
+        if role and role["name"] == "business_owner":
+            accounts.push(user["id"])
         token = create_session(user["id"])
         # session cookie for the browser: HttpOnly (no JS access),
         # SameSite=Lax (CSRF protection), Secure whenever we're on HTTPS
@@ -293,6 +322,7 @@ def signup(request: Request, response: Response, payload: dict = Body(...)):
                       user_cur.lastrowid,
                       {"username": username, "role": "business_owner", "source": "signup"})
         set_setting(conn, _code_setting(business_id), stored)
+        accounts.push(user_cur.lastrowid)
         token = create_session(user_cur.lastrowid)
         response.set_cookie(
             COOKIE_NAME, token, max_age=SESSION_DAYS * 86400, path="/",

@@ -256,11 +256,6 @@ export const endpoints = {
     fd.append("file", file);
     return api.post("/api/setup/package/restore", fd);
   },
-  firstImport: (file) => {
-    const fd = new FormData();
-    fd.append("file", file);
-    return api.post("/api/setup/package/first-import", fd);
-  },
   packageUrl: "/api/setup/package",
 
   // ---- builder field settings (per-field permissions / workflows) ------------------
