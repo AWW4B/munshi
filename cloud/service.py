@@ -786,6 +786,61 @@ def computers() -> list:
              "last_seen": r["last_seen"]} for r in rows]
 
 
+# ---------------------------------------------------------------- shop sign-in identity
+# Only what sign-in needs: the username, the business name and the password HASH of a Business Owner, so the same account can
+# sign in on a new computer. Never the password, and no shop records. Kept in dev_settings (no new table).
+def _owner_key(username: str) -> str:
+    return "owner:" + username.strip().lower()[:64]
+
+
+def _hash_ok(stored: str) -> bool:
+    parts = stored.split("$")
+    try:
+        return len(parts) == 4 and parts[0] == "pbkdf2" and 100_000 <= int(parts[1]) <= 1_000_000 and len(bytes.fromhex(parts[2])) == 16 and len(bytes.fromhex(parts[3])) == 32
+    except ValueError:
+        return False
+
+
+def _owner_password_ok(password: str, stored: str) -> bool:
+    _, iterations, salt, digest = stored.split("$")
+    return secrets.compare_digest(hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(iterations)).hex(), digest)
+
+
+@app.post("/cloud/v1/accounts/register")
+def owner_register(request: Request, payload: dict = Body(...)):
+    """A shop computer says: this Business Owner exists. A new name is accepted; a known one only changes if the caller
+    knows the hash it had before (so nobody can take over a name)."""
+    _json_only(request)
+    limit(f"acct:{request.client.host}", 30, 3600)
+    username = str(payload.get("username") or "").strip()[:64]
+    stored, previous = str(payload.get("hash") or ""), str(payload.get("previous_hash") or "")
+    if not username or not _hash_ok(stored):
+        raise HTTPException(400, "Not a valid account.")
+    key = _owner_key(username)
+    known = setting(key)
+    if known and json.loads(known)["hash"] not in (stored, previous):
+        raise HTTPException(409, "That username is already used.")
+    record = {"username": username, "hash": stored, "business": str(payload.get("business_name") or "")[:120],
+              "display_name": str(payload.get("display_name") or username)[:120]}
+    with store.core.tx() as db:
+        put_setting(db, key, json.dumps(record))
+    return {"ok": True}
+
+
+@app.post("/cloud/v1/accounts/login")
+def owner_login(request: Request, payload: dict = Body(...)):
+    """Right username and password: hand back what a new computer needs to set the account up."""
+    _json_only(request)
+    username, password = str(payload.get("username") or "").strip()[:64], str(payload.get("password") or "")[:1024]
+    limit(f"acctlogin:{request.client.host}", 10, 300)
+    limit(f"acctuser:{username.lower()}", 10, 900)
+    known = setting(_owner_key(username))
+    record = json.loads(known) if known else None
+    if not record or not _owner_password_ok(password, record["hash"]):
+        raise HTTPException(401, "Wrong username or password.")
+    return {"username": record["username"], "hash": record["hash"], "business_name": record["business"], "display_name": record["display_name"]}
+
+
 # A message from the Support page: kept as lines in a file the platform team reads. Not a database table.
 SUPPORT_FILE = os.path.join(os.environ.get("STATE_DIRECTORY") or os.environ.get("UPOS_DEV_DIR") or os.path.dirname(os.path.abspath(__file__)), "support.jsonl")
 

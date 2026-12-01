@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Button } from "../components/ui/Button";
 import { RecoverForm } from "../components/RecoverForm";
@@ -37,7 +37,6 @@ export default function LoginPage() {
 
   if (status === "loading") return <Spinner label="Starting…" />;
   if (status === "authenticated") return <Navigate to={redirectTo} replace />;
-  if (noShopYet) return <Navigate to="/signup" replace />;
   if (forgot) return <RecoverForm onClose={() => setForgot(false)} />;
 
   const handleSubmit = async (event) => {
@@ -131,6 +130,11 @@ export default function LoginPage() {
             Sign in
           </Button>
         </form>
+        {noShopYet && (
+          <p className="muted login-card__hint">
+            No account yet? <Link to="/signup">Create your shop</Link>
+          </p>
+        )}
         {LOCAL_SHOP && (
           <p className="login-card__hint">
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForgot(true)}>Forgot password?</button>

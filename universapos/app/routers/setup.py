@@ -209,18 +209,3 @@ async def restore_package(file: UploadFile = File(...),
         pass
     return {"ok": True, "files_restored": restored_files,
             "safety_backup": safety, "restart_required": True}
-
-
-@router.post("/package/first-import")
-async def first_import(file: UploadFile = File(...)):
-    """First launch of the Shop PC only: bring in a shop file instead of creating a new shop. Refused once a shop exists."""
-    if not os.environ.get("POS_LOCAL"):
-        raise HTTPException(404, "Not found")
-    conn = connect()
-    try:
-        if conn.execute("SELECT 1 FROM businesses WHERE id<>1 LIMIT 1").fetchone():
-            raise HTTPException(409, "This computer already has a shop.")
-    finally:
-        conn.close()
-    restored_files, _ = await _install_package(file)
-    return {"ok": True, "files_restored": restored_files}

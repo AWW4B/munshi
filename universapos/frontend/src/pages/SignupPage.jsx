@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { api } from "../api/client";
-import { endpoints } from "../api/endpoints";
+import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { RecoveryCode } from "../components/RecoveryCode";
 
@@ -10,20 +10,6 @@ export default function SignupPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
-
-  const picker = useRef(null);
-  const importFile = async (file) => {
-    if (!file) return;
-    setError("");
-    setSubmitting(true);
-    try {
-      await endpoints.firstImport(file);
-      window.location.assign("/login");
-    } catch (err) {
-      setError(err.message);
-      setSubmitting(false);
-    }
-  };
 
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
 
@@ -83,11 +69,8 @@ export default function SignupPage() {
             Create my shop
           </Button>
         </form>
-        <p className="login-card__hint">
-          <input ref={picker} type="file" accept=".zip" hidden onChange={(e) => importFile(e.target.files[0])} />
-          <button type="button" className="btn btn--ghost" disabled={submitting} onClick={() => picker.current?.click()}>
-            I have a shop file
-          </button>
+        <p className="muted login-card__hint">
+          Already have an account? <Link to="/login">Sign in</Link>
         </p>
       </div>
     </div>
