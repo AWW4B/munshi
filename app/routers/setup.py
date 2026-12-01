@@ -145,10 +145,8 @@ def export_package(user=Depends(backup_admin), conn=Depends(get_db)):
                  f'attachment; filename="universapos-package-{stamp}.zip"'})
 
 
-@router.post("/package/restore")
-async def restore_package(file: UploadFile = File(...),
-                          user=Depends(backup_admin)):
-    """Stream, validate and stage a global package before atomic DB recovery."""
+async def _install_package(file: UploadFile):
+    """Stream, validate and stage a package, then replace the database. Returns (files restored, safety copy name)."""
     if BACKEND != "sqlite":
         raise HTTPException(400, "Package restore is only available for SQLite.")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -181,7 +179,7 @@ async def restore_package(file: UploadFile = File(...),
         for staged, destination in destinations:
             destination.parent.mkdir(parents=True, exist_ok=True)
             os.replace(staged, destination)
-        restored_files = len(destinations)
+        return len(destinations), safety
     except HTTPException:
         raise
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
@@ -190,6 +188,12 @@ async def restore_package(file: UploadFile = File(...),
         await file.close()
         temporary.cleanup()
 
+
+@router.post("/package/restore")
+async def restore_package(file: UploadFile = File(...),
+                          user=Depends(backup_admin)):
+    """Stream, validate and stage a global package before atomic DB recovery."""
+    restored_files, safety = await _install_package(file)
     # Audit the restored (new) database. A logging failure must not invite a
     # second restore attempt after the atomic replacement already succeeded.
     try:
@@ -205,3 +209,18 @@ async def restore_package(file: UploadFile = File(...),
         pass
     return {"ok": True, "files_restored": restored_files,
             "safety_backup": safety, "restart_required": True}
+
+
+@router.post("/package/first-import")
+async def first_import(file: UploadFile = File(...)):
+    """First launch of the Shop PC only: bring in a shop file instead of creating a new shop. Refused once a shop exists."""
+    if not os.environ.get("POS_LOCAL"):
+        raise HTTPException(404, "Not found")
+    conn = connect()
+    try:
+        if conn.execute("SELECT 1 FROM businesses WHERE id<>1 LIMIT 1").fetchone():
+            raise HTTPException(409, "This computer already has a shop.")
+    finally:
+        conn.close()
+    restored_files, _ = await _install_package(file)
+    return {"ok": True, "files_restored": restored_files}
