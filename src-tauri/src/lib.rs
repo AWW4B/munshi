@@ -86,7 +86,7 @@ pub fn run() {
       let app = ctx.app_handle().clone();
       std::thread::spawn(move || {
         let path = req.uri().path().to_string();
-        responder.respond(if path.starts_with("/api/") {
+        responder.respond(if (path.starts_with("/api/") || path.starts_with("/q/")) {
           forward(&app.state::<Shop>(), &app.state::<Session>(), req)
         // Only pages are served here; a stray POST must fail rather than "succeed" with HTML.
         } else if req.method() != http::Method::GET {
