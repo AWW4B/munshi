@@ -60,6 +60,7 @@ GLOSSARY_PATH = BASE_DIR / "urdu_glossary.json"
 STT_MODEL = os.getenv("POS_AI_STT_MODEL", "gpt-transcribe")
 TTS_MODEL = os.getenv("POS_AI_TTS_MODEL", "gpt-realtime-2.1-mini")
 TTS_VOICE = os.getenv("POS_AI_TTS_VOICE", "marin")
+LLM_TIMEOUT_S = float(os.getenv("POS_AI_LLM_TIMEOUT", "20"))
 MAX_AUDIO_BYTES = int(os.getenv("POS_AI_MAX_AUDIO_MB", "25")) * 1024 * 1024
 MAX_QUESTION_CHARS = int(os.getenv("POS_AI_MAX_QUESTION_CHARS", "4000"))
 
@@ -72,7 +73,7 @@ DOCS_CACHE_MAX_ENTRIES = int(os.getenv("POS_AI_DOCS_CACHE_MAX_ENTRIES", "8"))
 HIDDEN_TABLES = {
     "schema_migrations", "sessions", "sqlite_sequence", "sqlite_stat1",
     "backups", "counters", "ext_connections", "ext_tables", "recycle_bin",
-    "settings", "users", "roles", "audit_log", "secrets", "credentials",
+    "settings", "users", "roles", "audit_log", "secrets", "credentials", "agent_memory",
 }
 HIDDEN_COLUMNS = {
     "password", "password_hash", "token", "hash", "secret", "secret_key",
