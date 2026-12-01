@@ -4,23 +4,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Universal POS System: platform</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 900px; padding: 24px 16px; color: #0b0d1f; background: #fff; }
-  h1 { font-size: 22px; }
-  label { display: block; margin: 10px 0 4px; }
-  input, select { padding: 8px; width: 260px; max-width: 100%; }
-  button { padding: 7px 14px; margin: 2px; cursor: pointer; }
+  :root { --navy: #0e1729; --rose: #c4004a; --line: #e3e6ee; --soft: #f6f7fb; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; color: var(--navy); background: var(--soft); }
+  header { background: var(--navy); color: #fff; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 12px 20px; }
+  header strong { margin-inline-end: auto; font-size: 17px; }
+  header a { color: #fff; text-decoration: none; font-size: 14px; }
+  header a:hover { text-decoration: underline; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  #jump { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
+  #jump a { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--navy); text-decoration: none; }
+  section section, #businesses, #people, #team, #login { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 14px; }
+  #login { max-width: 360px; }
+  label { display: block; margin: 10px 0 4px; font-size: 14px; }
+  input, select { padding: 9px; width: 260px; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  button { padding: 8px 14px; margin: 2px; cursor: pointer; border: 1px solid var(--navy); background: #fff; color: var(--navy); border-radius: 8px; }
+  form button { background: var(--navy); color: #fff; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
+  th, td { text-align: start; padding: 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; font-size: 14px; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #566079; }
   .scroll { overflow-x: auto; }
-  tr.branch td { color: #4a5266; font-size: 14px; }
+  tr.branch td { color: #4a5266; }
   tr.branch td:first-child { padding-inline-start: 28px; }
-  [role=alert] { color: #a3002f; }
-  h2 { font-size: 18px; margin-top: 28px; }
-  .scroll td, .scroll th { font-size: 14px; }
-  fieldset { border: 1px solid #ddd; margin: 8px 0; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
   fieldset label { display: inline-block; margin: 4px 12px 4px 0; }
+  input[type=checkbox] { width: auto; }
+  [role=alert] { color: var(--rose); }
 </style>
-<h1>Universal POS System: platform</h1>
+<header><strong>Universal POS System</strong><a href="/">Home</a><a href="/download">Download</a><a href="/guides">Docs</a><a href="/signin">Sign in</a></header>
+<main>
+<h1>Platform dashboard</h1>
 <p id="message" role="alert"></p>
 <form id="login" hidden>
   <label for="username">Username</label><input id="username" autocomplete="username" required>
@@ -29,8 +44,9 @@
 </form>
 <section id="board" hidden>
   <p><span id="who"></span> <button id="refresh">Refresh</button> <button id="logout">Sign out</button></p>
+  <nav id="jump" aria-label="Sections"></nav>
   <div id="overview"></div>
-  <div class="scroll" id="businesses"><table>
+  <div class="scroll" id="businesses"><h2>Businesses and access</h2><table>
     <thead><tr><th>Business and shops</th><th>Assistant access</th><th>AI calls</th><th>Tokens in / out</th><th>Cost (USD)</th><th>Decide (whole business)</th></tr></thead>
     <tbody id="shops"></tbody>
   </table></div>
@@ -51,5 +67,6 @@
     </form>
   </div>
 </section>
+</main>
 <script src="platform.js"></script>
 </html>
