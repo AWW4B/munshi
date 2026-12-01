@@ -210,3 +210,10 @@ for a test shop on the live service and more calls. 3. Real WhatsApp account.
 - Server backups: `/home/ubuntu/universapos-before-0.2.0-20261127.tar.gz` (holds the old `DEV` shop),
   `/home/ubuntu/upos-cloud-before-0.3.0.tar.gz`. Do not deploy the current website build over the old server version.
 - The earlier project is in the private repository `AWW4B/munshi-archive`.
+
+## Website redesign deployed (2026-12-02)
+- New website (header, home with real pictures and a short clip, download, docs, support, sign-in, owner, public form, AI Agent, platform page) is live on https://munshipos.duckdns.org. Desktop and phone were NOT released: 0.8.0 installers are unchanged online.
+- Heavy parts are kept on the visitor's device: `/assets` and `/media` are cached for a year, and `public/sw.js` keeps them (never `/api`, `/q`, `/cloud`, `/app`).
+- Test builds only: desktop installed on this PC (0.8.0 build of the redesign), APK at `mobile-app/android/app/build/outputs/apk/release/app-release.apk`.
+- Not verified: installed desktop app and APK clicked by hand, real phone, Qwen small model download, online summary (no real model calls).
+- Server backup before deploy: `~/before-web-redesign.tar.gz` on the VM.
