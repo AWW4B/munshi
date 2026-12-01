@@ -29,7 +29,7 @@ function ShopData() {
   const loadDemo = async () => {
     if (!(await confirm({
       title: "Load demo data?",
-      message: "Adds 5 sample products, 3 customers and a few days of sales. Only possible on an empty business.",
+      message: "Adds a full sample shop: about 50 products, 24 customers, 8 suppliers and 45 days of sales, buying and expenses. Only possible on an empty shop.",
       confirmLabel: "Load demo data",
     }))) return;
     setBusy(true);

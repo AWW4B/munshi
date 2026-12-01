@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { SiteShell } from "./SiteShell";
+import { SitePage, Shot } from "../../components/site/SiteParts";
+import media from "../../data/media.json";
 // Written by tools/release.py: version, sizes, checksums and history.
 import site from "../../data/site.json";
 
@@ -13,8 +14,9 @@ export default function DownloadPage() {
   const [phoneFirst] = useState(onPhone);
   const windows = (
     <section key="win" className={`dl__main${phoneFirst ? " dl__main--second" : ""}`} aria-label="Windows computer">
+      <Shot name="home" alt="The Windows app: Home" expandable={false} />
       <h2 style={{ margin: 0 }}>Windows computer</h2>
-      <p>The desktop app. Your shop lives here, and it works without internet. Needs Windows 10 (version 1809 or later) or Windows 11, 64-bit.</p>
+      <p>Your shop lives here, and it works without internet.</p>
       <a className={`s-btn s-btn--big${phoneFirst ? " s-btn--second" : ""}`} href={`${FILES}UniversalPOS-setup.exe`}>Download for Windows</a>
       <Check name="UniversalPOS-setup.exe" />
       <ol>
@@ -28,8 +30,9 @@ export default function DownloadPage() {
   );
   const android = (
     <section key="and" className={`dl__main${phoneFirst ? "" : " dl__main--second"}`} aria-label="Android phone">
+      <img className="phone-shot" src={media.phone.src} width={media.phone.w} height={media.phone.h} alt="The phone app: Today" />
       <h2 style={{ margin: 0 }}>Android phone <span className="tag">Test version</span></h2>
-      <p>Today's figures and the assistant on your phone. Needs Android 7 or newer, and your shop computer must be on.</p>
+      <p>Today's figures and the assistant. Your shop computer must be on.</p>
       <a className={`s-btn s-btn--big${phoneFirst ? "" : " s-btn--second"}`} href={`${FILES}UniversalPOS.apk`}>Download for Android</a>
       <Check name="UniversalPOS.apk" />
       <ol>
@@ -39,27 +42,14 @@ export default function DownloadPage() {
       </ol>
     </section>
   );
-  const [latest, ...older] = site.history;
-  return (
-    <SiteShell title="Download">
+    return (
+    <SitePage wide>
+      <h1>Download</h1>
       <p>Version {site.version}{site.date ? `, released ${site.date}` : ""}. Using another POS already? The <Link to="/agent/install">AI Agent</Link> installs separately.</p>
       <div className="dl">{phoneFirst ? [android, windows] : [windows, android]}</div>
 
-      <h2>What is new</h2>
-      <ul>{latest.notes.slice(0, 3).map((note) => <li key={note}>{note}</li>)}</ul>
-      <details>
-        <summary>All changes</summary>
-        <h3>{latest.version} · {latest.date}</h3>
-        <ul>{latest.notes.map((note) => <li key={note}>{note}</li>)}</ul>
-        {older.map((entry) => (
-          <div key={entry.version}>
-            <h3>{entry.version} · {entry.date}</h3>
-            <ul>{entry.notes.map((note) => <li key={note}>{note}</li>)}</ul>
-          </div>
-        ))}
-      </details>
       <p style={{ marginTop: 16 }}>Only the latest version can be downloaded.</p>
-    </SiteShell>
+    </SitePage>
   );
 }
 

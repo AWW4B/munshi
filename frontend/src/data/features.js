@@ -1,0 +1,21 @@
+// What the app does, in the order a day in the shop goes. Every line is something the app really does.
+export const DOES = [
+  { id: "sell", name: "Sell", pic: "sell", alt: "New sale: products, the customer's discount on the bill, and a Charge button showing the amount",
+    head: ["Sell in seconds.", "Scan, take cash, done."],
+    lines: ["Scan a barcode or type a name.", "A customer's own discount applies by itself.", "Sell on udhaar and see who owes you."] },
+  { id: "stock", name: "Stock", pic: "stock", alt: "Products with cost, price and stock; out and low items are marked",
+    head: ["Know what you have.", "And what is running out."],
+    lines: ["See cost, price and stock for every product.", "Out and low items are marked, and listed on Home.", "Every change to a count says why it happened."] },
+  { id: "buying", name: "Buying", pic: "buying", alt: "Buying: orders waiting to arrive, and what was received and paid",
+    head: ["Order, receive, pay.", "Stock moves only when goods arrive."],
+    lines: ["Note what you asked a supplier for.", "Press Receive when it comes; only then does stock go up.", "What you owe each supplier is always in view."] },
+  { id: "udhaar", name: "Customers and udhaar", pic: "customers", alt: "Customers, those who owe first, with Receive payment beside each",
+    head: ["Your udhaar book,", "without the notebook."],
+    lines: ["Who owes you comes first.", "Take payments, and send a reminder on WhatsApp.", "Bring in an old paper register from a photo."] },
+  { id: "money", name: "Money and reports", pic: "reports", alt: "A report with this period set against the one before",
+    head: ["Did you make money?", "See it in one place."],
+    lines: ["The drawer tells you at once if cash is short.", "Profit shows every part of the sum.", "Each report is set against the period before."] },
+  { id: "lists", name: "Your lists", pic: "lists", alt: "Your own lists, such as repairs",
+    head: ["Keep anything else", "the shop needs."],
+    lines: ["Repairs, deliveries, members: make your own list.", "Describe it in words and the assistant suggests the columns.", "Choose what staff may see and change."] },
+];

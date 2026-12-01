@@ -26,7 +26,7 @@ export default function SignupPage() {
     setError("");
     setSubmitting(true);
     try {
-      const made = await api.post("/api/auth/signup", form);
+      const made = await api.post("/api/auth/signup", { ...form, display_name: form.username.trim() });
       setCode(made.recovery_code);
       // Desktop app: stay signed in, and go on once the recovery code is saved.
       if (SITE) return;
@@ -94,11 +94,6 @@ export default function SignupPage() {
               placeholder="no spaces, e.g. ahmed" />
           </div>
           <div className="field-group">
-            <label htmlFor="su-display">Your name (optional)</label>
-            <input id="su-display" value={form.display_name}
-              onChange={set("display_name")} placeholder="Ahmed Khan" />
-          </div>
-          <div className="field-group">
             <label htmlFor="su-password">Password (min 8 characters)</label>
             <input id="su-password" type="password" maxLength={128} required minLength={8}
               autoComplete="new-password" value={form.password}
@@ -109,9 +104,11 @@ export default function SignupPage() {
             Create my shop
           </Button>
         </form>
-        <p className="muted login-card__hint">
-          Already have a shop? {SITE ? <Link to="/login">Sign in</Link> : <Link to="/download">Download the app</Link>}
-        </p>
+        {SITE && (
+          <p className="muted login-card__hint">
+            Already have a shop? <Link to="/login">Sign in</Link>
+          </p>
+        )}
       </div>
     </div>
   );

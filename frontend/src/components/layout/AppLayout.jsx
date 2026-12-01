@@ -4,6 +4,7 @@ import { ScreenHelp } from "./ScreenHelp";
 import { useAuth } from "../../context/AuthContext";
 import { useSettings } from "../../context/SettingsContext";
 import { useToast } from "../../context/ToastContext";
+import { useConfirm } from "../../context/ConfirmContext";
 import { useResource, useDebouncedValue } from "../../hooks/useResource";
 import { GlobalSearchResults } from "./GlobalSearchResults";
 import { endpoints } from "../../api/endpoints";
@@ -73,6 +74,7 @@ export function AppLayout() {
   const { user, signOut } = useAuth();
   const { settings } = useSettings();
   const toast = useToast();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const location = useLocation();
   const isOwner = user?.role === "owner";
@@ -137,6 +139,7 @@ export function AppLayout() {
   );
 
   const handleSignOut = async () => {
+    if (!(await confirm({ title: "Sign out?", message: "You will need your password to come back.", confirmLabel: "Sign out" }))) return;
     try {
       await signOut();
       toast.show("Signed out");
