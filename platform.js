@@ -115,6 +115,7 @@ function needs(board, data) {
   for (const business of data.businesses ?? []) {
     if (business.status === "pending") items.push({ text: `${business.name} asks for the assistant`, business, request: true });
   }
+  for (const m of data.messages ?? []) items.push({ text: `Message from ${m.name || "someone"} (${m.contact}): ${m.message.slice(0, 300)}` });
   const box = $("needs");
   box.hidden = false;
   $("title").textContent = items.length ? `${items.length} ${items.length === 1 ? "thing needs" : "things need"} you` : "Nothing needs you right now";
