@@ -214,7 +214,7 @@ def device_for(fingerprint: str):
 # ------------------------------------------------------------------ the listener
 # What a phone may reach. Everything else, including pairing itself, is desktop only.
 PHONE_PATHS = ("/api/ai/status", "/api/ai/ask", "/api/ai/confirm", "/api/ai/transcribe", "/api/ai/tts",
-               "/api/mobile/", "/api/auth/me")
+               "/api/mobile/", "/api/auth/me", "/api/analytics/restock", "/api/ledger/pages")
 OPEN_PATHS = ("/v1/hub/hello", "/v1/pairing/claim", "/app/")
 
 

@@ -67,6 +67,13 @@ async function refresh() {
     }));
     const list = element("ul");
     list.append(...s.low_stock.map((p) => element("li", `${p.name}: ${p.qty}`)));
+    $("paper").hidden = s.profit_today === undefined;
+    if (s.profit_today !== undefined) {  // the Owner: what analytics suggests reordering
+      const { items } = await call("/api/analytics/restock");
+      const advice = element("ul");
+      advice.append(...items.slice(0, 5).map((r) => element("li", `${r.name}: order ${r.suggest}${r.basis === "rule" ? " (rule)" : ""}`)));
+      $("alerts").replaceChildren(element("h2", "Restock advice"), items.length ? advice : element("p", "Nothing needs reordering."));
+    }
     $("low").replaceChildren(element("h2", "Low stock"), s.low_stock.length ? list : element("p", "Nothing is running low."));
     state(`Online · ${s.user}`, true);
   } catch (error) {
@@ -131,6 +138,21 @@ async function ask(text) {
     $("send").disabled = false;
   }
 }
+
+$("photo").addEventListener("change", async () => {
+  const file = $("photo").files[0];
+  if (!file) return;
+  $("photo-state").textContent = "Sending the picture to the shop computer…";
+  const form = new FormData();
+  form.append("file", file, file.name || "page.jpg");
+  try {
+    const page = await call("/api/ledger/pages", { method: "POST", body: form });
+    $("photo-state").textContent = `Saved. Check it on the shop computer under Customers, Paper ledger. ${page.message}`;
+  } catch (error) {
+    $("photo-state").textContent = error.message;
+  }
+  $("photo").value = "";
+});
 
 $("ask").addEventListener("submit", (event) => {
   event.preventDefault();

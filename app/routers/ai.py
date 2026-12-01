@@ -19,7 +19,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import audit, db as app_db
-from .. import agent_access, agent_help, agent_tools, cloud, speech_local
+from .. import agent_access, agent_help, agent_tools, cloud, roman, speech_local
 from ..db import BACKEND, get_db, get_setting, set_setting
 from ..security import role_of
 from .deps import biz_id, current_user, owner_only
@@ -98,6 +98,11 @@ def _local_state(conn, user) -> str:
     return result["state"]
 
 
+def _refuse(conn, user, code: int, why: str):
+    """A refusal in the person's own language."""
+    raise HTTPException(code, why if agent_tools.reply_style(conn, user) == "en" else roman.tr(why))
+
+
 def _may_use(conn, user) -> None:
     """Every use of the assistant on a shop computer: the business is approved and this
     person has been let in. Works offline from the last answer."""
@@ -105,9 +110,9 @@ def _may_use(conn, user) -> None:
         return
     state = cloud.known_state(conn, biz_id(user))
     if state != "approved":
-        raise HTTPException(403, LOCAL_STATES.get(state, "The assistant is not available."))
+        _refuse(conn, user, 403, LOCAL_STATES.get(state, "The assistant is not available."))
     if not agent_access.allowed(conn, user):
-        raise HTTPException(403, LOCAL_STATES["not_granted"])
+        _refuse(conn, user, 403, LOCAL_STATES["not_granted"])
 
 
 def _require_ai(conn, user):
@@ -149,12 +154,13 @@ def voice_choice(conn, user) -> dict:
 
 @router.get("/voice")
 def voice(user=Depends(current_user), conn=Depends(get_db)):
-    return {**voice_choice(conn, user), "free": speech_local.status()}
+    return {**voice_choice(conn, user), "free": speech_local.status(), "reply": agent_tools.reply_style(conn, user)}
 
 
 class VoiceBody(BaseModel):
     listen: str
     speak: str
+    reply: str | None = None
 
 
 @router.post("/voice")
@@ -162,6 +168,10 @@ def set_voice(body: VoiceBody, user=Depends(current_user), conn=Depends(get_db))
     if body.listen not in LISTEN_CHOICES or body.speak not in SPEAK_CHOICES:
         raise HTTPException(400, "Unknown voice choice.")
     set_setting(conn, f"tenant:{biz_id(user)}:voice:{user['id']}", f"{body.listen},{body.speak}")
+    if body.reply is not None:
+        if body.reply not in ("roman_ur", "en"):
+            raise HTTPException(400, "Choose Roman Urdu or English.")
+        set_setting(conn, f"tenant:{biz_id(user)}:reply:{user['id']}", body.reply)
     conn.commit()
     return voice(user, conn)
 
@@ -212,7 +222,7 @@ def ai_status(user=Depends(current_user), conn=Depends(get_db)):
                             and agent_access.allowed(conn, user))
         listens = allowed and speech_local.installed() if choice["listen"] == "free" else ready
         return {"enabled": ready, "model": cfg.OPENAI_MODEL, "key_set": ready,
-                "access": state, "reason": None if ready else LOCAL_STATES[state], **choice,
+                "access": state, "reason": None if ready else (LOCAL_STATES[state] if agent_tools.reply_style(conn, user) == "en" else roman.tr(LOCAL_STATES[state])), **choice,
                 "can_listen": listens, "can_speak": ready and choice["speak"] != "off"}
     if not enabled:
         reason = "AI is disabled by the platform administrator."
@@ -263,13 +273,18 @@ def ai_operated(body: OperatedBody, user=Depends(current_user)):
     return {"ok": True}
 
 
+def _worded(result: dict, conn, user) -> dict:
+    style = agent_tools.reply_style(conn, user)
+    return {**roman.reply(result, style), "style": style}
+
+
 @router.post("/confirm")
 def ai_confirm(body: ConfirmBody, user=Depends(current_user), conn=Depends(get_db)):
     """Carry out (or drop) the action the assistant proposed to this user."""
     _may_use(conn, user)
     result = agent_tools.decide(body.action_id, body.accept, user, conn, body.screen)
     _record(result["tool"])
-    return result
+    return _worded(result, conn, user)
 
 
 @router.post("/ask")
@@ -279,9 +294,9 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
     handled = agent_tools.handle(body.question, user, conn, body.screen, body.page)
     if handled:
         _record(handled["tool"])
-        return handled
+        return _worded(handled, conn, user)
     role = role_of(user)
-    unavailable = lambda why: {**agent_help.fallback(body.question, role, why), "tool": "help"}
+    unavailable = lambda why: _worded({**agent_help.fallback(body.question, role, why), "tool": "help"}, conn, user)
     try:
         pipeline, cfg, key, base_url = _require_ai(conn, user)
     except HTTPException as exc:
@@ -298,18 +313,19 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
         return unavailable("The online assistant could not be reached just now.")
     if chosen:
         _record(chosen["tool"])
-        return chosen
+        return _worded(chosen, conn, user)
     try:
         result = pipeline.ask(
             body.question.strip(), business_id=biz_id(user),
             username=user["username"], db_path=str(app_db.DB_PATH), api_key=key,
             base_url=base_url, model=cfg.OPENAI_MODEL,
             allowed_tables=_allowed_tables(user),
-            currency=agent_tools.currency(conn, biz_id(user)))
+            currency=agent_tools.currency(conn, biz_id(user)),
+            answer_lang=agent_tools.reply_style(conn, user))
         _record("query")
         if not result.get("sql"):
             return unavailable("Your shop's records cannot answer that.")
-        return {**result, "tool": "query"}
+        return {**result, "tool": "query", "style": agent_tools.reply_style(conn, user)}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except RuntimeError as exc:

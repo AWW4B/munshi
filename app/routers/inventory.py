@@ -152,10 +152,13 @@ def create_purchase(payload: dict = Body(...), user=Depends(current_user),
                 "cost_price, total) VALUES(?,?,?,?,?)",
                 (purchase_id, prod["id"], db_number(qty), db_number(cost),
                  db_number(line_total)))
+            # weighted average cost: what is on the shelf at its old cost, plus what arrived at its price
+            held = max(ZERO, Decimal(str(prod["stock_qty"] or 0)))
+            average = ((held * Decimal(str(prod["cost_price"] or 0)) + qty * cost) / (held + qty)).quantize(Decimal("0.0001"))
             conn.execute(
                 "UPDATE products SET stock_qty=stock_qty+?,cost_price=?,updated_at=? "
                 "WHERE id=? AND business_id=?",
-                (db_number(qty), db_number(cost), shop_now(), prod["id"], biz))
+                (db_number(qty), db_number(average), shop_now(), prod["id"], biz))
             conn.execute(
                 "INSERT INTO stock_movements(product_id, qty, reason, ref_table, "
                 "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",

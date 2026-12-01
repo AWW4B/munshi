@@ -114,7 +114,8 @@ def put_settings(payload: dict = Body(...), user=Depends(owner_only),
     if not is_platform and any(k in PLATFORM_SETTING_KEYS for k in payload):
         raise HTTPException(403, "Only the platform super admin can change "
                                  "platform settings.")
-    biz = biz_id(user)
+    # a platform account has no shop of its own: its settings are the server's
+    biz = None if is_platform else biz_id(user)
     for key, value in payload.items():
         storage_key = key if is_platform else _tenant_setting_key(biz, key)
         set_setting(conn, storage_key, value)

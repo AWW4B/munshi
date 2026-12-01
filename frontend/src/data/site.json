@@ -1,0 +1,755 @@
+{
+ "version": "0.7.0",
+ "date": "2026-12-01",
+ "files": {
+  "UniversalPOS-setup.exe": {
+   "mb": 31.8,
+   "sha256": "02036e41c040766c9d069d026ade0895563bc1ab5848d1ba855d2e1dce416684"
+  },
+  "UniversalPOS.apk": {
+   "mb": 3.8,
+   "sha256": "33f15a2ea27d1007fbfa974c7db5ff8cbc197877667da2ba5d62c3ca57631467"
+  }
+ },
+ "history": [
+  {
+   "version": "0.7.0",
+   "date": "2026-12-01",
+   "notes": [
+    "Analytics for the owner: restock advice, sales forecast and margins, worked out on the shop computer.",
+    "Setup guide for a new shop, and tips on every screen.",
+    "Describe the records you need and get lists suggested.",
+    "Paper ledger: add photos of old pages, check each line and bring it into udhaar.",
+    "WhatsApp with your own business account: receipts, reminders, statements and supplier orders.",
+    "The assistant answers in Roman Urdu unless you choose English, and covers the new screens.",
+    "Website sign-in to the platform dashboard."
+   ]
+  },
+  {
+   "version": "0.6.1",
+   "date": "2026-11-29",
+   "notes": [
+    "The apps use the new online address, munshipos.duckdns.org."
+   ]
+  },
+  {
+   "version": "0.6.0",
+   "date": "2026-11-29",
+   "notes": [
+    "Suppliers, purchase orders, split payment, held sales, cash drawer, other income and cash flow.",
+    "Staff manage only lower roles; repeated saves are recorded once; records can be exported.",
+    "Dashboards by role on the computer and the phone."
+   ]
+  },
+  {
+   "version": "0.5.0",
+   "date": "2026-11-27",
+   "notes": [
+    "The assistant knows the app and shows which button to press; free listening on the computer."
+   ]
+  },
+  {
+   "version": "0.4.0",
+   "date": "2026-11-27",
+   "notes": [
+    "Spoken replies in Urdu."
+   ]
+  },
+  {
+   "version": "0.3.0",
+   "date": "2026-11-27",
+   "notes": [
+    "One assistant approval per business, handed down by rank."
+   ]
+  },
+  {
+   "version": "0.2.0",
+   "date": "2026-11-27",
+   "notes": [
+    "First desktop app with the shop on your own computer, and the Android app."
+   ]
+  }
+ ],
+ "guide": [
+  {
+   "area": "Home",
+   "screens": [
+    {
+     "screen": "Today",
+     "what": "Owner: sales, profit, drawer cash, debts, shop status; staff: own shift and sales",
+     "who": "everyone",
+     "tasks": []
+    },
+    {
+     "screen": "Assistant",
+     "what": "type or speak requests",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Choose how the assistant listens and speaks",
+       "steps": [
+        "Press Voice and choose for listening and for speaking."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Assistant access",
+     "what": "business approval, shops and bill, who may use the assistant",
+     "who": "owner and manager",
+     "tasks": [
+      {
+       "title": "Give or remove the assistant",
+       "steps": [
+        "In People in this shop, press Give (or Remove) beside the person."
+       ]
+      },
+      {
+       "title": "Add a shop to the business",
+       "steps": [
+        "Main shop: press Add another shop to get a code.",
+        "On the other shop's computer open Home, Assistant access, type the code, press Join business.",
+        "To stop a shop, press its On · switch off button."
+       ]
+      },
+      {
+       "title": "Ask for assistant approval",
+       "steps": [
+        "Press Request access, then wait for approval."
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Sell",
+   "screens": [
+    {
+     "screen": "New sale",
+     "what": "tap products, then charge",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Hold a sale and resume it",
+       "steps": [
+        "With products in the cart, press Hold sale.",
+        "To bring it back, press Held sales, then Resume."
+       ]
+      },
+      {
+       "title": "Take payment in two ways",
+       "steps": [
+        "Press Charge.",
+        "Press + Another method and enter each amount.",
+        "Press Complete sale."
+       ]
+      },
+      {
+       "title": "Give udhaar (credit sale)",
+       "steps": [
+        "Tap the products.",
+        "Choose the customer (needed for udhaar).",
+        "Press Charge.",
+        "Press All on udhaar, or type the part paid and tick add the balance to udhaar.",
+        "Press Complete sale."
+       ]
+      },
+      {
+       "title": "Give a discount",
+       "steps": [
+        "Type the discount on the whole sale; for one product use Off this line under it.",
+        "Press Charge."
+       ]
+      },
+      {
+       "title": "Make a sale",
+       "steps": [
+        "Search or scan the product.",
+        "Tap it; change the quantity in the cart.",
+        "Press Charge.",
+        "Check the amount paid and press Complete sale."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Past sales",
+     "what": "every receipt; click one to open it",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Cancel (void) a sale",
+       "steps": [
+        "Find the receipt.",
+        "Click the sale.",
+        "Press Void sale and confirm. Stock goes back."
+       ]
+      },
+      {
+       "title": "Return goods or refund",
+       "steps": [
+        "Click the sale.",
+        "Press Return items.",
+        "Type how many came back.",
+        "Press Record return and confirm."
+       ]
+      },
+      {
+       "title": "Print or reprint a receipt",
+       "steps": [
+        "Click the sale.",
+        "Press Print receipt."
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Stock",
+   "screens": [
+    {
+     "screen": "Products",
+     "what": "catalogue, prices, stock",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Remove a product",
+       "steps": [
+        "Press Edit beside the product.",
+        "Press Archive and confirm. It can be restored from Recycle bin."
+       ]
+      },
+      {
+       "title": "Add a product",
+       "steps": [
+        "Press + Add.",
+        "Fill name, cost price, sale price and opening stock.",
+        "Press Save."
+       ]
+      },
+      {
+       "title": "Change a price",
+       "steps": [
+        "Search the product.",
+        "Press Edit.",
+        "Change Sale price.",
+        "Press Save."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Stock changes",
+     "what": "stock counts and recent changes",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Correct stock",
+       "steps": [
+        "Press + Adjust stock.",
+        "Choose the product.",
+        "Type + to add or - to remove, and a reason.",
+        "Press Apply."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Categories",
+     "what": "product groups",
+     "who": "owner and manager",
+     "tasks": [
+      {
+       "title": "Add a category",
+       "steps": [
+        "Press + Add.",
+        "Type the name.",
+        "Press Save."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Orders",
+     "what": "what you asked suppliers for; stock changes only when received",
+     "who": "owner and manager",
+     "tasks": [
+      {
+       "title": "Cancel a purchase order",
+       "steps": [
+        "Press Cancel order beside it and confirm."
+       ]
+      },
+      {
+       "title": "Receive an order",
+       "steps": [
+        "Press Receive beside the order.",
+        "Enter what arrived and the invoice prices.",
+        "Press Add to stock."
+       ]
+      },
+      {
+       "title": "Make a purchase order",
+       "steps": [
+        "Press + New order.",
+        "Choose the supplier, then products and quantities.",
+        "Press Save order."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Purchases",
+     "what": "goods bought from suppliers",
+     "who": "owner and manager",
+     "tasks": [
+      {
+       "title": "Return goods to a supplier",
+       "steps": [
+        "Open the purchase.",
+        "Type how many are going back.",
+        "Press Return to supplier."
+       ]
+      },
+      {
+       "title": "Record a purchase",
+       "steps": [
+        "Press + Record purchase.",
+        "Choose product and supplier, enter quantity and unit cost.",
+        "Press Save."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Suppliers",
+     "what": "who you buy from",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Pay a supplier",
+       "steps": [
+        "Search the supplier.",
+        "Press Ledger.",
+        "Type the amount.",
+        "Press Pay supplier."
+       ]
+      },
+      {
+       "title": "Add a supplier",
+       "steps": [
+        "Press + Add.",
+        "Type name and phone.",
+        "Press Save."
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Customers",
+   "screens": [
+    {
+     "screen": "Customers",
+     "what": "customers and what they owe",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Set a customer's credit limit",
+       "steps": [
+        "Search the customer.",
+        "Press Edit.",
+        "Type the Credit limit (0 means none).",
+        "Press Save."
+       ]
+      },
+      {
+       "title": "Remove a customer or supplier",
+       "steps": [
+        "Press Edit beside the person (suppliers are under Stock, Suppliers).",
+        "Press Archive and confirm."
+       ]
+      },
+      {
+       "title": "Send on WhatsApp",
+       "steps": [
+        "Open the customer's Ledger.",
+        "Press it, check the number, then Send message."
+       ]
+      },
+      {
+       "title": "Receive udhaar money",
+       "steps": [
+        "Search the customer.",
+        "Press Ledger.",
+        "Type the amount.",
+        "Press Receive payment."
+       ]
+      },
+      {
+       "title": "Add a customer",
+       "steps": [
+        "Press + Add.",
+        "Type name and phone.",
+        "Press Save."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Paper ledger",
+     "what": "photos of old ledger books: check each line, then import into udhaar",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Import an old paper ledger",
+       "steps": [
+        "Add a clear photo of a page.",
+        "Press Check, correct every line against the picture.",
+        "Tick the lines you checked and press Import ticked entries."
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Money",
+   "screens": [
+    {
+     "screen": "Expenses",
+     "what": "money spent",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Correct or reverse an expense",
+       "steps": [
+        "Press Correct to replace it, or Reverse to cancel it.",
+        "Press Save (or confirm)."
+       ]
+      },
+      {
+       "title": "Add an expense",
+       "steps": [
+        "Press + Add expense.",
+        "Type the category.",
+        "Type the amount.",
+        "Press Save."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Cash drawer",
+     "what": "your shift: starting cash, cash in and out, counting at close",
+     "who": "everyone",
+     "tasks": [
+      {
+       "title": "Put cash in or take it out of the drawer",
+       "steps": [
+        "Type the amount.",
+        "Type why.",
+        "Press Take cash out, or Add cash."
+       ]
+      },
+      {
+       "title": "Close your shift",
+       "steps": [
+        "Count the drawer and type the amount.",
+        "Press Close shift and confirm."
+       ]
+      },
+      {
+       "title": "Open your shift",
+       "steps": [
+        "Count the drawer and type the amount.",
+        "Press Open shift."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Other income",
+     "what": "money that came in without a sale",
+     "who": "owner and manager",
+     "tasks": [
+      {
+       "title": "Reverse other income",
+       "steps": [
+        "Press Reverse beside the entry and confirm."
+       ]
+      },
+      {
+       "title": "Record other income",
+       "steps": [
+        "Press + Add income.",
+        "Type where it came from.",
+        "Type the amount.",
+        "Press Save."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Reports",
+     "what": "totals for a date range",
+     "who": "owner and manager",
+     "tasks": [
+      {
+       "title": "See money in and out",
+       "steps": [
+        "Choose the dates.",
+        "Press Cash flow."
+       ]
+      },
+      {
+       "title": "See who owes money",
+       "steps": [
+        "Press Outstanding."
+       ]
+      },
+      {
+       "title": "See profit and sales totals",
+       "steps": [
+        "Choose the dates.",
+        "Press Summary."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Analytics",
+     "what": "restock advice, sales forecast and margins from your records; nothing is ordered",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "See what to reorder",
+       "steps": [
+        "Press Restock; each line shows why that quantity is suggested."
+       ]
+      },
+      {
+       "title": "See expected sales",
+       "steps": [
+        "Press Forecast."
+       ]
+      },
+      {
+       "title": "Find low or below-cost margins",
+       "steps": [
+        "Press Margins and choose the dates."
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "area": "Manage",
+   "screens": [
+    {
+     "screen": "WhatsApp",
+     "what": "connect your own WhatsApp Business account and see sent messages",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Set up WhatsApp",
+       "steps": [
+        "Follow the three steps, then paste the Phone number ID and token.",
+        "Press Save WhatsApp setup."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Settings",
+     "what": "shop name, currency, tax, receipt text",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Choose accepted payment methods",
+       "steps": [
+        "Tick the methods the shop accepts."
+       ]
+      },
+      {
+       "title": "Change shop name, currency, tax or receipt text",
+       "steps": [
+        "Edit the field (shop name, currency, tax, receipt text).",
+        "Press Save settings."
+       ]
+      },
+      {
+       "title": "Finish setting up the shop",
+       "steps": [
+        "Setup opens from Home until it is finished. Press Help at the top of any screen for its tips."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Staff",
+     "what": "staff sign-ins and roles",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Change a password",
+       "steps": [
+        "Press Edit beside the person.",
+        "Type the new password.",
+        "Press Save."
+       ]
+      },
+      {
+       "title": "Switch off or change a staff sign-in",
+       "steps": [
+        "Press Edit beside the person.",
+        "Choose the role, or untick Can sign in to switch them off.",
+        "Press Save."
+       ]
+      },
+      {
+       "title": "Add a staff sign-in",
+       "steps": [
+        "Press + Add user.",
+        "Type a username.",
+        "Choose the role.",
+        "Type a password of 8 or more characters.",
+        "Press Create."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Phones",
+     "what": "pair or remove phones",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Pair a phone",
+       "steps": [
+        "Choose who the phone acts as.",
+        "Press Show pairing code.",
+        "In the phone app press Scan the code on the computer. The code works once, for 3 minutes."
+       ]
+      },
+      {
+       "title": "Remove a phone",
+       "steps": [
+        "Press Remove beside the phone, then confirm."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Business",
+     "what": "shop name; businesses",
+     "who": "owner only",
+     "tasks": []
+    },
+    {
+     "screen": "Backup & data",
+     "what": "backups, restore, move to another computer",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Restore a backup",
+       "steps": [
+        "Press Restore beside the copy you want and confirm. Today's data is saved first. Then restart the app."
+       ]
+      },
+      {
+       "title": "Erase data",
+       "steps": [
+        "The app has no erase button. Make a backup before any big change."
+       ]
+      },
+      {
+       "title": "Export records to a spreadsheet",
+       "steps": [
+        "Under Export records press the kind you want; the file is saved on this computer."
+       ]
+      },
+      {
+       "title": "Take a backup",
+       "steps": [
+        "Press Create backup now. Use download beside it to keep a copy elsewhere."
+       ]
+      },
+      {
+       "title": "Move the shop to another computer",
+       "steps": [
+        "Press Download package, copy the file to the new computer.",
+        "On the new computer press Restore package and choose the file."
+       ]
+      },
+      {
+       "title": "Load demo data",
+       "steps": [
+        "Press Load demo data (shown only in an empty shop)."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Lists",
+     "what": "your own lists and fields",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Archive a list or field",
+       "steps": [
+        "Open the list in Lists.",
+        "Use Archive beside a field, or Archive list."
+       ]
+      },
+      {
+       "title": "Describe your records and get lists suggested",
+       "steps": [
+        "Press Describe it to the assistant.",
+        "Say what you want to keep.",
+        "Press Suggest lists, check it, then press Create these lists."
+       ]
+      },
+      {
+       "title": "Create your own list",
+       "steps": [
+        "Press + Create a list.",
+        "Name it and add fields.",
+        "Press Create list."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Recycle bin",
+     "what": "archived records",
+     "who": "owner only",
+     "tasks": [
+      {
+       "title": "Bring back an archived record",
+       "steps": [
+        "Press Restore beside the record."
+       ]
+      }
+     ]
+    },
+    {
+     "screen": "Audit log",
+     "what": "who changed what",
+     "who": "owner only",
+     "tasks": []
+    },
+    {
+     "screen": "External POS",
+     "what": "other POS databases (not usable in the desktop app yet)",
+     "who": "owner only",
+     "tasks": []
+    }
+   ]
+  }
+ ]
+}

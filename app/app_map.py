@@ -5,7 +5,7 @@ Keep it in step with the screens: ``python -m app.check_map`` fails the build wh
 entry, button or version here no longer matches the app.
 """
 
-APP_VERSION = "0.6.1"  # raise only after reviewing this file for the new version
+APP_VERSION = "0.7.0"  # raise only after reviewing this file for the new version
 
 ALL = ("cashier", "manager", "owner", "superadmin")
 STAFF = ALL[1:]
@@ -26,7 +26,7 @@ SCREENS = (
     S("/ai", "Home", "Assistant", ALL, "type or speak requests",
       {"Listen": "hear the reply", "Ask": "send", "Confirm": "do the proposed change", "Cancel": "drop it",
        "Request access": "ask for approval", "Check again": "refresh access", "Save key": "online server only",
-       "Voice": "choose how it listens and speaks", "Download": "get free listening, once"}, "ai assistant|assistant|اسسٹنٹ"),
+       "Voice": "choose reply language, listening and speaking", "Download": "get free listening, once"}, "ai assistant|assistant|اسسٹنٹ"),
     S("/ai-access", "Home", "Assistant access", STAFF, "business approval, shops and bill, who may use the assistant",
       {"Request access": "ask the platform to approve the business", "Give": "let this person use the assistant",
        "Remove": "take the assistant away", "Add another shop": "make a joining code",
@@ -80,6 +80,17 @@ SCREENS = (
       {"Summary": "revenue, cost, profit", "Sales": "per day", "Top products": "best sellers",
        "Outstanding": "who owes", "Expenses": "spending", "Cash flow": "money in and out, by method", "Stock": "stock value", "Custom lists": "your lists"},
       "reports|report|profit|munafa|رپورٹ|رپورٹس|راپور|راپورونه"),
+    S("/paper-ledger", "Customers", "Paper ledger", OWNER, "photos of old ledger books: check each line, then import into udhaar",
+      {"Add pictures": "upload page photos", "Check": "open a page", "+ Add entry": "type another line",
+       "Save corrections": "keep your changes", "Import ticked entries": "change what customers owe", "Delete": "drop a line",
+       "Back to pages": "list"}, "paper ledger|ledger photo|old khata|register|کھاتہ کی تصویر"),
+    S("/whatsapp", "Manage", "WhatsApp", OWNER, "connect your own WhatsApp Business account and see sent messages",
+      {"Save WhatsApp setup": "connect", "Disconnect WhatsApp": "remove the token", "Retry sending": "try a failed message again"},
+      "whatsapp|واٹس ایپ"),
+    S("/analytics", "Money", "Analytics", OWNER, "restock advice, sales forecast and margins from your records; nothing is ordered",
+      {"Restock": "what to reorder and why", "Forecast": "expected sales", "Margins": "low or below-cost products",
+       "Rules": "delivery days, spare stock, low margin", "Compare": "earlier forecast against real sales",
+       "Save rules": "save", "Save for product": "its delivery days"}, "analytics|forecast|reorder|restock|margins|پیش گوئی"),
     S("/settings", "Manage", "Settings", OWNER, "shop name, currency, tax, receipt text",
       {"Save settings": "save"}, "settings|setting|ترتیبات"),
     S("/users", "Manage", "Staff", OWNER, "staff sign-ins and roles",
@@ -95,7 +106,8 @@ SCREENS = (
        "Download package (.zip)": "whole shop in one file", "Restore package…": "load such a file",
        "Load demo data": "sample data, empty shop only", "Sales": "export as a spreadsheet", "Products and stock": "export", "Expenses": "export"}, "backups|backup|backup and data|data|بیک اپ"),
     S("/builder", "Manage", "Lists", OWNER, "your own lists and fields",
-      {"+ Create a list": "new list", "+ Add field": "another field", "Create list": "save", "Remove field": "drop it",
+      {"+ Create a list": "new list", "Describe it to the assistant": "get lists suggested from words",
+       "Suggest lists": "ask for a suggestion", "Change the suggestion": "ask for changes", "Create these lists": "approve and make them", "+ Add field": "another field", "Create list": "save", "Remove field": "drop it",
        "Add field": "add to the list", "+ New field": "add to the list", "Rename": "rename", "Archive": "archive field",
        "Archive list": "archive the list", "Open records": "see records", "Save staff access": "save",
        "Save field access": "save", "Save public form": "save"}, "lists|list builder|business builder"),
@@ -108,7 +120,10 @@ SCREENS = (
 )
 
 # Controls present on every screen.
-GLOBAL = {"Speak": "talk to the assistant", "Ask assistant": "open or close the assistant", "Retry": "load again"}
+GLOBAL = {"Help": "tips for this screen", "Show me": "point at each thing on this screen", "Got it": "close the tip",
+          "Finish later": "leave setup for now", "Save and continue": "save this setup step", "Use the standard records": "no extra lists",
+          "Make my own list now": "open Lists", "Send receipt on WhatsApp": "message the receipt", "Send reminder on WhatsApp": "remind them",
+          "Send statement on WhatsApp": "send their account", "WhatsApp order": "send the order to the supplier", "Send message": "send it now", "Finish setup": "setup is complete", "Speak": "talk to the assistant", "Ask assistant": "open or close the assistant", "Retry": "load again"}
 
 # Words on coloured labels and figure boxes.
 MARKS = {
@@ -138,7 +153,7 @@ def T(key, title, path, match, steps, sensitive=False, roles=ALL):
 # Most specific first: the first match wins.
 TASKS = (
     # ---- sensitive: the assistant shows the way, the person does it
-    T("supplier_pay", "Pay a supplier", "/suppliers", r"\bpay\b.*supplier|supplier.*(\bpay|payment)|سپلائر.*ادائیگی",
+    T("supplier_pay", "Pay a supplier", "/suppliers", r"supplier.*(paise|paisay|raqam).*(de|ada)|\bpay\b.*supplier|supplier.*(\bpay|payment)|سپلائر.*ادائیگی",
       [("css:input[aria-label^=Search]", "Search the supplier."), ("Ledger", "Press Ledger."),
        ("css:input[aria-label='Amount to pay']", "Type the amount."), ("Pay supplier", "Press Pay supplier.")], True, OWNER),
     T("purchase_return", "Return goods to a supplier", "/purchases", r"(return|send back).*(supplier|purchase)|supplier.*(return|wapsi)",
@@ -150,13 +165,13 @@ TASKS = (
       r"(take|add|put|remove).*(cash|money).*(drawer|register|till)|\bcash (in|out)\b|(drawer|galla).*(nikal|dal)",
       [("css:input[aria-label='Cash amount']", "Type the amount."), ("css:input[aria-label=Reason]", "Type why."),
        ("Take cash out", "Press Take cash out, or Add cash.")], True),
-    T("shift_close", "Close your shift", "/cash", r"(close|end|finish).*(shift|drawer|register)|count.*(drawer|cash)",
+    T("shift_close", "Close your shift", "/cash", r"shift.*(band|khatam)|(close|end|finish).*(shift|drawer|register)|count.*(drawer|cash)",
       [("css:input[aria-label='Counted cash']", "Count the drawer and type the amount."), ("Close shift", "Press Close shift and confirm.")], True),
-    T("shift_open", "Open your shift", "/cash", r"(open|start|begin).*(shift|drawer|register)|opening cash",
+    T("shift_open", "Open your shift", "/cash", r"shift.*(khol|shuru)|(open|start|begin).*(shift|drawer|register)|opening cash",
       [("css:input[aria-label='Starting cash']", "Count the drawer and type the amount."), ("Open shift", "Press Open shift.")], True),
     T("income_fix", "Reverse other income", "/income", r"(reverse|correct|delete|remove|cancel).*(income|amdani)",
       [("Reverse", "Press Reverse beside the entry and confirm.")], True, OWNER),
-    T("income_add", "Record other income", "/income", r"(add|record|enter).*(income|amdani)|other income|آمدنی",
+    T("income_add", "Record other income", "/income", r"(doosri|dusri) aamdani|(add|record|enter).*(income|amdani)|other income|آمدنی",
       [("+ Add income", "Press + Add income."), ("css:#income-source", "Type where it came from."),
        ("css:#income-amount", "Type the amount."), ("Save", "Press Save.")], True, OWNER),
     T("pay_methods", "Choose accepted payment methods", "/settings",
@@ -239,6 +254,24 @@ TASKS = (
     T("order_add", "Make a purchase order", "/orders", r"purchase order|\border\b.*(supplier|goods|maal)|(new|make|create|place).*\border\b",
       [("+ New order", "Press + New order."), ("css:#order-supplier", "Choose the supplier, then products and quantities."),
        ("Save order", "Press Save order.")], False, STAFF),
+    T("restock", "See what to reorder", "/analytics", r"re-?order|restock|what should i (buy|order)|kya (mangwa|order)",
+      [("Restock", "Press Restock; each line shows why that quantity is suggested.")], False, OWNER),
+    T("forecast", "See expected sales", "/analytics", r"forecast|demand|expected sales|how much will .* sell",
+      [("Forecast", "Press Forecast.")], False, OWNER),
+    T("margins", "Find low or below-cost margins", "/analytics", r"margin|below cost|nuqsan",
+      [("Margins", "Press Margins and choose the dates.")], False, OWNER),
+    T("describe_list", "Describe your records and get lists suggested", "/builder", r"list.*(mashwara|bata)|(describe|design|suggest).*(list|records|table|database)",
+      [("Describe it to the assistant", "Press Describe it to the assistant."), ("css:#describe-words", "Say what you want to keep."),
+       ("Suggest lists", "Press Suggest lists, check it, then press Create these lists.")], True, OWNER),
+    T("paper_import", "Import an old paper ledger", "/paper-ledger", r"(purani|puranay|purana) (khata|khatay|ledger|register)|(paper|old|photo|scan|picture).*(ledger|khata|register|udhaar)|ledger.*(photo|scan|import)",
+      [("css:main label.btn", "Add a clear photo of a page."), ("Check", "Press Check, correct every line against the picture."),
+       ("", "Tick the lines you checked and press Import ticked entries.")], True, OWNER),
+    T("whatsapp_setup", "Set up WhatsApp", "/whatsapp", r"whatsapp.*(lagay|lagaein|jorein)|(set ?up|connect|configure|enable).*whatsapp|whatsapp.*(set ?up|connect|lagana)",
+      [("css:#wa-phone_number_id", "Follow the three steps, then paste the Phone number ID and token."), ("Save WhatsApp setup", "Press Save WhatsApp setup.")], True, OWNER),
+    T("whatsapp_send", "Send on WhatsApp", "/customers", r"(send|bhej).*(whatsapp|reminder|statement)|whatsapp.*(bhej|send)",
+      [("Ledger", "Open the customer's Ledger."), ("Send reminder on WhatsApp", "Press it, check the number, then Send message.")], True, STAFF),
+    T("setup", "Finish setting up the shop", "/settings", r"(finish|run|open|redo).*(set ?up|wizard)|setup wizard|tutorial",
+      [("", "Setup opens from Home until it is finished. Press Help at the top of any screen for its tips.")], False, OWNER),
     T("category_add", "Add a category", "/categories", r"categor",
       [("+ Add", "Press + Add."), ("css:[role=dialog] input", "Type the name."), ("Save", "Press Save.")], False, STAFF),
     T("udhaar", "Give udhaar (credit sale)", "/pos", r"udh?aar|credit sale|on credit|ادھار",

@@ -5,6 +5,7 @@ import { useSettings } from "../../context/SettingsContext";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
 import { useToast } from "../../context/ToastContext";
+import { SendWhatsApp } from "../../components/ui/SendWhatsApp";
 
 /**
  * Shows a completed sale and sends it to the printer using a hidden
@@ -60,6 +61,7 @@ export function ReceiptDialog({ saleId, onClose }) {
         {sale.customer_name && <div>Customer: {sale.customer_name}</div>}
         <div className="receipt__footer">{settings?.receipt_footer}</div>
       </div>
+      <SendWhatsApp kind="receipt" id={saleId} label="Send receipt on WhatsApp" />
       <div className="modal-actions">
         <Button variant="ghost" onClick={onClose}>Close</Button>
         <Button onClick={() => window.print()}>Print again</Button>

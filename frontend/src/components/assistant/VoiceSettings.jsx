@@ -51,6 +51,13 @@ export function VoiceSettings({ onChange }) {
   return (
     <div className="card voice-settings">
       <label>
+        Written replies
+        <select value={data.reply} onChange={(event) => choose("reply", event.target.value)}>
+          <option value="roman_ur">Roman Urdu</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <label>
         Listening
         <select value={data.listen} onChange={(event) => choose("listen", event.target.value)}>
           {LISTEN.map(([value, label]) => (

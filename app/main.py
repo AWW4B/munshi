@@ -32,6 +32,9 @@ from .routers import phones as phone_routes
 from .routers import access as access_routes
 from .routers import trade as trade_routes
 from .routers import export as export_routes
+from .routers import analytics as analytics_routes
+from .routers import ledger as ledger_routes
+from .routers import whatsapp as whatsapp_routes
 from .services import udhaar
 
 app = FastAPI(title="UniversaPOS", version="0.2.0")
@@ -93,7 +96,7 @@ async def security_middleware(request: Request, call_next):
         path = request.url.path
         if (path.startswith(("/api/users", "/api/settings", "/api/backups", "/api/setup", "/api/businesses", "/api/ai/team", "/api/ai/business",
                              "/api/ext", "/api/super", "/api/auth",
-                             "/api/payment-methods", "/api/shifts", "/api/income"))
+                             "/api/payment-methods", "/api/shifts", "/api/income", "/api/analytics", "/api/builder/apply", "/api/ledger", "/api/whatsapp"))
                 or (path.startswith("/api/suppliers/") and path.rstrip("/").endswith("/payments"))
                 or path.rstrip("/").rsplit("/", 1)[-1] in ("archive", "restore", "purge", "void", "return", "cancel")):
             return JSONResponse(status_code=403, content={
@@ -139,6 +142,13 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 @app.on_event("startup")
 def startup():
     init_db()
+    # A message that was being sent when the app stopped may or may not have gone: never resend it by itself.
+    conn = connect()
+    try:
+        conn.execute("UPDATE wa_messages SET status='unsure', error='The app closed while sending.' WHERE status IN ('sending','pending') AND attempts=0 OR status='sending'")
+        conn.commit()
+    finally:
+        conn.close()
     # Retention job: permanently purge lists archived more than N days ago
     # (setting: archive_retention_days, default 30). One auto-backup is
     # taken before any purge batch.
@@ -179,6 +189,9 @@ app.include_router(phone_routes.router)
 app.include_router(access_routes.router)
 app.include_router(trade_routes.router)
 app.include_router(export_routes.router)
+app.include_router(analytics_routes.router)
+app.include_router(ledger_routes.router)
+app.include_router(whatsapp_routes.router)
 app.include_router(people.router)
 app.include_router(sales.router)
 app.include_router(inventory.router)

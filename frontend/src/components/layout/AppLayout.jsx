@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ScreenHelp } from "./ScreenHelp";
 import { useAuth } from "../../context/AuthContext";
 import { useSettings } from "../../context/SettingsContext";
 import { useToast } from "../../context/ToastContext";
@@ -46,17 +47,20 @@ const AREAS = [
     { to: "/orders", label: "Orders", staff: true },
     { to: "/suppliers", label: "Suppliers" },
   ] },
-  { label: "Customers", icon: "customers", tabs: [{ to: "/customers", label: "Customers" }] },
+  { label: "Customers", icon: "customers", tabs: [{ to: "/customers", label: "Customers" },
+    { to: "/paper-ledger", label: "Paper ledger", ownerOnly: true }] },
   { label: "Money", icon: "expenses", tabs: [
     { to: "/expenses", label: "Expenses" },
     { to: "/cash", label: "Cash drawer" },
     { to: "/income", label: "Other income", staff: true },
     { to: "/reports", label: "Reports", staff: true },
+    { to: "/analytics", label: "Analytics", ownerOnly: true },
   ] },
   { label: "Manage", icon: "settings", owner: true, tabs: [
     { to: "/settings", label: "Settings" },
     { to: "/users", label: "Staff" },
     { to: "/phones", label: "Phones" },
+    { to: "/whatsapp", label: "WhatsApp" },
     { to: "/business", label: "Business" },
     { to: "/backups", label: "Backup & data" },
     { to: "/builder", label: "Lists" },
@@ -85,8 +89,17 @@ export function AppLayout() {
       && window.localStorage.getItem(SHOP_COLLAPSE_KEY) === "1",
   );
   const location = useLocation();
+  const [helpAsked, setHelpAsked] = useState(0);
+  useEffect(() => setHelpAsked(0), [location.pathname]);
+  // First-time setup: the Owner is taken to it from Home until it is finished or put off for this session.
+  useEffect(() => {
+    if (!isOwner || location.pathname !== "/dashboard" || sessionStorage.getItem("upos_setup_later")) return;
+    import("../../api/endpoints")
+      .then((m) => m.endpoints.setupProgress())
+      .then((p) => { if (!p.finished) navigate("/setup", { replace: true }); }, () => {});
+  }, [isOwner, location.pathname, navigate]);
   const areas = AREAS.filter((area) => !area.owner || isOwner)
-    .map((area) => ({ ...area, tabs: area.tabs.filter((tab) => !tab.staff || isStaff) }));
+    .map((area) => ({ ...area, tabs: area.tabs.filter((tab) => (!tab.staff || isStaff) && (!tab.ownerOnly || isOwner)) }));
   const area = areas.find((a) => a.tabs.some((tab) => within(location.pathname, tab.to)));
 
   // Expose the active shop UI on <html> so the theme tokens also reach
@@ -188,6 +201,7 @@ export function AppLayout() {
           shopName={settings?.shop_name}
           role={user?.role}
           onMenu={toggleNav}
+          onHelp={() => setHelpAsked((n) => n + 1)}
           menuLabel={menuLabel}
           navExpanded={navExpanded}
         />
@@ -202,6 +216,7 @@ export function AppLayout() {
               ))}
             </nav>
           )}
+          <ScreenHelp key={helpAsked} user={user?.id} path={location.pathname} asked={helpAsked > 0} onClose={() => setHelpAsked(0)} />
           <Outlet />
         </PageContainer>
         <AssistantDock />
@@ -236,7 +251,7 @@ function NavSection({ items }) {
   );
 }
 
-function Topbar({ shopName, role, onMenu, menuLabel, navExpanded }) {
+function Topbar({ shopName, role, onMenu, onHelp, menuLabel, navExpanded }) {
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 250);
   const inputRef = useRef(null);
@@ -281,6 +296,7 @@ function Topbar({ shopName, role, onMenu, menuLabel, navExpanded }) {
         )}
       </div>
       <div className="topbar__spacer" />
+      <button type="button" className="btn btn--ghost btn--sm" onClick={onHelp}>Help</button>
       <span className="tag">{shopName}</span>
       <span className="console-chip">{role}</span>
     </header>

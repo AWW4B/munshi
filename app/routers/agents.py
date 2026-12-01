@@ -282,7 +282,8 @@ def agent_detail(agent_id: int, user=Depends(current_user)):
         except OSError:
             pass
     return {"agent": {**dict(row), "is_active": bool(row["is_active"])},
-            "recent": recent[-100:][::-1]}
+            "recent": [{k: v for k, v in r.items() if k not in ("question", "sql", "answer", "tables")}
+                       for r in recent[-100:][::-1]]}
 
 
 class ActiveBody(BaseModel):

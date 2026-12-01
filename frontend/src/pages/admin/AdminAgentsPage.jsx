@@ -73,7 +73,7 @@ export default function AdminAgentsPage() {
         <span className="console-meta">{totals.agents} agents</span>
         <span className="console-meta">{totals.active} active</span>
         <span className="console-meta">
-          {totals.questions} questions · {totals.tokens.toLocaleString()} tokens
+          {totals.questions} requests · {totals.tokens.toLocaleString()} tokens
           · {fmtCost(totals.cost_usd)}
         </span>
           <span style={{ flex: 1 }} />
@@ -107,7 +107,7 @@ export default function AdminAgentsPage() {
                   <th>Store / agent</th>
                   <th>Database</th>
                   <th>Status</th>
-                  <th className="num">Questions</th>
+                  <th className="num">Requests</th>
                   <th className="num">Tokens</th>
                   <th className="num">Cost</th>
                   <th className="num">Last seen</th>
@@ -171,7 +171,7 @@ export default function AdminAgentsPage() {
             </p>
             <p style={{ margin: "4px 0" }}>
               <strong>Platform AI usage:</strong> {detail.agent.questions}{" "}
-              questions · {detail.agent.tokens.toLocaleString()} tokens ·{" "}
+              requests · {detail.agent.tokens.toLocaleString()} tokens ·{" "}
               {fmtCost(detail.agent.cost_usd)}
             </p>
             <button
@@ -201,7 +201,7 @@ export default function AdminAgentsPage() {
                   <tr>
                     <th>When</th>
                     <th>Stage</th>
-                    <th>Question</th>
+                    <th>Problem</th>
                     <th>Tokens</th>
                     <th>Cost</th>
                   </tr>
@@ -214,7 +214,6 @@ export default function AdminAgentsPage() {
                         {r.stage === "agent-sql" ? "SQL generation" : "Answer"}
                       </td>
                       <td>
-                        {r.question}
                         {r.error && (
                           <span style={{ color: "var(--danger)" }}>
                             {" "}

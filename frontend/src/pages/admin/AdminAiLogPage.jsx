@@ -2,10 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { endpoints } from "../../api/endpoints";
 import { Spinner } from "../../components/ui/Feedback";
 
-/**
- * Platform-wide AI question log: every question asked by every tenant,
- * filterable per shop. Backed by GET /api/super/ai-log (pos-ai JSONL trail).
- */
+/** AI use across this server's shops: who, when, cost and errors. No question or answer text. */
 export default function AdminAiLogPage() {
   const [log, setLog] = useState(null);
   const [names, setNames] = useState({});
@@ -45,7 +42,7 @@ export default function AdminAiLogPage() {
       <div className="console-head">
         <div className="console-head__row">
           <h2 className="console-title">AI Activity</h2>
-        <span className="console-meta">{items.length} questions</span>
+        <span className="console-meta">{items.length} requests</span>
         <span className="console-meta">
           ${totalCost.toFixed(6)} total
         </span>
@@ -61,7 +58,7 @@ export default function AdminAiLogPage() {
 
       {items.length === 0 ? (
         <div className="empty">
-          <div className="empty__title">No AI questions recorded yet.</div>
+          <div className="empty__title">No AI requests recorded yet.</div>
         </div>
       ) : (
         <div className="table-wrap">
@@ -71,7 +68,7 @@ export default function AdminAiLogPage() {
                 <th>When</th>
                 <th>Shop</th>
                 <th>Asked by</th>
-                <th>Question</th>
+                <th>Language and problems</th>
                 <th className="num">Tokens</th>
                 <th className="num">Cost</th>
                 <th>Cached</th>
@@ -90,7 +87,6 @@ export default function AdminAiLogPage() {
                   </td>
                   <td>{r.username || "—"}</td>
                   <td>
-                    {r.question}
                     {r.language && r.language !== "en" && (
                       <span className="console-lang">
                         {" "}({r.language})
@@ -100,16 +96,6 @@ export default function AdminAiLogPage() {
                       <span style={{ color: "var(--danger)" }}>
                         {" "}(error: {r.error})
                       </span>
-                    )}
-                    {r.sql && (
-                      <details style={{ marginTop: 4 }}>
-                        <summary style={{ fontSize: ".72rem", cursor: "pointer" }}>
-                          SQL used
-                        </summary>
-                        <pre style={{ fontSize: ".72rem", whiteSpace: "pre-wrap" }}>
-                          {r.sql}
-                        </pre>
-                      </details>
                     )}
                   </td>
                   <td className="num">

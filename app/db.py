@@ -679,6 +679,26 @@ TRADE_DDL = [
 
 MIGRATIONS.append((10, TRADE_DDL))
 
+# Forecast snapshots, kept so a forecast can later be compared with what sold. Additive.
+MIGRATIONS.append((11, [
+    "CREATE TABLE IF NOT EXISTS analytics_forecasts (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "product_id INTEGER NOT NULL, from_date TEXT NOT NULL, version TEXT, made_at TEXT, result TEXT NOT NULL, "
+    "UNIQUE(business_id, product_id, from_date))",
+]))
+
+# Photographed paper ledgers and WhatsApp messages. Additive.
+MIGRATIONS.append((12, [
+    "CREATE TABLE IF NOT EXISTS ledger_pages (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "sha256 TEXT NOT NULL, filename TEXT, path TEXT NOT NULL, engine TEXT, message TEXT, rows TEXT NOT NULL, user_id INTEGER, "
+    "created_at TEXT, UNIQUE(business_id, sha256))",
+    "CREATE TABLE IF NOT EXISTS ledger_imports (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "entry_key TEXT NOT NULL, page_id INTEGER, row_no INTEGER, user_id INTEGER, created_at TEXT)",
+    "CREATE TABLE IF NOT EXISTS wa_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "dedupe TEXT NOT NULL, kind TEXT NOT NULL, ref_id INTEGER, recipient TEXT, to_number TEXT, template TEXT, params TEXT, "
+    "status TEXT NOT NULL, error TEXT, provider_id TEXT, attempts INTEGER DEFAULT 0, user_id INTEGER, created_at TEXT, "
+    "sent_at TEXT, UNIQUE(business_id, dedupe))",
+]))
+
 
 def _apply_statement(conn, stmt):
     """Run a migration statement; skip ALTER TABLE ADD COLUMN when the

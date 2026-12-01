@@ -7,16 +7,63 @@ from pathlib import Path
 import tempfile
 import zipfile
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
 
-from ..db import get_db, shop_now, DATA_DIR, FILES_DIR, BACKEND, connect
+from ..db import get_db, get_setting, set_setting, shop_now, DATA_DIR, FILES_DIR, BACKEND, connect
+from ..app_map import screen
+from .. import agent_tools, roman
+from ..security import role_of
 from .. import audit
 from ..routers.deps import current_user, owner_only, backup_admin, biz_id
 from .backup import (MAX_PACKAGE_UPLOAD_BYTES, extract_package,
                      restore_validated_database, sqlite_online_snapshot)
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
+SETUP_STEPS = ("shop", "payments", "data", "finish")
+
+
+def _progress(conn, business: int) -> dict:
+    """What setup has been completed. A shop that was already working before the wizard existed is not asked again."""
+    saved = get_setting(conn, f"tenant:{business}:setup", "")
+    if saved:
+        done = [s for s in json.loads(saved) if s in SETUP_STEPS]
+    else:
+        used = conn.execute("SELECT 1 FROM products WHERE business_id=? UNION ALL SELECT 1 FROM sales WHERE business_id=? LIMIT 1",
+                            (business, business)).fetchone()
+        done = list(SETUP_STEPS) if used else []
+    return {"done": done, "finished": "finish" in done}
+
+
+@router.get("/progress")
+def setup_progress(user=Depends(owner_only), conn=Depends(get_db)):
+    return _progress(conn, biz_id(user))
+
+
+@router.post("/progress")
+def complete_step(payload: dict = Body(...), user=Depends(owner_only), conn=Depends(get_db)):
+    business, step = biz_id(user), str(payload.get("step"))
+    if step not in SETUP_STEPS:
+        raise HTTPException(400, "Unknown setup step.")
+    done = _progress(conn, business)["done"]
+    if step == "finish" and not set(SETUP_STEPS[:-1]) <= set(done):
+        raise HTTPException(400, "Complete the earlier steps first.")
+    if step == "shop" and not get_setting(conn, f"tenant:{business}:currency", "").strip():
+        raise HTTPException(400, "Save the shop name and currency first.")
+    set_setting(conn, f"tenant:{business}:setup", json.dumps(sorted({*done, step}, key=SETUP_STEPS.index)))
+    return _progress(conn, business)
+
+
+@router.get("/help")
+def screen_help(path: str, user=Depends(current_user), conn=Depends(get_db)):
+    """The tip for one screen, only for a role that may open it."""
+    found = screen(path)
+    if not found or role_of(user) not in found["roles"]:
+        return {"screen": None}
+    style = agent_tools.reply_style(conn, user)
+    say = (lambda text: text) if style == "en" else roman.tr
+    return {"style": style, "screen": {"name": found["name"], "what": say(found["what"]),
+                                       "controls": {label: say(meaning) for label, meaning in found["controls"].items()}}}
 
 
 @router.get("/status")

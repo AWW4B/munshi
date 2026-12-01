@@ -11,6 +11,10 @@ import { RequireAuth } from "./RequireAuth";
 // Builder are the heaviest screens and are rarely the landing page.
 const LoginPage = lazy(() => import("../pages/LoginPage"));
 const AccessPage = lazy(() => import("../pages/admin/AccessPage"));
+const PaperLedgerPage = lazy(() => import("../pages/PaperLedgerPage"));
+const WhatsAppPage = lazy(() => import("../pages/admin/WhatsAppPage"));
+const AnalyticsPage = lazy(() => import("../pages/AnalyticsPage"));
+const SetupWizard = lazy(() => import("../pages/SetupWizard"));
 const OrdersPage = lazy(() => import("../pages/OrdersPage"));
 const IncomePage = lazy(() => import("../pages/IncomePage"));
 const CashPage = lazy(() => import("../pages/CashPage"));
@@ -62,6 +66,10 @@ export const router = createBrowserRouter([
       { path: "categories", element: withSuspense(<EntityPage entityKey="categories" />) },
       { path: "orders", element: withSuspense(<OrdersPage />) },
       { path: "income", element: withSuspense(<IncomePage />) },
+      { path: "setup", element: <OwnerGate>{withSuspense(<SetupWizard />)}</OwnerGate> },
+      { path: "paper-ledger", element: <OwnerGate>{withSuspense(<PaperLedgerPage />)}</OwnerGate> },
+      { path: "whatsapp", element: <OwnerGate>{withSuspense(<WhatsAppPage />)}</OwnerGate> },
+      { path: "analytics", element: <OwnerGate>{withSuspense(<AnalyticsPage />)}</OwnerGate> },
       { path: "cash", element: withSuspense(<CashPage />) },
       { path: "sales", element: withSuspense(<SalesPage />) },
       { path: "purchases", element: withSuspense(<PurchasesPage />) },
