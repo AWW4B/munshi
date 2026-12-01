@@ -3,6 +3,8 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+
+## 0.7.1 - 2026-12-01
 - A phone paired while the computer was offline can later connect from other networks.
 
 ## 0.7.0 - 2026-12-01
