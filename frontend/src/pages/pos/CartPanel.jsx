@@ -93,7 +93,7 @@ export function CartPanel({
             <input
               type="number"
               min="0"
-              value={draft.discount}
+              value={totals.standing > (Number(draft.discount) || 0) ? totals.discount : draft.discount}
               disabled={!mayDiscount}
               title={mayDiscount ? undefined : "A manager or the owner gives discounts"}
               onChange={(event) => onDraft({ discount: event.target.value })}

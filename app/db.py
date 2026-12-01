@@ -8,6 +8,7 @@ Local-first SQLite storage:
 """
 import os
 import re
+import secrets
 import sqlite3
 import datetime as dt
 from pathlib import Path
@@ -253,21 +254,47 @@ def connect():
 
 
 from contextlib import contextmanager
+from functools import wraps
+import inspect
 
 
 @contextmanager
 def tx(conn):
-    """Atomic block via a uniquely named savepoint, including nested services."""
-    import secrets
+    """All of the block or none of it, nesting safely.
+
+    The outermost SQLite block takes the write lock at its start (BEGIN IMMEDIATE), so two tills selling at once
+    wait for each other. A lock taken only at the first write fails at once with "database is locked" when
+    another writer got in between the block's first read and that write.
+    """
+    outer = BACKEND == "sqlite" and not conn.in_transaction
     name = "app_tx_" + secrets.token_hex(8)
-    conn.execute(f"SAVEPOINT {name}")
+    conn.execute("BEGIN IMMEDIATE" if outer else f"SAVEPOINT {name}")
     try:
         yield
-        conn.execute(f"RELEASE {name}")
-    except Exception:
-        conn.execute(f"ROLLBACK TO {name}")
-        conn.execute(f"RELEASE {name}")
+    except BaseException:
+        if not outer:
+            conn.execute(f"ROLLBACK TO {name}")
+            conn.execute(f"RELEASE {name}")
+        elif conn.in_transaction:
+            conn.execute("ROLLBACK")
         raise
+    if not outer:
+        conn.execute(f"RELEASE {name}")
+    elif conn.in_transaction:
+        conn.execute("COMMIT")
+
+
+def atomic(fn):
+    """Run a function that takes ``conn`` as one transaction. Not for work that waits on the network."""
+    signature = inspect.signature(fn)
+
+    @wraps(fn)
+    def run(*args, **kwargs):
+        with tx(signature.bind(*args, **kwargs).arguments["conn"]):
+            return fn(*args, **kwargs)
+    return run
+
+
 
 
 def get_db():
@@ -875,6 +902,7 @@ DEFAULT_SETTINGS = {
 }
 
 DEFAULT_ROLES = [
+    ("business_owner", 1, '{"builder":true,"backups":true,"users":true}'),
     ("owner", 1, '{"builder":true,"backups":true,"users":true}'),
     ("manager", 1, '{"builder":false,"backups":false,"users":false}'),
     ("cashier", 1, '{"builder":false,"backups":false,"users":false}'),
@@ -934,6 +962,22 @@ def _ensure_tenant_usernames(conn):
         raw.close()
 
 
+# What the assistant remembers (see agent_memory.py). Additive.
+MIGRATIONS.append((13, [
+    "CREATE TABLE IF NOT EXISTS agent_memory (id INTEGER PRIMARY KEY AUTOINCREMENT, business_id INTEGER NOT NULL, "
+    "user_id INTEGER NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, at REAL NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS ix_agent_memory ON agent_memory(business_id, kind, key)",
+    "CREATE INDEX IF NOT EXISTS ix_agent_memory_user ON agent_memory(business_id, user_id, kind, id)",
+]))
+
+
+# Product description and a customer's standing discount. Additive.
+MIGRATIONS.append((14, [
+    "ALTER TABLE products ADD COLUMN description TEXT",
+    "ALTER TABLE customers ADD COLUMN discount_percent REAL DEFAULT 0",
+]))
+
+
 def init_db():
     conn = connect()
     try:
@@ -985,6 +1029,12 @@ def _seed_defaults(conn):
             "INSERT OR IGNORE INTO roles(name, is_system, perms) VALUES(?,?,?)",
             (name, is_system, perms),
         )
+    # Every business has one Business Owner: its earliest active owner. To undo, set those users back to "owner".
+    conn.execute(
+        "UPDATE users SET role_id=(SELECT id FROM roles WHERE name='business_owner') WHERE id IN ("
+        "SELECT MIN(u.id) FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name='owner' AND u.is_active=1 "
+        "AND u.business_id NOT IN (SELECT u2.business_id FROM users u2 JOIN roles r2 ON r2.id=u2.role_id "
+        "WHERE r2.name='business_owner') GROUP BY u.business_id)")
     # default business (id 1) — every existing row already defaults to it
     if not conn.execute("SELECT 1 FROM businesses LIMIT 1").fetchone():
         conn.execute(

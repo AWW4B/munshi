@@ -18,7 +18,7 @@ import sqlite3
 
 from . import audit
 from .backup import create_backup
-from .db import tx, shop_now, next_counter
+from .db import atomic, tx, shop_now, next_counter
 
 MAX_TABLES = 50
 MAX_FIELDS_PER_TABLE = 60
@@ -255,6 +255,7 @@ def validate_relation_target(conn, target, business_id=None):
         "lists, or Customers / Products / Suppliers / Sales.")
 
 
+@atomic
 def _create_field(conn, user_id, table_id, spec, order=0):
     t = conn.execute("SELECT * FROM bb_tables WHERE id=?", (table_id,)).fetchone()
     if not t:
@@ -437,6 +438,7 @@ def update_table_meta(conn, user_id, table_id, updates):
     return after
 
 
+@atomic
 def archive_table(conn, user_id, table_id):
     t = table_row(conn, table_id, by="id")
     schema_change(conn, user_id, "archive_table", "bb_table", table_id,
@@ -446,6 +448,7 @@ def archive_table(conn, user_id, table_id):
     audit.log(conn, user_id, "archive", "bb_table", table_id, {"name": t["name"]})
 
 
+@atomic
 def purge_table(conn, user_id, table_id, confirm_name: str):
     """Permanent deletion: needs the display name typed exactly, archives first,
     auto-backup is taken by schema_change."""
@@ -462,6 +465,7 @@ def purge_table(conn, user_id, table_id, confirm_name: str):
     audit.log(conn, user_id, "purge", "bb_table", table_id, {"name": t["name"]})
 
 
+@atomic
 def restore_table(conn, user_id, table_id):
     """Bring an archived list back: new records can be added again and the
     retention countdown is cleared."""
@@ -477,6 +481,7 @@ def restore_table(conn, user_id, table_id):
               {"name": t["name"], "tname": t["tname"]})
 
 
+@atomic
 def archive_field(conn, user_id, table_id, field_id):
     f = conn.execute("SELECT * FROM bb_fields WHERE id=? AND table_id=?",
                      (field_id, table_id)).fetchone()
@@ -509,6 +514,7 @@ def purge_field(conn, user_id, table_id, field_id):
     conn.execute("DELETE FROM bb_fields WHERE id=?", (field_id,))
 
 
+@atomic
 def restore_field(conn, user_id, table_id, field_id):
     """Un-archive a field: its column still exists, so data comes back."""
     f = conn.execute(
@@ -529,6 +535,7 @@ def restore_field(conn, user_id, table_id, field_id):
 # --------------------------------------------------------------------------
 # Retention: archived lists are purged automatically after N days
 # --------------------------------------------------------------------------
+@atomic
 def purge_expired_archived_tables(conn, days: int = 30):
     """Permanently remove lists that have been archived for more than
     `days` days. One auto-backup is taken before the batch; every purge is

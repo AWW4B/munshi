@@ -8,7 +8,7 @@ import json
 
 from .db import get_setting, set_setting
 from .security import RANK
-from .security import role_of
+from .security import rank_of, role_of
 
 
 
@@ -52,7 +52,7 @@ def team(conn, user) -> list:
     """The people below this user, and whether each has the assistant."""
     business = user["business_id"]
     everyone, given = people(conn, business), grants(conn, business)
-    mine = RANK.get(role_of(user), 0)
+    mine = RANK.get(rank_of(user), 0)
     return [{**person, "access": has(person["id"], everyone, given),
              "given_by": (everyone.get(given.get(person["id"])) or {}).get("username")}
             for person in everyone.values() if RANK.get(person["role"], 0) < mine and person["is_active"]]

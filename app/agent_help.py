@@ -4,7 +4,7 @@ Nothing here is written by a model.
 """
 import re
 
-from .app_map import SCREENS, TASKS, screen, where
+from .app_map import ABOUT, CONCEPTS, NOTES, SCREENS, TASKS, screen, where
 
 HOWTO = re.compile(
     r"\bhow (?:do|can|to|should|would)\b|\bwhere (?:do|is|are|can|to|would)\b|\bwhich button\b|\bshow me (?:how|where)\b"
@@ -57,7 +57,7 @@ def locate(target: dict, role: str) -> dict:
         return {"tool": "help", "answer": f"Your role cannot open {where(target['path'])}."}
     steps = _way_to(target)
     return {"tool": "guide", "path": target["path"], "at": target["path"], "guide": steps,
-            "answer": f"{where(target['path'])}: {target['what']}.\n" + "\n".join(
+            "answer": f"{where(target['path'])}: {target['what']}.\n{ABOUT[target['path']]}\n" + "\n".join(
                 f"{i}. {s['say']}" for i, s in enumerate(steps, 1))}
 
 
@@ -76,7 +76,7 @@ def guide(task: dict, role: str) -> dict:
     lead = (f"{task['title']} is sensitive, so you do it yourself. I will show each step:"
             if task["sensitive"] else f"{task['title']}:")
     return {"tool": "guide", "path": task["path"], "at": target["path"], "guide": steps, "task": task["key"],
-            "answer": lead + "\n" + "\n".join(f"{i}. {s['say']}" for i, s in enumerate(steps, 1))}
+            "answer": lead + "\n" + "\n".join(f"{i}. {s['say']}" for i, s in enumerate(steps, 1)) + "\n" + NOTES[task["key"]]}
 
 
 def control(said: str, page: dict | None):
@@ -95,14 +95,46 @@ def control(said: str, page: dict | None):
     return None
 
 
+# "what is udhaar", "shift kya hai", "analytics screen kis liye hai"
+_MEANING = (
+    r"(?:what(?:'s| is| are| does)|explain|tell me about|meaning of)(?: a| an| the| my)? (?P<name>.+?)(?P<place> screen| page| tab)?(?P<use> for| do| mean| means)?",
+    r"(?P<name>.+?)(?P<place> screen| page| tab| wala safha)? (?:kya (?:hai|hota hai|hoti hai|hain)|ka (?:kya )?matlab(?: kya)?(?: hai)?|samjha(?:o|yein|ein|do| dein)|کیا ہے|کیا ہوتا ہے)",
+    r"(?P<name>.+?)(?P<place> screen| page| tab)? (?P<use>(?:kis liye|kis kaam ke liye) (?:hai|hota hai)|kya karta hai)",
+)
+
+
+def meaning(said: str, role: str) -> dict | None:
+    """A word or a screen explained in everyday language; nothing is looked up in the records."""
+    for pattern in _MEANING:
+        match = re.fullmatch(pattern, said)
+        if not match:
+            continue
+        name = " ".join(match["name"].strip(" '\"").split())
+        asked_screen = bool(match["place"] or match.groupdict().get("use"))
+        entry = next((text for names, text in CONCEPTS.values() if name in names.split("|")), None)
+        if entry and not match["place"]:
+            return {"tool": "explain", "answer": entry}
+        target = find_screen(name) if asked_screen else None
+        if target and role in target["roles"]:
+            return {"tool": "explain", "answer": f"{where(target['path'])}: {target['what']}.\n{ABOUT[target['path']]}"}
+    return None
+
+
+_FORGOT = re.compile(r"(forgot|forgotten|bhool\w*).*password|password.*(forgot|forgotten|bhool)|پاس ورڈ بھول")
+
+
 def route(said: str, role: str, is_command: bool):
     """App questions that need no data. ``is_command``: the words are a complete action the
     assistant can propose, so only an explicit "how/where" turns them into instructions."""
     how = bool(HOWTO.search(said))
+    if _FORGOT.search(said):
+        return {"tool": "explain", "answer": CONCEPTS["recovery_code"][1]}
     for pattern in _OPEN:
         match = re.fullmatch(pattern, said)
         if match and (target := find_screen(match["name"])):
             return open_screen(target, role)
+    if not how and (explained := meaning(said, role)):
+        return explained
     if is_command and not how:
         return None
     task = find_task(said)

@@ -117,15 +117,28 @@ def known_state(conn, business_id: int, fresh_for: int = 30) -> str:
     an approved shop keeps its typed commands; a revocation applies once it is back."""
     setting = f"tenant:{business_id}:cloud_agent_state"
     key = token(conn, business_id)
+    saved = get_setting(conn, setting, "")
     if key and time.time() - _checked.get(business_id, 0) >= fresh_for:
         _checked[business_id] = time.time()
-        try:
-            state = _call("/v1/agent/access", key, timeout=4)["state"]
-        except (Offline, Refused):
-            pass
+        if saved == "approved":
+            # nobody waits for this: the proxy checks approval on every model call anyway
+            threading.Thread(target=_refresh, args=(business_id, key), daemon=True).start()
         else:
-            remember_state(conn, business_id, state)
-    return get_setting(conn, setting, "") or "not_requested"
+            _refresh(business_id, key)
+            saved = get_setting(conn, setting, "")
+    return saved or "not_requested"
+
+
+def _refresh(business_id: int, key: str) -> None:
+    try:
+        state = _call("/v1/agent/access", key, timeout=4)["state"]
+    except (Offline, Refused):
+        return
+    conn = connect()
+    try:
+        remember_state(conn, business_id, state)
+    finally:
+        conn.close()
 
 
 def remember_state(conn, business_id: int, state: str) -> None:

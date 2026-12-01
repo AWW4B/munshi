@@ -244,16 +244,41 @@ def start() -> int:
                 self.app = marked
 
         config = uvicorn.Config(app, host="0.0.0.0", port=PORT, http=PhoneProtocol, access_log=False,
-                                log_level="warning", lifespan="off", ssl_certfile=str(FOLDER / "server.pem"),
+                                log_level="warning", lifespan="off", server_header=False, ssl_certfile=str(FOLDER / "server.pem"),
                                 ssl_keyfile=str(FOLDER / "server.key"), ssl_ca_certs=str(FOLDER / "ca.pem"),
                                 ssl_cert_reqs=ssl.CERT_OPTIONAL, proxy_headers=False, timeout_keep_alive=75)
         server = uvicorn.Server(config)
         server.install_signal_handlers = lambda: None
         threading.Thread(target=server.run, daemon=True).start()
         threading.Thread(target=_discovery, daemon=True).start()
-        threading.Thread(target=lambda: asyncio.run(_relay()), daemon=True).start()
+        start_relay()
         _started.update(port=PORT, server=server)
         return PORT
+
+
+_relay_started = threading.Event()
+
+
+def start_relay() -> None:
+    """The outgoing connection to the online service (idempotent). It opens no port on this computer."""
+    if not _relay_started.is_set():
+        _relay_started.set()
+        threading.Thread(target=lambda: asyncio.run(_relay()), daemon=True).start()
+
+
+async def _web(url: str, headers: dict, pipe: str):
+    """One web dashboard request: bytes in, encrypted answer out."""
+    import websockets
+
+    from . import web_dashboard
+    try:
+        async with websockets.connect(f"{url}/data/{pipe}", additional_headers=headers, max_size=70_000) as ws:
+            asked = await asyncio.wait_for(ws.recv(), 15)
+            reply = await asyncio.to_thread(web_dashboard.answer, asked) if isinstance(asked, bytes) else None
+            await ws.send(reply or b"")
+            await asyncio.wait_for(ws.wait_closed(), 15)
+    except Exception as exc:  # noqa: BLE001 - the browser asks again
+        logger.info("Dashboard request not answered: %s", type(exc).__name__)
 
 
 def _discovery() -> None:
@@ -307,11 +332,13 @@ def _relay_key() -> str:
     conn = connect()
     try:
         init(conn)
-        waiting = conn.execute("SELECT DISTINCT business_id FROM paired_devices WHERE revoked_at IS NULL").fetchall()
-        for row in waiting:
-            if not cloud.token(conn, row["business_id"]):
+        from . import web_dashboard
+        waiting = [r["business_id"] for r in conn.execute(
+            "SELECT DISTINCT business_id FROM paired_devices WHERE revoked_at IS NULL")]
+        for business in waiting + web_dashboard.enabled_businesses(conn):
+            if not cloud.token(conn, business):
                 try:
-                    cloud.ensure_registered(conn, row["business_id"])
+                    cloud.ensure_registered(conn, business)
                 except (cloud.Offline, cloud.Refused):
                     break  # tried again on the next round
         return cloud.any_token(conn)
@@ -336,7 +363,8 @@ async def _relay():
                 async with websockets.connect(f"{url}/hub", additional_headers=headers, ping_interval=25) as control:
                     relay_state["connected"], wait = True, 2
                     async for pipe in control:
-                        task = asyncio.create_task(_pipe(url, headers, str(pipe)))
+                        kind, _, rest = str(pipe).rpartition(":")
+                        task = asyncio.create_task((_web if kind == "web" else _pipe)(url, headers, rest))
                         pipes.add(task)
                         task.add_done_callback(pipes.discard)
             except Exception as exc:  # noqa: BLE001 - offline is normal

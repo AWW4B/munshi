@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from pathlib import Path
 
-from . import cloud, phones
+from . import cloud, pathcodes, phones
 from .db import init_db, connect, get_setting
 from .builder import BuilderError, purge_expired_archived_tables
 from .routers.backup import rolling_daily_backup
@@ -37,7 +37,8 @@ from .routers import ledger as ledger_routes
 from .routers import whatsapp as whatsapp_routes
 from .services import udhaar
 
-app = FastAPI(title="UniversaPOS", version="0.2.0")
+# no public API description pages: nobody needs a list of what the server can do
+app = FastAPI(title="UniversaPOS", docs_url=None, redoc_url=None, openapi_url=None)
 
 app.add_middleware(GZipMiddleware, minimum_size=1500)
 logger = logging.getLogger("universapos")
@@ -46,6 +47,16 @@ logger = logging.getLogger("universapos")
 # Production HTTP security
 # ---------------------------------------------------------------------------
 MAX_BODY_BYTES = 25 * 1024 * 1024   # 25 MB covers 10 MB uploads with overhead
+MAX_JSON_BYTES = 1024 * 1024        # ordinary requests are a few kilobytes
+MAX_SIGN_IN_BYTES = 8 * 1024        # a username and a password
+# the only routes that receive files
+FILE_ROUTES = ("/api/uploads", "/api/setup/package", "/api/ledger/pages", "/api/records/", "/api/ai/transcribe")
+
+
+def body_limit(path: str) -> int:
+    if path.startswith(("/api/auth/", "/api/agent/login", "/api/agent/signup", "/v1/pairing/")):
+        return MAX_SIGN_IN_BYTES
+    return MAX_BODY_BYTES if path.startswith(FILE_ROUTES) else MAX_JSON_BYTES
 
 
 class BodyTooLarge(Exception):
@@ -62,8 +73,9 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
     # request body size guard (413 before the app ever parses it)
+    limit = body_limit(request.url.path)
     length = request.headers.get("content-length")
-    if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+    if length and length.isdigit() and int(length) > limit:
         return JSONResponse(status_code=413,
                             content={"detail": "Request is too large."})
     # Content-Length is not a security boundary: clients may omit it or use
@@ -75,7 +87,7 @@ async def security_middleware(request: Request, call_next):
         nonlocal received
         message = await original_receive()
         received += len(message.get("body", b""))
-        if received > MAX_BODY_BYTES:
+        if received > limit:
             raise BodyTooLarge()
         return message
 
@@ -139,6 +151,10 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 
+# outermost, so every check below sees the real path
+app.add_middleware(pathcodes.PathCodes, routes=lambda: app.openapi()["paths"].keys())
+
+
 @app.on_event("startup")
 def startup():
     init_db()
@@ -160,6 +176,9 @@ def startup():
             rolling_daily_backup(conn)
             cloud.start_sender()
             phones.init(conn)
+            from . import web_dashboard
+            if web_dashboard.enabled_businesses(conn):
+                phones.start_relay()
             # Phones already paired expect the computer to be listening.
             if conn.execute("SELECT 1 FROM paired_devices WHERE revoked_at IS NULL").fetchone():
                 try:

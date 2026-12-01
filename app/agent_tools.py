@@ -17,7 +17,7 @@ import time
 from fastapi import HTTPException
 
 from . import agent_help, agent_page, agent_screens, agent_words
-from .app_map import SCREENS, TASKS, where
+from .app_map import CONCEPTS, SCREENS, TASKS, where
 from . import roman
 from .agent_words import WORDS, language
 from .db import get_setting
@@ -104,6 +104,17 @@ ACTION_HINT = re.compile(
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 TTL = 300
+_ASKING = re.compile(r"\b(how much|how many|which|top|best|kitn\w*|kon ?sa\w*|kaun\w*|sab se)\b|کتن|کون|سب سے", re.I)
+_FIGURES = re.compile(r"\b(sales?|sold|sell\w*|expenses?|spen[dt]|kharch\w*|stock|products?|customers?|udhaa?r|profit|munafa|"
+                      r"bik\w*|bech\w*|suppliers?|purchases?|invoices?|payments?)\b|فروخت|سیل|خرچ|اسٹاک|گاہک|ادھار|منافع|مال", re.I)
+_HOW_TO = re.compile(r"\b(how (do|can|to|should)|where|kaise|kahan|button|screen|page|password|backup|settings?)\b|کیسے|کہاں", re.I)
+
+
+def asks_for_figures(text: str) -> bool:
+    """A plain question about the shop's numbers, which can go straight to the query step."""
+    return bool(_ASKING.search(text) and _FIGURES.search(text) and not _HOW_TO.search(text))
+
+
 def reply_style(conn, user) -> str:
     """What this person reads: Roman Urdu unless they chose English. Speech is always Urdu."""
     saved = get_setting(conn, f"tenant:{biz_id(user)}:reply:{user['id']}", "")
@@ -642,6 +653,9 @@ def _model_guide(chosen: dict, text: str, role: str):
     if tool == "screen":
         target = next((s for s in SCREENS if s["path"] == args.get("path")), None)
         return agent_help.locate(target, role) if target else agent_help.fallback(text, role)
+    if tool == "meaning":
+        entry = CONCEPTS.get(args.get("word"))
+        return {"tool": "explain", "answer": entry[1]} if entry else agent_help.fallback(text, role)
     if tool == "unknown":
         return agent_help.fallback(text, role)
     return None
@@ -665,6 +679,7 @@ def model_command(text: str, llm, user, conn):
         'phones, backups, settings or access): "guide" with args {"task": one of '
         + ", ".join(f"{t['key']} = {t['title']}" for t in TASKS)
         + '} or "screen" with args {"path": one of ' + ", ".join(f"{s['path']} = {s['name']}" for s in SCREENS)
+        + '}. Asking what a word means or how something works: "meaning" with args {"word": one of ' + ", ".join(CONCEPTS)
         + '}. Anything unrelated to this shop or app: "unknown".')
     try:
         chosen = json.loads(llm([{"role": "system", "content": prompt}, {"role": "user", "content": text}]))
@@ -711,7 +726,8 @@ if __name__ == "__main__":  # self-check: python -m app.agent_tools
     assert route("sales dikhao", "owner")["path"] == "/sales"
     assert route("delete user bilal", "owner")["tool"] == "guide"
     assert route("void sale INV-3", "owner")["path"] == "/sales"
-    assert "path" not in route("change my password", "cashier")
+    assert route("change my password", "cashier")["task"] == "own_password"
+    assert "path" not in route("reset ali password", "cashier")
     assert route("remove 2 rice from stock", "owner") is None
     assert route("show me sales for yesterday", "owner") is None
     assert parse("Add expense 500.50 for tea.") == ("add_expense", {"amount": "500.50", "category": "tea"})
@@ -728,6 +744,14 @@ if __name__ == "__main__":  # self-check: python -m app.agent_tools
     assert parse("add customer Ali Khan 03001234567")[1] == {"name": "Ali Khan", "phone": "03001234567"}
     assert parse("add customer") == ("add_customer", {})
     assert parse("how much did I spend on expenses") is None
+    meant = lambda t: (agent_help.meaning(t, "cashier") or {}).get("answer", "")
+    assert meant("udhaar kya hai").startswith("Udhaar means") and meant("what is a recovery code") and meant("shift kya hota hai")
+    assert "bill" in meant("what is the past sales screen for") and meant("analytics screen kis liye hai") == ""  # owner only
+    assert route("main password bhool gaya", "cashier")["answer"].startswith("The recovery code")
+    assert not any(map(meant, ("ali ka udhaar kya hai", "aaj ki sale kya hai", "what is my total sale today")))
+    assert asks_for_figures("how much did I sell this week") and asks_for_figures("aaj kitni sale hui")
+    assert not any(map(asks_for_figures, ("add 5 rice to stock", "how do I see sales", "which button adds a customer",
+                                          "create a list of customers", "sales kahan hain")))
     assert parse("Add expense five hundred for tea.")[1] == {"amount": "500", "category": "tea"}
     assert parse("add two thousand three hundred and five expense for rent") is None
     assert _clean("add twenty five rice to stock") == "add 25 rice to stock"

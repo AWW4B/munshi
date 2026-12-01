@@ -12,7 +12,7 @@ products_router = entity_router(
     search_cols=["name", "sku", "barcode"],
     writable_cols=["sku", "barcode", "name", "category_id", "unit_id",
                    "cost_price", "sale_price", "tax_percent", "stock_qty",
-                   "min_stock"])
+                   "min_stock", "description"])
 router.include_router(products_router)
 router.include_router(entity_router(
     "categories", "categories", search_cols=["name"], writable_cols=["name"]))

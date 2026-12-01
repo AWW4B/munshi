@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { SITE } from "../lib/site";
 import { Button } from "../components/ui/Button";
+import { RecoveryCode } from "../components/RecoveryCode";
 
 /**
  * Shop creation: the business and its Owner account. In the desktop app the new
@@ -15,6 +16,7 @@ export default function SignupPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState("");
+  const [code, setCode] = useState("");
 
   const set = (key) => (event) =>
     setForm((f) => ({ ...f, [key]: event.target.value }));
@@ -24,9 +26,10 @@ export default function SignupPage() {
     setError("");
     setSubmitting(true);
     try {
-      await api.post("/api/auth/signup", form);
-      // Desktop app: stay signed in. A full load makes the app read the new session.
-      if (SITE) return window.location.assign("/dashboard");
+      const made = await api.post("/api/auth/signup", form);
+      setCode(made.recovery_code);
+      // Desktop app: stay signed in, and go on once the recovery code is saved.
+      if (SITE) return;
       setCreated(form.username.trim());
       // The API signs the owner in; the website has nothing to be signed in to.
       await api.post("/api/auth/logout").catch(() => {});
@@ -36,6 +39,18 @@ export default function SignupPage() {
       setSubmitting(false);
     }
   };
+
+  if (code) {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="login-card__brand">Universal <em>POS</em> System</div>
+          {/* a full load makes the app read the new session */}
+          <RecoveryCode code={code} onDone={() => (SITE ? window.location.assign("/dashboard") : setCode(""))} />
+        </div>
+      </div>
+    );
+  }
 
   if (created) {
     return (
@@ -68,13 +83,13 @@ export default function SignupPage() {
         <form onSubmit={handleSubmit}>
           <div className="field-group">
             <label htmlFor="su-shop">Shop name</label>
-            <input id="su-shop" autoFocus required value={form.business_name}
+            <input id="su-shop" maxLength={120} autoFocus required value={form.business_name}
               onChange={set("business_name")}
               placeholder="e.g. Al-Madina Store" />
           </div>
           <div className="field-group">
             <label htmlFor="su-username">Owner username</label>
-            <input id="su-username" required value={form.username}
+            <input id="su-username" maxLength={64} required value={form.username}
               autoComplete="username" onChange={set("username")}
               placeholder="no spaces, e.g. ahmed" />
           </div>
@@ -85,7 +100,7 @@ export default function SignupPage() {
           </div>
           <div className="field-group">
             <label htmlFor="su-password">Password (min 8 characters)</label>
-            <input id="su-password" type="password" required minLength={8}
+            <input id="su-password" type="password" maxLength={128} required minLength={8}
               autoComplete="new-password" value={form.password}
               onChange={set("password")} />
           </div>

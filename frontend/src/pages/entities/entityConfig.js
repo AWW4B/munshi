@@ -30,6 +30,7 @@ export const ENTITIES = {
       { key: "tax_percent", label: "Tax %", type: "number" },
       { key: "stock_qty", label: "Opening stock", type: "number", createOnly: true },
       { key: "min_stock", label: "Low-stock alert at", type: "number" },
+      { key: "description", label: "Description", type: "textarea" },
     ],
   },
   customers: {
@@ -46,6 +47,7 @@ export const ENTITIES = {
       { key: "tax_number", label: "Tax number", type: "text" },
       { key: "address", label: "Address", type: "textarea" },
       { key: "credit_limit", label: "Credit limit (0 = none)", type: "number", staffOnly: true },
+      { key: "discount_percent", label: "Discount % on every sale", type: "number", staffOnly: true },
     ],
   },
   suppliers: {
@@ -72,7 +74,7 @@ export function buildEntityPayload(entityKey, formState, customValues, isEdit = 
     const value = formState[field.key];
     // An empty picker means "none": the API rejects "" as a foreign key.
     if (value !== undefined) payload[field.key] = field.type === "ref" && value === "" ? null : value;
-    if (field.key === "credit_limit" && value === "") payload[field.key] = 0;
+    if (["credit_limit", "discount_percent"].includes(field.key) && value === "") payload[field.key] = 0;
   }
   if (Object.keys(customValues ?? {}).length > 0) {
     payload.custom = customValues;

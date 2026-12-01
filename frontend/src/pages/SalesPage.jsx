@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { useRef, useState } from "react";
 import { endpoints } from "../api/endpoints";
 import { useResource, useDebouncedValue } from "../hooks/useResource";
@@ -41,7 +42,7 @@ export default function SalesPage() {
   const handleVoid = async () => {
     if (!(await confirm({
       title: "Void this sale?",
-      message: "Stock will be returned and the sale marked voided.",
+      message: "Stock will be returned and the sale marked voided. Money collected for it is recorded as handed back.",
       confirmLabel: "Void sale",
       danger: true,
     }))) return;
@@ -56,9 +57,11 @@ export default function SalesPage() {
 
   const [returning, setReturning] = useState(false);
   const [returnQty, setReturnQty] = useState({});
+  const [damaged, setDamaged] = useState(false);
+  const navigate = useNavigate();
   const [payBalance, setPayBalance] = useState("");
 
-  const handleReturn = async () => {
+  const handleReturn = async (exchange) => {
     const chosen = (detail?.items ?? [])
       .filter((item) => (returnQty[item.id] ?? 0) > 0)
       .map((item) => ({ sale_item_id: item.id, qty: returnQty[item.id] }));
@@ -68,19 +71,23 @@ export default function SalesPage() {
     }
     if (!(await confirm({
       title: "Return items?",
-      message: `A refund of the selected lines will be recorded and stock restored.`,
+      message: damaged ? "A refund is recorded. The damaged goods are not put back in stock."
+        : "A refund of the selected lines will be recorded and stock restored.",
       confirmLabel: "Record return",
       danger: true,
     }))) return;
     try {
       // the same return sent twice (lost reply) is recorded once
-      const signature = JSON.stringify([detailId, chosen]);
+      const signature = JSON.stringify([detailId, chosen, damaged]);
       if (returnKey.current?.signature !== signature) returnKey.current = { signature, key: crypto.randomUUID() };
-      await endpoints.returnSale(detailId, { items: chosen, restock: true, idempotency_key: returnKey.current.key });
+      await endpoints.returnSale(detailId, { items: chosen, restock: !damaged, idempotency_key: returnKey.current.key });
       returnKey.current = null;
       toast.success("Return recorded");
       setReturning(false);
       setReturnQty({});
+      setDamaged(false);
+      // an exchange is this return followed by a new sale of the goods taken instead
+      if (exchange === true) return navigate("/pos");
       await Promise.all([refetch(), refetchDetail()]);
     } catch (err) {
       toast.error(err.message);
@@ -235,6 +242,12 @@ export default function SalesPage() {
               </div>
             </div>
           )}
+          {returning && (
+            <label className="check-row">
+              <input type="checkbox" checked={damaged} onChange={(event) => setDamaged(event.target.checked)} />
+              <span>The goods are damaged: do not put them back in stock</span>
+            </label>
+          )}
           <div className="modal-actions">
             <Button variant="ghost" onClick={() => setPrintingSaleId(detail.id)}>
               Print receipt
@@ -245,7 +258,10 @@ export default function SalesPage() {
               </Button>
             )}
             {returning && (
-              <Button variant="danger" onClick={handleReturn}>Record return</Button>
+              <>
+                <Button variant="ghost" onClick={() => handleReturn(true)}>Return and exchange</Button>
+                <Button variant="danger" onClick={() => handleReturn()}>Record return</Button>
+              </>
             )}
             {detail.status !== "voided" && !returning && (
               <Button variant="danger" onClick={handleVoid}>Void sale</Button>

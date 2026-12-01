@@ -731,6 +731,330 @@ TEXT = {
         'online service tak rasai nahi; sale chalti rahegi',
     'owns the shop':
         'dukan ka malik',
+    'first account of the shop; also adds other owners':
+        'dukan ka pehla account; doosre malik bhi shamil karta hai',
+    'change your own password or recovery code':
+        'apna password ya recovery code badlein',
+    'save the new password':
+        'naya password save karein',
+    'make a new recovery code; the old one stops working':
+        'naya recovery code banayein; purana band ho jayega',
+    'the recovery code is written down':
+        'recovery code likh liya',
+    'set a new password using the recovery code':
+        'recovery code se naya password lagayein',
+    'return to sign in':
+        'wapas sign in par jayein',
+    'Change your own password':
+        'Apna password badlein',
+    'Press My password at the bottom of the menu.':
+        'Menu ke neeche My password dabayein.',
+    'Type your current password.':
+        'Apna maujooda password likhein.',
+    'Press Change password.':
+        'Change password dabayein.',
+    'send this picture to the paid reader for drafts':
+        'yeh tasveer drafts ke liye paid reader ko bhejein',
+    'Read online sends the picture to the paid reader if you want drafts.':
+        'Drafts chahiye to Read online tasveer paid reader ko bhejta hai.',
+    'see your figures on the website':
+        'apne hisab website par dekhein',
+    'copy your private link':
+        'apna private link copy karein',
+    'older links stop working':
+        'purane links band ho jayenge',
+    'stop all links':
+        'tamam links band karein',
+    'See my shop on the web':
+        'Apni dukan web par dekhein',
+    'Press Turn on web dashboard.':
+        'Turn on web dashboard dabayein.',
+    'Open the link or scan the code on your phone. Keep it private.':
+        'Phone par link kholein ya code scan karein. Ise private rakhein.',
+    'return, then sell what they take instead':
+        'wapsi lein, phir jo woh le jayein woh bechein',
+    'Exchange goods':
+        'Maal tabdeel karna',
+    'Open the sale.':
+        'Sale kholein.',
+    'Press Return items and enter what came back.':
+        'Return items dabayein aur jo wapas aaya likhein.',
+    'Press Return and exchange, then sell what they take instead.':
+        'Return and exchange dabayein, phir jo woh le jayein bechein.',
+    'This is the first page. It shows today at a glance: how much you sold, what is running out and, for the owner, profit, cash in the drawers and money owed.':
+        'Yeh pehla safha hai. Aaj ka haal ek nazar mein: kitni sale hui, kaunsa maal khatam ho raha hai, aur malik ke liye munafa, galle ka paisa aur udhaar.',
+    'Here you talk to your helper. Type or speak what you want in your own words. It answers questions, opens pages and prepares work, and it changes nothing until you press Confirm.':
+        'Yahan aap apne madadgar se baat karte hain. Apne alfaz mein likhein ya bolein. Woh jawab deta hai, safhe kholta hai aur kaam tayyar karta hai, aur Confirm dabaye baghair kuch nahi badalta.',
+    'This page decides who may use the helper. The owner first asks for approval, then gives it to staff one by one. A second shop can also be joined here.':
+        'Yeh safha tay karta hai ke madadgar kaun istemal kare. Pehle malik ijazat mangta hai, phir har mulazim ko alag deta hai. Doosri dukan bhi yahin se jurti hai.',
+    'This is where you sell. Tap the things the customer is buying, press Charge, enter the money received, and the sale is saved. Stock goes down by itself.':
+        'Yahan aap bechte hain. Gahak ki cheezein dabayein, Charge dabayein, mili hui raqam likhein, aur sale save ho jati hai. Stock khud kam ho jata hai.',
+    'Every bill you made is kept here. Open one to print it again, take goods back, receive the rest of the money, or cancel a wrong sale.':
+        'Aap ka har bill yahan rakha hai. Koi bill kholein to dobara print karein, maal wapas lein, baqi paise lein, ya ghalat sale cancel karein.',
+    'The list of everything you sell, with its price, cost and how many are left. Add new things here and change prices here.':
+        'Har bikne wali cheez ki list: qeemat, lagat aur kitni bachi hai. Nayi cheez yahan daalein aur qeemat yahan badlein.',
+    'Use this when the shelf and the computer do not match, for example after counting, damage or loss. Write how many to add or remove, and why.':
+        'Jab shelf aur computer ka hisab na mile, jaise ginti, kharabi ya gumshudgi ke baad, to yeh istemal karein. Likhein kitne barhane ya ghatane hain, aur kyun.',
+    'Groups such as Drinks or Biscuits, so that products are easier to find.':
+        'Groups jaise Drinks ya Biscuit, taake cheezein asani se milein.',
+    'A list of what you have asked a supplier to send. Nothing is added to stock until you press Receive when the goods arrive.':
+        'Supplier se jo maal manga hai us ki list. Jab tak maal aane par Receive na dabayein, stock mein kuch nahi barhta.',
+    'Goods you have bought. Saving a purchase adds them to stock, and whatever you did not pay is written as money you owe the supplier.':
+        'Aap ka khareeda hua maal. Khareedari save karne se stock barhta hai, aur jo paise nahi diye woh supplier ka udhaar likha jata hai.',
+    'The people you buy from. Their Ledger shows how much you owe each one and lets you record money you paid.':
+        'Jin se aap maal lete hain. Un ke Ledger mein dikhta hai kis ko kitna dena hai, aur diye hue paise wahin likhte hain.',
+    'Your regular customers and their udhaar. Open Ledger to see what someone owes and to record money they pay.':
+        'Aap ke pakke gahak aur un ka udhaar. Ledger kholein to dikhta hai kis ne kitna dena hai, aur mile hue paise likhte hain.',
+    'Money spent to run the shop, like rent, electricity or tea. These are taken out when profit is worked out. A wrong entry is corrected, never rubbed out.':
+        'Dukan chalane ka kharcha, jaise kiraya, bijli ya chai. Munafa nikalte waqt yeh ghataye jate hain. Ghalat entry theek ki jati hai, mitai nahi jati.',
+    'Your cash box for the day. Count the money when you start, note any cash you put in or take out, and count again when you finish. The app shows if money is short or extra.':
+        'Aap ka din ka galla. Shuru mein paise ginein, beech mein daale ya nikale hue paise likhein, aur aakhir mein dobara ginein. App batati hai paise kam hain ya zyada.',
+    'Money that came in without selling anything, like rent from a shelf or a commission.':
+        'Bina kuch beche aaya hua paisa, jaise shelf ka kiraya ya commission.',
+    'Totals for any dates you choose: sales, profit, best selling things, who owes you, spending, and money in and out.':
+        'Apni chuni hui tareekhon ka hisab: sale, munafa, sab se zyada bikne wala maal, kis ne dena hai, kharcha, aur paisa aana jana.',
+    'Moves your old udhaar notebook into the app. Take a photo of a page, check every line yourself, then import it. Read online can draft the lines for a fee; you must still check them.':
+        'Purana udhaar ka register app mein laata hai. Safhe ki tasveer lein, har line khud check karein, phir import karein. Read online paise le kar lines likh deta hai; check phir bhi aap ne karna hai.',
+    "Connect your shop's own WhatsApp Business account to send bills, reminders and orders. Meta charges your account for messages. Nothing is sent unless you press send.":
+        'Dukan ka apna WhatsApp Business account jorein taake bill, yaad dahani aur order bhej sakein. Paigham ke paise Meta aap ke account se leta hai. Send dabaye baghair kuch nahi jata.',
+    'Advice worked out from your own records: what to buy again, what may sell in the coming days, and which things earn too little. It only suggests; it orders nothing.':
+        'Aap ke apne record se mashwara: kya dobara mangwana hai, aane wale dinon mein kya bik sakta hai, aur kis cheez par munafa kam hai. Yeh sirf mashwara deta hai, order nahi karta.',
+    "The shop's name, currency, tax, the words printed on the receipt, and which ways of payment you accept.":
+        'Dukan ka naam, currency, tax, receipt par chapne wale alfaz, aur kaunse tareeqon se paise lete hain.',
+    'Give each worker their own sign-in. The Business Owner can add Shop Owners, Managers and Cashiers. A Shop Owner can add Managers and Cashiers. Cashiers see and do the least.':
+        'Har mulazim ko apna sign in dein. Business Owner doosre Shop Owner, Manager aur Cashier bana sakta hai. Shop Owner sirf Manager aur Cashier. Cashier sab se kam dekhta aur karta hai.',
+    'Connect an Android phone to the shop. Show the code here and scan it with the phone. Remove a phone at once if it is lost.':
+        'Android phone ko dukan se jorein. Yahan code dikhayein aur phone se scan karein. Phone gum ho to foran Remove karein.',
+    "The shop's name and the web dashboard. The dashboard gives you a private link that shows today's figures on your phone from anywhere, while the shop computer is on and online.":
+        'Dukan ka naam aur web dashboard. Dashboard ek private link deta hai jis se aap kahin se bhi phone par aaj ka hisab dekhte hain, jab dukan ka computer on aur online ho.',
+    'Safe copies of all your shop data. Make a backup and keep one on a USB or another place. This page also moves the shop to a new computer and exports records to a spreadsheet.':
+        'Dukan ke poore data ki mehfooz copy. Backup banayein aur ek copy USB ya doosri jagah rakhein. Yahin se dukan naye computer par jati hai aur record spreadsheet mein nikalte hain.',
+    'Make your own lists for anything else you need to note, such as repairs or deliveries, with the columns you choose.':
+        'Apni zaroorat ki list banayein, jaise repair ya delivery, apne chune hue khanon ke saath.',
+    'Things you removed wait here. Restore brings one back.':
+        'Jo cheezein aap ne hatayi hain woh yahan hoti hain. Restore se wapas aati hain.',
+    'A diary of who changed what and when. It cannot be edited.':
+        'Kis ne kya aur kab badla, is ki diary. Is mein tabdeeli nahi ho sakti.',
+    "Meant for reading another sales system's database. It does not work in the desktop app yet.":
+        'Kisi doosre sales system ka data parhne ke liye. Desktop app mein abhi kaam nahi karta.',
+    'Udhaar means the customer takes goods now and pays later. Choose the customer, then charge; what is not paid is added to what they owe.':
+        'Udhaar ka matlab hai gahak maal abhi le aur paise baad mein de. Gahak chunein, phir charge karein; jo paise nahi mile woh us ke zimme likhe jate hain.',
+    'A credit limit is the most udhaar one customer may owe. 0 means no limit. A manager or an owner sets it.':
+        'Credit limit woh zyada se zyada udhaar hai jo ek gahak par ho sakta hai. 0 ka matlab koi limit nahi. Isay manager ya malik rakhta hai.',
+    "A discount is money taken off the price. A manager or an owner can give it on a sale. A customer may also have their own discount, which any cashier's sale applies by itself.":
+        'Discount qeemat mein se kam ki gayi raqam hai. Manager ya malik sale par de sakta hai. Kisi gahak ka apna discount bhi ho sakta hai jo cashier ki sale par bhi khud lagta hai.',
+    'A shift is your turn at the cash box. You open it by counting the starting cash and close it by counting again. The app compares your count with what should be there.':
+        'Shift galle par aap ki baari hai. Shuru mein paise gin kar kholte hain aur aakhir mein dobara gin kar band karte hain. App aap ki ginti ko asal hisab se milati hai.',
+    'Cost price is what you paid for one piece. Profit is worked out from it, so keep it correct.':
+        'Cost price woh hai jo aap ne ek cheez ke liye diya. Munafa isi se nikalta hai, is liye sahi rakhein.',
+    'Sale price is what the customer pays for one piece, before tax.':
+        'Sale price woh hai jo gahak ek cheez ka deta hai, tax se pehle.',
+    'Low stock alert is the number at which the app warns you to buy more.':
+        'Low stock alert woh ginti hai jis par app aap ko maal mangwane ki yaad dilati hai.',
+    'A barcode is the printed lines on a packet. Scan it on New sale and the product is found. SKU is your own short code for a product.':
+        'Barcode packet par chapi lakeerein hain. New sale par scan karein to cheez mil jati hai. SKU cheez ka aap ka apna chhota code hai.',
+    'Void cancels a whole wrong sale. The goods go back into stock and the money is recorded as given back. Only a manager or an owner can do it, and it cannot be undone.':
+        'Void poori ghalat sale cancel karta hai. Maal stock mein wapas aata hai aur paise wapas diye hue likhe jate hain. Sirf manager ya malik kar sakta hai, aur yeh wapas nahi hota.',
+    'A return takes back some or all goods of a sale. Udhaar is reduced first and the rest is given back as money. Mark damaged goods so they do not return to stock.':
+        'Return mein sale ka kuch ya poora maal wapas lete hain. Pehle udhaar kam hota hai aur baqi paise wapas hote hain. Kharab maal par nishan lagayein taake woh stock mein na aaye.',
+    'An exchange means the customer brings something back and takes something else. Record the return with Return and exchange, then make a new sale.':
+        'Exchange ka matlab gahak ek cheez wapas de aur doosri le jaye. Return and exchange se wapsi likhein, phir nayi sale banayein.',
+    'Hold sale keeps a half done bill aside so you can serve the next person. Bring it back from Held sales.':
+        'Hold sale adhoora bill side par rakhta hai taake agle gahak ko dekh sakein. Held sales se wapas layein.',
+    'A purchase order is a note of what you asked a supplier for. It changes no stock until the goods are received.':
+        'Purchase order likha hua hai ke supplier se kya manga. Maal milne tak stock nahi badalta.',
+    'Margin is how much you earn on a product: the selling price minus the cost, as a share of the price.':
+        'Margin cheez par aap ki kamai hai: bechne ki qeemat mein se lagat nikal kar, qeemat ke hisab se.',
+    'A forecast is a careful guess of future sales, made from your past sales. It can be wrong, especially with little history.':
+        'Forecast aap ki purani sale se aane wali sale ka andaza hai. Yeh ghalat bhi ho sakta hai, khaas kar jab record kam ho.',
+    'A backup is a saved copy of your shop data. If the computer breaks, a copy kept elsewhere brings your shop back.':
+        'Backup dukan ke data ki save ki hui copy hai. Computer kharab ho to doosri jagah rakhi copy se dukan wapas aa jati hai.',
+    "Restore replaces today's data with an older copy. Today's data is saved first.":
+        'Restore aaj ke data ki jagah purani copy lata hai. Pehle aaj ka data save hota hai.',
+    'Archive removes something from your lists without destroying it. It can be brought back from the Recycle bin.':
+        'Archive cheez ko list se hata deta hai magar mitata nahi. Recycle bin se wapas la sakte hain.',
+    'The recovery code is a spare key for the Business Owner. If you forget your password, press Forgot password on the sign-in page and enter it. Make a new one under My password. Staff ask an owner for a new password.':
+        'Recovery code Business Owner ki spare chabi hai. Password bhool jayein to sign in safhe par Forgot password dabayein aur yeh likhein. Naya code My password se banta hai. Mulazim malik se naya password lein.',
+    'The Business Owner is the first account and can do everything, including adding other owners. A Shop Owner runs the shop and adds staff. A Manager handles stock, returns and reports. A Cashier sells.':
+        'Business Owner pehla account hai aur sab kuch kar sakta hai, doosre malik bhi bana sakta hai. Shop Owner dukan chalata hai aur mulazim banata hai. Manager stock, wapsi aur report dekhta hai. Cashier bechta hai.',
+    "The web dashboard shows your shop's figures on another phone or computer through a private link. Turn it on under Manage, Business. Anyone with the link can see them, so make a New link if it leaks.":
+        'Web dashboard private link se doosre phone ya computer par dukan ka hisab dikhata hai. Manage, Business se on karein. Jis ke paas link ho woh dekh sakta hai, is liye link bahar jaye to New link banayein.',
+    "Selling, stock, udhaar, reports and backups work without internet. The helper's harder questions, online reading, WhatsApp, the web dashboard and phones away from the shop need internet.":
+        'Sale, stock, udhaar, report aur backup internet ke baghair chalte hain. Madadgar ke mushkil sawal, online parhna, WhatsApp, web dashboard aur dukan se door phone ke liye internet chahiye.',
+    'The assistant is your helper inside the app. It answers about your shop, shows which button to press, and prepares work that you confirm. It never deletes or changes money settings by itself.':
+        'Assistant app ke andar aap ka madadgar hai. Dukan ke sawalon ka jawab deta hai, button dikhata hai, aur kaam tayyar karta hai jise aap confirm karte hain. Khud kuch mitata ya paise ki setting nahi badalta.',
+    'This lowers what you owe that supplier.':
+        'Is se us supplier ka aap par udhaar kam hota hai.',
+    'The goods leave your stock and what you owe the supplier is adjusted.':
+        'Maal stock se nikalta hai aur supplier ka hisab theek hota hai.',
+    'You stop waiting for these goods. Stock does not change.':
+        'Aap is maal ka intezar khatam karte hain. Stock nahi badalta.',
+    'This keeps your drawer count right.':
+        'Is se galle ka hisab sahi rehta hai.',
+    'The app tells you if cash is short or extra.':
+        'App batati hai paise kam hain ya zyada.',
+    "The amount you type is where today's cash count starts.":
+        'Jo raqam likhenge wahin se aaj ka galla shuru hota hai.',
+    'The wrong entry stays visible with an opposite one beside it.':
+        'Ghalat entry dikhti rehti hai aur us ke saath ulti entry lagti hai.',
+    'It is added to profit and cash, not to sales.':
+        'Yeh munafe aur galle mein jurta hai, sale mein nahi.',
+    'Only the ticked ways are offered when taking money.':
+        'Paise lete waqt sirf nishan wale tareeqe dikhte hain.',
+    'A sale that goes past this needs a manager or an owner.':
+        'Is se zyada udhaar wali sale ke liye manager ya malik chahiye.',
+    'The person can then use, or no longer use, the assistant.':
+        'Us ke baad woh shakhs assistant istemal kar sakta hai, ya nahi.',
+    'Both shops then share one approval for the assistant. Each keeps its own records.':
+        'Dono dukanon ki assistant ijazat ek ho jati hai. Record har ek ka alag rehta hai.',
+    'Approval is given online; until then typed commands the app understands still work.':
+        'Ijazat online milti hai; tab tak app ke samajhne wale likhe hue kaam chalte hain.',
+    'You only see figures there; nothing can be changed from the web.':
+        'Wahan sirf hisab dikhta hai; web se kuch badla nahi ja sakta.',
+    'The return and the new sale are two separate bills.':
+        'Wapsi aur nayi sale do alag bill hote hain.',
+    'You stay signed in here; other devices using your sign-in are signed out.':
+        'Aap yahan sign in rehte hain; aap ke sign in wale doosre device bahar ho jate hain.',
+    'Give the person the new password privately.':
+        'Naya password us shakhs ko akele mein dein.',
+    'A switched off account cannot sign in; its old records stay.':
+        'Band account sign in nahi kar sakta; us ka purana record rehta hai.',
+    'The person signs in with this name and password.':
+        'Woh shakhs isi naam aur password se sign in karta hai.',
+    'The phone then works as the person you chose, with only their permissions.':
+        'Phone us shakhs ke tor par chalta hai jise chuna, sirf us ki ijazat ke saath.',
+    'That phone stops working with your shop at once.':
+        'Woh phone foran dukan se kat jata hai.',
+    'Sales made after that copy will not be in it.':
+        'Us copy ke baad ki sale us mein nahi hogi.',
+    'Removed items can be brought back; a full wipe is not offered.':
+        'Hatayi cheezein wapas aa sakti hain; poora data mitane ka button nahi hai.',
+    'The file opens in Excel or similar. It does not replace a backup.':
+        'File Excel jaisi app mein khulti hai. Yeh backup ki jagah nahi.',
+    'Keep a copy away from this computer, for example on a USB.':
+        'Ek copy is computer se alag rakhein, jaise USB mein.',
+    'Do the last sale before making the package, so nothing is missed.':
+        'Package banane se pehle aakhri sale kar lein taake kuch reh na jaye.',
+    'These are practice records, only for an empty shop.':
+        'Yeh mashq ka record hai, sirf khali dukan ke liye.',
+    'Stock goes back and the money is recorded as returned. It cannot be undone.':
+        'Stock wapas aata hai aur paise wapas diye likhe jate hain. Yeh wapas nahi hota.',
+    'Udhaar is reduced first; the rest is money back to the customer.':
+        'Pehle udhaar kam hota hai; baqi paise gahak ko wapas.',
+    'The money is returned but the goods are not added back to stock.':
+        'Paise wapas hote hain magar maal stock mein nahi jurta.',
+    'The old entry stays visible, so the history is honest.':
+        'Purani entry dikhti rehti hai taake hisab saaf rahe.',
+    "Old bills keep the product's name.":
+        'Purane bill mein cheez ka naam rehta hai.',
+    'Their old bills and balance history stay.':
+        'Un ke purane bill aur hisab rehte hain.',
+    'It returns to its list as it was.':
+        'Woh apni list mein pehle jaisi wapas aati hai.',
+    'Archived lists are cleared after some days, so restore soon if it was a mistake.':
+        'Archive list kuch dinon baad saaf ho jati hai, ghalti ho to jaldi wapas layein.',
+    'The new values show on new receipts.':
+        'Naye receipt par nayi cheezein nazar aati hain.',
+    'A held sale takes no stock until it is completed.':
+        'Held sale poori hone tak stock kam nahi karti.',
+    'The amounts together must cover the bill, or the rest goes to udhaar.':
+        'Dono raqam mil kar bill poora karein, warna baqi udhaar mein jata hai.',
+    'This is money that moved, which can differ from sales when udhaar is used.':
+        'Yeh asal mein aaya gaya paisa hai; udhaar ki wajah se sale se alag ho sakta hai.',
+    'Now the goods are added to stock and the amount to what you owe.':
+        'Ab maal stock mein aur raqam aap ke udhaar mein jurti hai.',
+    'Nothing is bought or sent by itself; it is your note of the order.':
+        'Khud kuch khareeda ya bheja nahi jata; yeh aap ke order ka note hai.',
+    'These are suggestions; you decide what to order.':
+        'Yeh sirf mashwaray hain; order aap tay karte hain.',
+    'Treat it as a guess, not a promise.':
+        'Isay andaza samjhein, pakki baat nahi.',
+    'A product below cost loses money on every sale.':
+        'Lagat se kam wali cheez har sale par nuqsan deti hai.',
+    'Nothing is created until you approve the suggestion.':
+        'Aap ki manzoori tak kuch nahi banta.',
+    'Only the lines you tick change what customers owe.':
+        'Sirf nishan wali lines gahakon ka udhaar badalti hain.',
+    'The token is a secret key: paste it only here.':
+        'Token khufiya chabi hai: sirf yahin paste karein.',
+    'The customer receives it from your business number.':
+        'Gahak ko yeh aap ke business number se milta hai.',
+    'You can finish it later; selling works meanwhile.':
+        'Baad mein bhi poora kar sakte hain; tab tak sale chalti hai.',
+    'You can then choose it on a product.':
+        'Phir isay cheez par chun sakte hain.',
+    "The unpaid amount is added to that customer's balance.":
+        'Bacha hua paisa us gahak ke udhaar mein jurta hai.',
+    "Only a manager or an owner can type a discount; a customer's own discount applies by itself.":
+        'Discount sirf manager ya malik likh sakta hai; gahak ka apna discount khud lagta hai.',
+    'Their udhaar goes down, oldest bills first.':
+        'Un ka udhaar kam hota hai, purane bill pehle.',
+    'These are bills not yet fully paid.':
+        'Yeh woh bill hain jin ke paise poore nahi mile.',
+    'Printing again does not make a new sale.':
+        'Dobara print karne se nayi sale nahi banti.',
+    'Stock goes down and the money is added to your drawer.':
+        'Stock kam hota hai aur paise galle mein jurte hain.',
+    'It then appears on New sale.':
+        'Phir yeh New sale par nazar aati hai.',
+    'The new price is used from the next sale; old bills do not change.':
+        'Nayi qeemat agli sale se lagti hai; purane bill nahi badalte.',
+    'The reason is kept in the history.':
+        'Wajah record mein rehti hai.',
+    'Stock goes up and the cost price is updated by averaging.':
+        'Stock barhta hai aur lagat ausat se nayi hoti hai.',
+    'It is taken out of profit and, if paid in cash, out of the drawer.':
+        'Yeh munafe se aur, naqad ho to, galle se ghatta hai.',
+    'You need a customer to give udhaar.':
+        'Udhaar dene ke liye gahak ka hona zaroori hai.',
+    'You can then record purchases and what you owe them.':
+        'Phir un se khareedari aur udhaar likh sakte hain.',
+    'Profit is sales minus the cost of goods and expenses, plus other income.':
+        'Munafa sale mein se maal ki lagat aur kharcha nikal kar, doosri aamdani jama kar ke banta hai.',
+    'Your list appears in the menu under Your lists.':
+        'Aap ki list menu mein Your lists ke neeche aati hai.',
+    'This changes only how you hear and speak to it.':
+        'Is se sirf sunne aur bolne ka tareeqa badalta hai.',
+    'Only the Business Owner has this button. Write the code on paper; the old one stops working.':
+        'Yeh button sirf Business Owner ke paas hai. Code kaghaz par likh lein; purana band ho jata hai.',
+    'It applies on every new sale to that customer.':
+        'Yeh us gahak ki har nayi sale par lagta hai.',
+    'This is paid, sends only that picture, and every line still needs your check.':
+        'Is ke paise lagte hain, sirf wohi tasveer jati hai, aur har line aap ne check karni hai.',
+    'Rank by changes only the order of the list.':
+        'Rank by sirf list ki tarteeb badalta hai.',
+    'Take back damaged goods':
+        'Kharab maal wapas lena',
+    'Press Return items and type how many came back.':
+        'Return items dabayein aur likhein kitne wapas aaye.',
+    'Tick that the goods are damaged.':
+        'Nishan lagayein ke maal kharab hai.',
+    'Give a customer their own discount':
+        'Gahak ko us ka apna discount dena',
+    'Type Discount % on every sale.':
+        'Discount % on every sale likhein.',
+    'Make a new recovery code':
+        'Naya recovery code banana',
+    'Press New recovery code.':
+        'New recovery code dabayein.',
+    'Read a ledger photo with the online reader':
+        'Register ki tasveer online reader se parhwana',
+    'Press Check beside the page.':
+        'Safhe ke saath Check dabayein.',
+    'Press Read online, then Send and read.':
+        'Read online dabayein, phir Send and read.',
+    'Compare every line with the picture before importing.':
+        'Import se pehle har line tasveer se milayein.',
+    'See your best selling products':
+        'Sab se zyada bikne wala maal dekhna',
+    'Press Top products.':
+        'Top products dabayein.',
+    'Under Rank by choose revenue, quantity or profit.':
+        'Rank by mein revenue, quantity ya profit chunein.',
+    'cancel the whole sale; stock and money go back':
+        'poori sale cancel; stock aur paise wapas',
+    'cancelled; stock and money went back':
+        'cancel; stock aur paise wapas gaye',
     'manager account':
         'manager ka account',
     'cashier account':

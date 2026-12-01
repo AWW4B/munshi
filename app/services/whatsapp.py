@@ -13,7 +13,7 @@ import urllib.request
 
 from fastapi import HTTPException
 
-from ..db import get_setting, set_setting, shop_now
+from ..db import atomic, get_setting, set_setting, shop_now
 
 URL = os.environ.get("POS_WHATSAPP_URL", "https://graph.facebook.com").rstrip("/")
 
@@ -80,6 +80,7 @@ def ready(conn, business: int) -> bool:
     return bool(config(conn, business)["phone_number_id"] and token(conn, business))
 
 
+@atomic
 def save_config(conn, business: int, payload: dict) -> None:
     values = config(conn, business)
     checks = {"phone_number_id": r"\d{5,25}|", "api_version": r"v\d{1,2}\.\d", "language": r"[a-z]{2}(_[A-Z]{2})?",

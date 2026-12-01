@@ -24,8 +24,26 @@ def _manager(user):
         raise HTTPException(403, "Manager or owner permission is required.")
 
 
+def _standing_discount(conn, payload, biz):
+    """What this customer's own discount comes to at list prices: anyone selling to them may give that much."""
+    row = conn.execute("SELECT COALESCE(discount_percent,0) p FROM customers WHERE id=? AND business_id=? AND is_archived=0",
+                       (payload.get("customer_id"), biz)).fetchone()
+    if not row or not row["p"]:
+        return ZERO
+    total = ZERO
+    for raw in payload.get("items") or []:
+        if not isinstance(raw, dict):
+            continue
+        product = conn.execute("SELECT sale_price FROM products WHERE id=? AND business_id=?",
+                               (raw.get("product_id"), biz)).fetchone()
+        if product:
+            total += number(raw.get("qty"), "Quantity", default=0) * number(product["sale_price"], "Sale price", default=0)
+    return money(total * Decimal(str(row["p"])) / 100)
+
+
 def _sale_permissions(conn, payload, user, biz):
-    sensitive = number(payload.get("discount"), "Order discount", default=0) > 0
+    discount = number(payload.get("discount"), "Order discount", default=0)
+    sensitive = discount > 0 and discount > _standing_discount(conn, payload, biz)
     for raw in payload.get("items") or []:
         if not isinstance(raw, dict):
             continue
@@ -365,15 +383,32 @@ def void_sale(sale_id: int, user=Depends(current_user), conn=Depends(get_db)):
                 "ref_id, user_id, created_at) VALUES(?,?,?,?,?,?,?)",
                 (item["product_id"], db_number(remaining), "void", "sales", sale_id,
                  user["id"], shop_now()))
+        # Money collected for this sale and not yet refunded is handed back, so the drawer expects it gone.
+        back = conn.execute(
+            "SELECT method, SUM(amount) amount FROM payments WHERE sale_id=? OR sale_id IN "
+            "(SELECT id FROM sales WHERE returned_for=?) GROUP BY method", (sale_id, sale_id)).fetchall()
+        change = money(Decimal(str(s["change_due"] or 0)))
+        refunded = ZERO
+        for row in back:
+            amount = money(Decimal(str(row["amount"] or 0)) - (change if row["method"] == "cash" else ZERO))
+            if amount <= 0:
+                continue
+            refunded += amount
+            conn.execute(
+                "INSERT INTO payments(sale_id, method, amount, reference, created_at, user_id, business_id) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (sale_id, row["method"], db_number(-amount), "void", shop_now(), user["id"], biz))
         due = udhaar.sale_due(conn, s)
         if s["customer_id"] and due > 0:
             udhaar.post(conn, biz, s["customer_id"], sale_id, "void", -due, user["id"], s["receipt_no"])
         conn.execute("UPDATE sales SET status='voided' WHERE id=? AND business_id=? "
                      "AND returned_for IS NULL AND status IN ('completed','partial')",
                      (sale_id, biz))
+        # Its returns go with it: left counting, they would show as negative sales with nothing to set against.
+        conn.execute("UPDATE sales SET status='voided' WHERE returned_for=? AND business_id=?", (sale_id, biz))
         audit.log(conn, user["id"], "void", "sale", sale_id,
-                  {"receipt_no": s["receipt_no"], "total": s["total"]})
-    return {"ok": True}
+                  {"receipt_no": s["receipt_no"], "total": s["total"], "refunded": db_number(refunded)})
+    return {"ok": True, "refunded": db_number(refunded)}
 
 
 @router.post("/{sale_id}/return")

@@ -2,11 +2,12 @@
 import os
 from pathlib import Path
 
+import segno
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
-from .. import audit, cloud, phones
-from ..db import get_db, get_setting, shop_now
+from .. import audit, cloud, pathcodes, phones, web_dashboard
+from ..db import atomic, get_db, get_setting, shop_now
 from ..security import role_of
 from ..services import dashboard as dashboard_cards
 from .deps import biz_id, current_user, owner_only
@@ -76,6 +77,7 @@ def close_pairing(pairing_id: str, user=Depends(owner_only)):
 
 
 @router.post("/api/phones/{device_id}/revoke")
+@atomic
 def revoke(device_id: str, user=Depends(owner_only), conn=Depends(get_db)):
     phones.init(conn)
     done = conn.execute("UPDATE paired_devices SET revoked_at=? WHERE id=? AND business_id=? AND revoked_at IS NULL",
@@ -119,6 +121,43 @@ def claim(request: Request, payload: dict = Body(...)):
         return JSONResponse(status_code=403, content={"error": str(exc) or "Pairing failed."})
 
 
+def _dashboard(conn, business: int) -> dict:
+    link = web_dashboard.link(conn, business)
+    return {"on": bool(link), "link": link, "qr": segno.make(link, error="m").svg_data_uri(scale=4) if link else "",
+            "connected": bool(phones.relay_state.get("connected"))}
+
+
+@router.get("/api/web-dashboard")
+def dashboard_state(user=Depends(owner_only), conn=Depends(get_db)):
+    _local_only()
+    return _dashboard(conn, biz_id(user))
+
+
+@router.post("/api/web-dashboard")
+def dashboard_on(user=Depends(owner_only), conn=Depends(get_db)):
+    """Turn it on, or make a new link (older links stop working)."""
+    _local_only()
+    business = biz_id(user)
+    try:
+        cloud.ensure_registered(conn, business)
+    except (cloud.Offline, cloud.Refused):
+        raise HTTPException(503, "The internet is needed to turn on the web dashboard. Try again when connected.")
+    web_dashboard.turn_on(conn, business)
+    audit.log(conn, user["id"], "update", "web dashboard", None, {"on": True}, business_id=business)
+    conn.commit()
+    phones.start_relay()
+    return _dashboard(conn, business)
+
+
+@router.delete("/api/web-dashboard")
+def dashboard_off(user=Depends(owner_only), conn=Depends(get_db)):
+    _local_only()
+    business = biz_id(user)
+    web_dashboard.turn_off(conn, business)
+    audit.log(conn, user["id"], "update", "web dashboard", None, {"on": False}, business_id=business)
+    return _dashboard(conn, business)
+
+
 @router.get("/api/mobile/summary")
 def summary(user=Depends(current_user), conn=Depends(get_db)):
     """The phone's glance at the shop, by role. Figures are read live and not kept."""
@@ -140,4 +179,7 @@ def page(name: str):
     file = {"": "index.html", "app.js": "app.js", "app.css": "app.css"}.get(name)
     if not file:
         raise HTTPException(404, "Not found")
+    if file == "app.js":
+        script = pathcodes.encode_script((PAGES / file).read_text(encoding="utf-8"))
+        return Response(script, media_type="text/javascript", headers={"Cache-Control": "no-store"})
     return FileResponse(PAGES / file, headers={"Cache-Control": "no-store"})

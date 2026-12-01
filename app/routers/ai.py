@@ -10,6 +10,7 @@ import math
 import os
 import sys
 import tempfile
+from collections import OrderedDict
 import time
 from pathlib import Path
 
@@ -19,8 +20,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import audit, db as app_db
-from .. import agent_access, agent_help, agent_tools, cloud, roman, speech_local
-from ..db import BACKEND, get_db, get_setting, set_setting
+from .. import agent_access, agent_help, agent_memory, agent_tools, cloud, roman, speech_local
+from ..db import BACKEND, get_db, get_setting, set_setting, shop_now
 from ..security import role_of
 from .deps import biz_id, current_user, owner_only
 
@@ -85,6 +86,11 @@ LOCAL_STATES = {
 }
 
 
+def _model_name() -> str:
+    engine = _engine()
+    return engine[1].OPENAI_MODEL if engine else ""
+
+
 def _local() -> bool:
     return bool(os.getenv("POS_LOCAL"))
 
@@ -123,9 +129,9 @@ def _require_ai(conn, user):
     if _local():
         # The shop holds no model key: calls go through the online proxy, which
         # checks this shop's approval on every one.
-        state = _local_state(conn, user)
+        state = cloud.known_state(conn, biz_id(user))  # no network wait on the way to an answer
         if state != "approved":
-            raise HTTPException(503, f"I cannot answer questions yet. {LOCAL_STATES[state]}")
+            raise HTTPException(503, f"I cannot answer questions yet. {LOCAL_STATES.get(state, '')}".strip())
         return (*engine, cloud.token(conn, biz_id(user)), cloud.proxy_url())
     if not _enabled(conn):
         raise HTTPException(503, "AI is disabled. The platform administrator can enable it.")
@@ -297,6 +303,32 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
         return _worded(handled, conn, user)
     role = role_of(user)
     unavailable = lambda why: _worded({**agent_help.fallback(body.question, role, why), "tool": "help"}, conn, user)
+    business, style = biz_id(user), agent_tools.reply_style(conn, user)
+    question = agent_memory.with_context(conn, business, user["id"], body.question.strip())
+    model = _model_name()
+    key_of = agent_memory.plan_key(question, role, model, style, agent_tools.currency(conn, business))
+    today = shop_now()[:10]
+
+    def answer(pipeline, plan=None, key=None, base_url=None):
+        result = pipeline.ask(
+            question, business_id=business, username=user["username"], db_path=str(app_db.DB_PATH),
+            api_key=key, base_url=base_url, model=model, allowed_tables=_allowed_tables(user),
+            currency=agent_tools.currency(conn, business), answer_lang=style, plan=plan)
+        learned = result.pop("plan", None)
+        if result.get("sql"):
+            if learned and not plan:
+                agent_memory.learn(conn, business, key_of, learned, today)
+            agent_memory.remember_turn(conn, business, user["id"], question, "query")
+            _record("query")
+        return {**result, "tool": "query", "style": style}
+
+    # Asked before: run the same query on today's figures. No model, no cost, and it works offline.
+    plan, engine = agent_memory.recall(conn, business, key_of, today), _engine()
+    if plan and engine:
+        try:
+            return answer(engine[0], plan=plan)
+        except Exception:  # noqa: BLE001 - the records changed shape: ask the model afresh
+            agent_memory.forget(conn, business, key_of)
     try:
         pipeline, cfg, key, base_url = _require_ai(conn, user)
     except HTTPException as exc:
@@ -305,9 +337,11 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
     def llm(messages):
         return pipeline.llm(messages, json_mode=True, stage="intent", api_key=key, base_url=base_url,
                             model=cfg.OPENAI_MODEL, business_id=biz_id(user), username=user["username"])
-    # First the model only chooses: an action, a page of the app map, or a data question.
+    # First the model only chooses: an action, a page of the app map, or a data question. A plain
+    # question about figures needs no choosing, which saves that call and its wait.
     try:
-        chosen = agent_tools.model_command(body.question, llm, user, conn)
+        chosen = None if question != body.question.strip() or agent_tools.asks_for_figures(question) \
+            else agent_tools.model_command(body.question, llm, user, conn)
     except Exception as exc:  # noqa: BLE001 - provider/network failures
         logger.warning("Intent request failed: %s", type(exc).__name__)
         return unavailable("The online assistant could not be reached just now.")
@@ -315,17 +349,10 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
         _record(chosen["tool"])
         return _worded(chosen, conn, user)
     try:
-        result = pipeline.ask(
-            body.question.strip(), business_id=biz_id(user),
-            username=user["username"], db_path=str(app_db.DB_PATH), api_key=key,
-            base_url=base_url, model=cfg.OPENAI_MODEL,
-            allowed_tables=_allowed_tables(user),
-            currency=agent_tools.currency(conn, biz_id(user)),
-            answer_lang=agent_tools.reply_style(conn, user))
-        _record("query")
+        result = answer(pipeline, key=key, base_url=base_url)
         if not result.get("sql"):
             return unavailable("Your shop's records cannot answer that.")
-        return {**result, "tool": "query", "style": agent_tools.reply_style(conn, user)}
+        return result
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except RuntimeError as exc:
@@ -431,6 +458,11 @@ async def ai_transcribe(file: UploadFile = File(...), language: str | None = Non
         Path(tmp.name).unlink(missing_ok=True)
 
 
+# speech already made, in memory only; small enough for a 2 GB computer
+_spoken: OrderedDict = OrderedDict()
+SPOKEN_BYTES = 6_000_000
+
+
 @router.post("/tts")
 def ai_tts(body: TtsBody, user=Depends(current_user), conn=Depends(get_db)):
     _may_use(conn, user)
@@ -440,6 +472,10 @@ def ai_tts(body: TtsBody, user=Depends(current_user), conn=Depends(get_db)):
     pipeline, cfg, key, base_url = _require_ai(conn, user)
     model = SPEAK_CHOICES[choice] or cfg.TTS_MODEL
     text = body.text.strip()
+    said = (model, cfg.TTS_VOICE, text)
+    if said in _spoken:  # greetings, guides and confirmations repeat: no wait and no cost
+        _spoken.move_to_end(said)
+        return Response(_spoken[said][0], media_type=_spoken[said][1])
     started = time.time()
     try:
         result = pipeline.get_client(key, base_url).audio.speech.create(
@@ -452,4 +488,7 @@ def ai_tts(body: TtsBody, user=Depends(current_user), conn=Depends(get_db)):
                             int((time.time() - started) * 1000), chars=len(text),
                             business_id=biz_id(user), username=user["username"])
     kind = "audio/wav" if result.content[:4] == b"RIFF" else "audio/mpeg"
+    _spoken[said] = (result.content, kind)
+    while sum(len(sound) for sound, _ in _spoken.values()) > SPOKEN_BYTES:
+        _spoken.popitem(last=False)
     return Response(content=result.content, media_type=kind)

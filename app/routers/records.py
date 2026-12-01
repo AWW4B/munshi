@@ -12,7 +12,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi import UploadFile, File, Form
 
-from ..db import get_db, shop_now
+from ..db import atomic, get_db, shop_now
 from .. import audit
 from ..builder import (
     BuilderError, coerce_value, table_row, fields_for, field_dict, table_dict,
@@ -213,6 +213,7 @@ def _check_relation_exists(conn, f, value, business_id=None):
 
 
 @router.post("/{tname}")
+@atomic
 def create_record(tname: str, payload: dict = Body(...),
                   user=Depends(current_user), conn=Depends(get_db)):
     t, by_name, fields = _ctx(conn, tname, user)
@@ -368,6 +369,7 @@ def _enforce_workflow(fields, payload, row, user):
 
 
 @router.put("/{tname}/{record_id:int}")
+@atomic
 def update_record(tname: str, record_id: int, payload: dict = Body(...),
                   user=Depends(current_user), conn=Depends(get_db)):
     t, _, fields = _ctx(conn, tname, user)
@@ -402,6 +404,7 @@ def update_record(tname: str, record_id: int, payload: dict = Body(...),
 
 
 @router.post("/{tname}/{record_id:int}/archive")
+@atomic
 def archive_record(tname: str, record_id: int, user=Depends(current_user),
                    conn=Depends(get_db)):
     """Soft delete with relation on_delete rules (block / set null / archive)."""
@@ -466,6 +469,7 @@ def _enforce_on_delete(conn, tname, record_id, business_id=None):
 
 
 @router.post("/{tname}/{record_id:int}/restore")
+@atomic
 def restore_record(tname: str, record_id: int, user=Depends(current_user),
                    conn=Depends(get_db)):
     t, _, _ = _ctx(conn, tname, user)
@@ -477,6 +481,7 @@ def restore_record(tname: str, record_id: int, user=Depends(current_user),
 
 
 @router.post("/{tname}/bulk")
+@atomic
 def bulk_edit(tname: str, payload: dict = Body(...),
               user=Depends(current_user), conn=Depends(get_db)):
     """Bulk actions: archive many rows, or set one field on many rows."""

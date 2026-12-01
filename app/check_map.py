@@ -29,7 +29,9 @@ PHRASES = {
     "how do I give udhaar": "udhaar", "where do I click to add a product": "product_add", "pair my phone": "phone_pair",
     "give manager access to the assistant": "access", "reverse the tea expense": "expense_fix",
     "change the shop name": "settings", "delete the product Pen": "archive_product", "void the last sale": "void",
-    "change my password": "password", "restore a backup": "restore", "delete all data": "erase",
+    "change my password": "own_password", "how do I take back damaged goods": "damaged_return", "how do I make a new recovery code": "recovery_new", "how do I give a customer a discount": "customer_discount", "how do I use read online": "read_online",
+    "how do I see my top selling products": "rank_products", "how do I exchange goods": "exchange", "how do I change a staff password": "password", "how can I see my shop on the web": "web_dashboard",
+    "reset the cashier password": "password", "restore a backup": "restore", "delete all data": "erase",
     "add a new cashier": "user_add", "backup kaise lein": "backup", "open past sales": "/sales", "open phones": "/phones",
     "pay the supplier": "supplier_pay", "return goods to the supplier": "purchase_return",
     "how do I make a purchase order": "order_add", "how do I receive an order": "order_receive", "cancel the order": "order_cancel",
@@ -59,17 +61,26 @@ def sources() -> str:
 
 
 def untranslated() -> list:
-    from .app_map import MARKS, TILES
+    from .app_map import ABOUT, CONCEPTS, MARKS, NOTES, TILES
     from .roman_text import TEXT
 
     said = [x for s in SCREENS for x in (s["what"], *s["controls"].values())]
     said += [x for t in TASKS for x in (t["title"], *(step[1] for step in t["steps"]))]
     said += [*GLOBAL.values(), *MARKS.values(), *TILES.values()]
+    said += [*ABOUT.values(), *NOTES.values(), *(text for _, text in CONCEPTS.values())]
     return sorted({f"no Roman Urdu in roman_text.py for: {x}" for x in said if x not in TEXT})
 
 
+def unexplained() -> list:
+    """Every screen and job must be explained in everyday words."""
+    from .app_map import ABOUT, NOTES
+
+    return ([f"no everyday explanation (ABOUT) for the screen {s['path']}" for s in SCREENS if s["path"] not in ABOUT]
+            + [f"no note (NOTES) for the job {t['key']}" for t in TASKS if t["key"] not in NOTES])
+
+
 def problems() -> list:
-    found, code = untranslated(), sources()
+    found, code = untranslated() + unexplained(), sources()
     version = re.search(r'"version": "([\d.]+)"', (ROOT / "desktop-app/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))[1]
     if version != APP_VERSION:
         found.append(f"app_map.APP_VERSION is {APP_VERSION} but the app is {version}: review the map, then raise it.")

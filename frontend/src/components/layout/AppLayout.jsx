@@ -10,6 +10,7 @@ import { endpoints } from "../../api/endpoints";
 import { Icon } from "../ui/Icon";
 import { PageContainer } from "../ui/Layout";
 import { AssistantDock } from "../assistant/AssistantDock";
+import { AccountDialog } from "../AccountDialog";
 
 const SHOP_COLLAPSE_KEY = "shopNavCollapsed";
 
@@ -83,6 +84,7 @@ export function AppLayout() {
   // Two shells share this layout: Owner (full shop app) and staff. CSS re-themes via [data-ui].
   const ui = isOwner ? "owner" : "user";
   const [navOpen, setNavOpen] = useState(false);
+  const [account, setAccount] = useState(false);
   const narrow = useMediaQuery("(max-width: 900px)");
   const [collapsed, setCollapsed] = useState(
     () => typeof window !== "undefined"
@@ -190,6 +192,7 @@ export function AppLayout() {
           )}
         </nav>
         <div className="sidebar__footer">
+          <button className="btn btn--ghost btn--sm" onClick={() => setAccount(true)}>My password</button>
           <button className="btn btn--ghost btn--sm" onClick={handleSignOut}>
             Sign out ({user?.display_name})
           </button>
@@ -220,6 +223,7 @@ export function AppLayout() {
           <Outlet />
         </PageContainer>
         <AssistantDock />
+        {account && <AccountDialog onClose={() => setAccount(false)} />}
       </div>
     </div>
   );
