@@ -14,7 +14,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Installer: `bash universapos/build-server.sh`, then `cd desktop-app && npx tauri build` (stop the running app first).
   New version: raise it in `desktop-app/src-tauri/tauri.conf.json` and `app_map.APP_VERSION`.
 - Modules: commit on `main`, then `python tools/modules.py sync`; never `git merge` a module branch.
-- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.6.1). Website https://munshipos.duckdns.org
+- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.7.0; older versions keep notes, not files). Website https://munshipos.duckdns.org
 - Server: `ssh -i "C:\Users\allai\Documents\ssh-key-2026-11-17.key" ubuntu@137.23.39.255`; services `universapos`
   (website), `upos-cloud` (:8700), `caddy`; scripts and runbook in `deploy/`.
 
@@ -25,8 +25,8 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 |2 Desktop|Items 1, 3, 4, 5 released (0.2.0). Item 2 remainder committed 2026-11-29, released in 0.6.0|
 |3 Security|Audited and fixed 2026-11-29, released and deployed in 0.6.0; rest in `NOT_WORKING.md`|
 |4 Dashboards|Desktop, phone and platform done 2026-11-29, released and deployed in 0.6.0; owner web dashboards not started|
-|5 Analytics, schema, wizard|Built and clicked through 2026-12-01, **not committed or released**; schema builder untried with the real model|
-|6 Ledger, 7 WhatsApp|Built and clicked through 2026-12-01, **not committed or released**; no handwriting reader, no real WhatsApp send|
+|5 Analytics, schema, wizard|Built and clicked through 2026-12-01, released in 0.7.0; schema builder untried with the real model|
+|6 Ledger, 7 WhatsApp|Built and clicked through 2026-12-01, released in 0.7.0; no handwriting reader, no real WhatsApp send|
 
 ## Done
 - Agent: closed tool list, confirm then operate on screen, app knowledge only from `app_map.py`, screen
@@ -80,31 +80,28 @@ a server that serves altered pages. Accounts go in the existing `dev_settings` t
 - Checked: 31 rule checks with a stand-in for Meta; setup, send, refuse and retry, supplier order, ledger upload,
   typing and import, phone upload clicked in Edge.
 
-## Web screens (2026-12-01, not committed or deployed)
+## Web screens (2026-12-01, released in 0.7.0)
 Website `/signin` leads to the platform dashboard (`/cloud/platform`, restyled, section links) and to the server
 console `/admin` (shops, AI agents, AI activity: account details and use only; no shop figures or question text).
 Fixed: the server administrator could not save settings (broke with the 2026-11-29 platform-data rule). Clicked in
 Edge against the server in shared mode and a local online service; live server untried.
 
-## Assistant language (2026-12-01, not committed or deployed)
+## Assistant language (2026-12-01, released in 0.7.0)
 Owner's newer instruction replaces "reply in the user's language": replies in Roman Urdu unless the person chooses
 English (assistant, Voice, Written replies); speech stays Urdu, now asked in everyday words (`cloud/service.py`,
 needs deploying). Analytics confirmed: standard-library statistics, no model or network call.
 Checked: 168 assistant requests over every screen and job with no model; guides, confirm, page explanation and the
 English choice clicked in Edge. Unverified: real-model data answers in Roman Urdu; how the spoken Urdu sounds.
 
-## Release tool (2026-12-01, not committed)
+## Release tool (2026-12-01)
 `tools/release.py`; `CHANGELOG.md`; website Download and Docs read `frontend/src/data/site.json` (guide generated from
-the app map). Checked: self-check, `plan`, site data and both pages. Never run for real: build to verify steps.
+the app map). Checked: self-check, `plan`, site data and both pages. First real run released 0.7.0 on 2026-12-01 (live pages, download checksums
+and services verified). Server backup `~/before-0.7.0.tar.gz`. The 0.7.0 installer and APK were not installed or run.
 
 ## Next
-1. Real-model check of the schema builder: needs the owner's permission to approve a test shop on the live service
-   (blocked by the permission check). 2. Commit and release when asked. 3. Owner web dashboards after the decision
-   above. 4. Try the APK on a real phone. 
-
-Released 2026-11-29: 0.6.1 (website, `cloud/`, installer, APK) at https://munshipos.duckdns.org. Installer and APK
-not installed or run. APK build needs `ANDROID_HOME="X:/IDES/Andriod temp"` and
-`JAVA_HOME="C:/Users/allai/.jdks/jbr-21.0.11"`.
+1. Install 0.7.0 and try it on a real shop and phone. 2. Real-model check of the schema builder and Roman Urdu data
+answers (needs permission to approve a test shop on the live service). 3. Owner web dashboards after the decision
+above. 4. WhatsApp with a real account.
 
 ## Blocked / deadlines
 - `gpt-4o-mini-tts` stops 2027-01-06, `gpt-4o-mini` 2027-01-14, `gpt-4o-mini-transcribe` 2027-02-26. The OpenAI

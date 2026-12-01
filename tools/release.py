@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -241,12 +242,21 @@ def step_publish(version: str):
     notes = OUT / "notes.md"
     if not DRY:
         notes.write_text(notes_for(version), encoding="utf-8")
-    exists = subprocess.run([gh, "release", "view", tag, "-R", DOWNLOADS], capture_output=True).returncode == 0
-    if exists:
-        run(gh, "release", "upload", tag, "-R", DOWNLOADS, "--clobber", *assets)
-    else:
-        run(gh, "release", "create", tag, "-R", DOWNLOADS, "--latest", "--title", f"Universal POS System {version}",
-            "--notes-file", notes, *assets)
+    # a hidden draft first, one file at a time with retries (slow lines time out), published only when complete
+    if DRY or subprocess.run([gh, "release", "view", tag, "-R", DOWNLOADS], capture_output=True).returncode:
+        run(gh, "release", "create", tag, "-R", DOWNLOADS, "--draft", "--title", f"Universal POS System {version}",
+            "--notes-file", notes)
+    for asset in assets:
+        for attempt in range(1, 6):
+            try:
+                run(gh, "release", "upload", tag, "-R", DOWNLOADS, "--clobber", asset)
+                break
+            except Stop:
+                if attempt == 5:
+                    raise
+                print(f"  upload failed, trying again ({attempt + 1} of 5)")
+                time.sleep(10 * attempt)
+    run(gh, "release", "edit", tag, "-R", DOWNLOADS, "--draft=false", "--latest")
 
 
 def ssh(command: str, capture=False, changes=True):
@@ -302,14 +312,14 @@ def step_verify(version: str):
     for path in ("/cloud/health", "/download", "/guides", "/cloud/platform"):
         fetch(SITE + path)
         print(f"  ok {SITE}{path}")
-    base = f"https://github.com/{DOWNLOADS}/releases/latest/download/"
-    sums = fetch(base + "SHA256SUMS.txt").decode()
+    # GitHub's own checksum of each stored file: no large download that a slow line could cut off
+    latest = json.loads(run(tool("gh"), "api", f"repos/{DOWNLOADS}/releases/latest", capture=True, changes=False))
+    if latest["tag_name"] != f"v{version}":
+        raise Stop(f"The latest download is {latest['tag_name']}, not v{version}.")
+    stored = {a["name"]: str(a.get("digest") or "").removeprefix("sha256:") for a in latest["assets"]}
     for name in FILES:
-        digest = hashlib.sha256(fetch(base + name)).hexdigest()
-        if f"{digest}  {name}" not in sums.replace(" *", "  "):
-            raise Stop(f"The published {name} does not match its checksum.")
-        if (OUT / name).is_file() and digest != hashlib.sha256((OUT / name).read_bytes()).hexdigest():
-            raise Stop(f"The latest download of {name} is not the one just built.")
+        if (OUT / name).is_file() and stored.get(name) != hashlib.sha256((OUT / name).read_bytes()).hexdigest():
+            raise Stop(f"The published {name} is missing or is not the one just built.")
         print(f"  ok {name}")
     print("  " + ssh("systemctl is-active universapos upos-cloud caddy | tr '\\n' ' '", capture=True, changes=False))
 
