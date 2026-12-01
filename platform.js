@@ -19,11 +19,13 @@ function show(signedIn, message = "") {
 function table(title, columns, rows, empty) {
   const box = document.createElement("section");
   box.setAttribute("aria-label", title);
-  box.append(Object.assign(document.createElement("h2"), { textContent: title }));
+  // nothing to show: one quiet line instead of a heading and an empty table
   if (!rows.length) {
-    box.append(Object.assign(document.createElement("p"), { textContent: empty }));
+    box.append(Object.assign(document.createElement("p"), { className: "empty-line", textContent: empty || `No ${title.toLowerCase()}.` }));
+    box.dataset.empty = "1";
     return box;
   }
+  box.append(Object.assign(document.createElement("h2"), { textContent: title }));
   const scroll = Object.assign(document.createElement("div"), { className: "scroll" });
   const grid = document.createElement("table");
   const head = grid.createTHead().insertRow();
@@ -31,7 +33,15 @@ function table(title, columns, rows, empty) {
   const body = grid.createTBody();
   for (const values of rows) {
     const row = body.insertRow();
-    for (const value of values) row.insertCell().textContent = value ?? "";
+    values.forEach((value, i) => {
+      const cell = row.insertCell();
+      if (columns[i] === "Shop ID") {
+        cell.append(Object.assign(document.createElement("small"), { className: "id", textContent: value ?? "" }));
+        const copy = Object.assign(document.createElement("button"), { className: "link", textContent: "Copy" });
+        copy.onclick = () => navigator.clipboard?.writeText(String(value)).then(() => { copy.textContent = "Copied"; }, () => {});
+        cell.append(copy);
+      } else cell.textContent = value ?? "";
+    });
   }
   scroll.append(grid);
   box.append(scroll);
@@ -68,12 +78,21 @@ function testers(data) {
 
 function sections(data) {
   const top = [];
-  if (data.all_time) top.push(table("Overview", Object.keys(data.all_time), [Object.values(data.all_time)], ""));
-  if (data.health) top.push(table("Health", ["Check", "Now"], Object.entries(data.health).map(([k, v]) => [k, v === true ? "ok" : v === false ? "NOT OK" : v]), ""));
+  if (data.all_time) {
+    const row = document.createElement("div");
+    row.className = "figures";
+    for (const [name, value] of Object.entries(data.all_time)) {
+      const cell = document.createElement("div");
+      cell.append(Object.assign(document.createElement("span"), { textContent: name }), Object.assign(document.createElement("b"), { textContent: value }));
+      row.append(cell);
+    }
+    top.push(row);
+  }
+  if (data.health) top.push(table("Health", ["Check", "Now"], Object.entries(data.health).map(([k, v]) => [k, v === true ? "ok" : v === false ? "not ok" : v]), ""));
   $("overview").replaceChildren(...top);
   const parts = [];
-  if (data.computers) parts.push(table("Shop computers", ["Shop ID", "Name", "Reachable by phones", "Last seen"],
-    data.computers.map((c) => [c.id, c.name, c.connected ? "yes" : "no", when(c.last_seen)]), "No shop computer has registered."));
+  if (data.computers) parts.push(table("Shop computers", ["Name", "Reachable by phones", "Last seen", "Shop ID"],
+    data.computers.map((c) => [c.name, c.connected ? "yes" : "no", when(c.last_seen), c.id]), "No shop computer has registered."));
   if (data.test_shops) parts.push(table("Your test shops", ["Shop ID"], data.test_shops.map((s) => [s]), "No test shop is assigned to you yet."));
   if (data.totals) parts.push(table("Use", ["Period", "Calls", "Errors", "Tokens in / out", "Cost (USD)"],
     data.totals.map((t) => [t.period, t.calls, t.errors, `${t.tokens_in} / ${t.tokens_out}`, t.cost_usd]), ""));
@@ -85,6 +104,39 @@ function sections(data) {
     data.requests.map((r) => [when(r.created_at), r.shop_id, r.component, r.model, r.status, `${r.input_tokens} / ${r.output_tokens}`, r.total_ms, r.cost_usd]), "No requests in the last 7 days."));
   if (data.testers) parts.push(testers(data));
   $("sections").replaceChildren(...parts);
+}
+
+// what needs a person: a failed check, or a business asking for the assistant
+function needs(board, data) {
+  const items = [];
+  for (const [name, value] of Object.entries(board.health ?? {})) {
+    if (value === false) items.push({ text: name === "model key set" ? "Model key not set. The assistant cannot answer for any shop." : `${name}: not ok`, bad: true });
+  }
+  for (const business of data.businesses ?? []) {
+    if (business.status === "pending") items.push({ text: `${business.name} asks for the assistant`, business, request: true });
+  }
+  const box = $("needs");
+  box.hidden = false;
+  $("title").textContent = items.length ? `${items.length} ${items.length === 1 ? "thing needs" : "things need"} you` : "Nothing needs you right now";
+  box.replaceChildren(...items.map((item) => {
+    const row = Object.assign(document.createElement("div"), { className: "item" });
+    row.append(Object.assign(document.createElement("span"), { textContent: item.text, className: item.bad ? "bad" : "" }));
+    if (item.request && data.can_approve) {
+      const actions = document.createElement("span");
+      for (const [state, label, fill] of [["denied", "Deny", false], ["approved", "Approve", true]]) {
+        const button = Object.assign(document.createElement("button"), { textContent: label, className: fill ? "fill" : "" });
+        button.setAttribute("aria-label", `${label} ${item.business.name}`);
+        button.onclick = async () => {
+          try { await call(`shops/${encodeURIComponent(item.business.id)}/access`, { state }); await load(); }
+          catch (error) { $("message").textContent = error.message; }
+        };
+        actions.append(button);
+      }
+      row.append(actions);
+    }
+    return row;
+  }));
+  box.hidden = items.length === 0;
 }
 
 // one link per section this account was actually given
@@ -100,6 +152,8 @@ async function load() {
   try {
     const [data, board] = [await call("shops"), await call("dashboard")];
     sections(board);
+    needs(board, data);
+    $("updated").textContent = `· Updated ${new Date().toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`;
     $("businesses").hidden = !data.can_see_businesses;
     show(true);
     $("who").textContent = `${data.user.username} (${data.user.role})`;
@@ -145,7 +199,8 @@ async function load() {
       const row = line([business.name, business.status.replace("_", " "), ...figures(business.total)], "business");
       const cell = row.insertCell();
       if (data.can_approve) {
-        const choices = business.status === "approved" ? [["revoked", "Revoke"]] : [["approved", "Approve"], ["denied", "Deny"]];
+        // approving and denying are shown once, in "needs you", and only for a real request
+        const choices = business.status === "approved" ? [["revoked", "Revoke"]] : [];
         for (const [state, label] of choices) {
           const button = document.createElement("button");
           button.textContent = label;
@@ -191,6 +246,7 @@ $("create").addEventListener("submit", async (event) => {
     $("message").textContent = error.message;
   }
 });
+$("add-account").onclick = () => { $("create").hidden = !$("create").hidden; };
 $("refresh").onclick = load;
 $("logout").onclick = async () => { await call("logout", {}).catch(() => {}); show(false); };
 load();
