@@ -1,0 +1,62 @@
+{
+ "home": {
+  "src": "/media/home.dadb4365.webp",
+  "w": 1200,
+  "h": 750,
+  "kb": 34
+ },
+ "sell": {
+  "src": "/media/sell.48ca9eb7.webp",
+  "w": 1000,
+  "h": 625,
+  "kb": 20
+ },
+ "stock": {
+  "src": "/media/stock.64b44684.webp",
+  "w": 1000,
+  "h": 625,
+  "kb": 18
+ },
+ "buying": {
+  "src": "/media/buying.68181683.webp",
+  "w": 1000,
+  "h": 625,
+  "kb": 18
+ },
+ "customers": {
+  "src": "/media/customers.3b583536.webp",
+  "w": 1000,
+  "h": 625,
+  "kb": 16
+ },
+ "reports": {
+  "src": "/media/reports.0325f625.webp",
+  "w": 1000,
+  "h": 625,
+  "kb": 24
+ },
+ "lists": {
+  "src": "/media/lists.1ca52038.webp",
+  "w": 1000,
+  "h": 625,
+  "kb": 15
+ },
+ "phone": {
+  "src": "/media/phone.328ecb58.webp",
+  "w": 520,
+  "h": 1040,
+  "kb": 29
+ },
+ "clip": {
+  "src": "/media/clip.48560eab.webp",
+  "w": 880,
+  "h": 550,
+  "kb": 75
+ },
+ "clip-still": {
+  "src": "/media/clip-still.359a3db1.webp",
+  "w": 880,
+  "h": 550,
+  "kb": 20
+ }
+}

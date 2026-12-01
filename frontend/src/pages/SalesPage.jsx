@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { endpoints } from "../api/endpoints";
 import { useResource, useDebouncedValue } from "../hooks/useResource";
 import { useSettings } from "../context/SettingsContext";
@@ -8,8 +8,12 @@ import { useConfirm } from "../context/ConfirmContext";
 import { Spinner, ErrorBanner, EmptyState } from "../components/ui/Feedback";
 import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
+import { RangeChips, rangeDates } from "../components/ui/RangeChips";
 import { ReceiptDialog } from "./pos/ReceiptDialog";
-import { formatDateTime, formatCell } from "../lib/format";
+import { count, formatCell, formatDay, formatTime } from "../lib/format";
+import { saleState } from "../lib/status";
+
+const due = (sale) => Number(sale.balance ?? (sale.status === "partial" ? sale.total - sale.paid : 0)) || 0;
 
 export default function SalesPage() {
   const { money } = useSettings();
@@ -17,15 +21,18 @@ export default function SalesPage() {
   const confirm = useConfirm();
   const [detailId, setDetailId] = useState(null);
   const [printingSaleId, setPrintingSaleId] = useState(null);
-  const [filter, setFilter] = useState({ q: "", date_from: "", date_to: "" });
+  const [filter, setFilter] = useState(() => {
+    const [date_from, date_to] = rangeDates("week");
+    return { q: "", range: "week", date_from, date_to };
+  });
   const [page, setPage] = useState(1);
   const q = useDebouncedValue(filter.q.trim(), 250);
+  // a search looks through every date: the receipt being asked for may be old
+  const dates = q ? { date_from: "", date_to: "" } : { date_from: filter.date_from, date_to: filter.date_to };
   const { data, loading, error, refetch } = useResource(
-    (signal) => endpoints.listSales({ ...filter, q, page, page_size: 25 }, { signal }),
-    [q, filter.date_from, filter.date_to, page],
+    (signal) => endpoints.listSales({ q, ...dates, page, page_size: 25 }, { signal }),
+    [q, dates.date_from, dates.date_to, page],
   );
-  const narrow = (key) => (event) => { setPage(1); setFilter((f) => ({ ...f, [key]: event.target.value })); };
-  const filtering = Object.values(filter).some(Boolean);
   const payment = useRef(null); // the key of the payment being sent: a retry must not pay twice
   const returnKey = useRef(null);
   const {
@@ -41,14 +48,14 @@ export default function SalesPage() {
 
   const handleVoid = async () => {
     if (!(await confirm({
-      title: "Void this sale?",
-      message: "Stock will be returned and the sale marked voided. Money collected for it is recorded as handed back.",
-      confirmLabel: "Void sale",
+      title: "Cancel this sale?",
+      message: "Stock will be returned and the sale marked cancelled. Money collected for it is recorded as handed back.",
+      confirmLabel: "Cancel sale",
       danger: true,
     }))) return;
     try {
       await endpoints.voidSale(detailId);
-      toast.success("Sale voided");
+      toast.success("Sale cancelled");
       await Promise.all([refetch(), refetchDetail()]);
     } catch (err) {
       toast.error(err.message);
@@ -130,48 +137,77 @@ export default function SalesPage() {
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorBanner error={error} onRetry={refetch} />;
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / 25));
-
   const sales = data?.items ?? [];
+  const totals = data?.totals;
+  // newest first, so each day is one run of rows
+  const days = [];
+  sales.forEach((sale) => {
+    const day = String(sale.created_at).slice(0, 10);
+    if (days.at(-1)?.day !== day) days.push({ day, sales: [] });
+    days.at(-1).sales.push(sale);
+  });
 
   return (
     <>
-      <h2>Sales</h2>
-      <div className="filters">
-        <label>Receipt or customer<input type="search" value={filter.q} onChange={narrow("q")} /></label>
-        <label>From<input type="date" value={filter.date_from} onChange={narrow("date_from")} /></label>
-        <label>To<input type="date" value={filter.date_to} onChange={narrow("date_to")} /></label>
+      <div className="page-head">
+        <div>
+          <h2>Past sales</h2>
+          {totals && (
+            <div className="page-head__sub">
+              {count(data.total, "bill")} · {money(totals.sales)}
+              {totals.unpaid > 0 && <span className="warn-text"> · {money(totals.unpaid)} unpaid</span>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="range">
+        <label>Receipt or customer<input type="search" value={filter.q}
+          onChange={(e) => { setPage(1); setFilter((f) => ({ ...f, q: e.target.value })); }} /></label>
+        <RangeChips options={["today", "yesterday", "week", "all", "custom"]} value={filter.range}
+          from={filter.date_from} to={filter.date_to}
+          onChange={(range, date_from, date_to) => { setPage(1); setFilter((f) => ({ ...f, range, date_from, date_to })); }} />
       </div>
       {sales.length === 0 ? (
-        <EmptyState icon="🧾" title={filtering ? "No sales match" : "No sales yet"}
-          hint={filtering ? "Change the search or the dates." : "Completed sales appear here."} />
+        <EmptyState title={q ? "No sales match" : "No sales in these dates"}
+          hint={q ? "Change the search." : "Choose All to see older bills."} />
       ) : (
         <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Total</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            {sales.map((sale) => (
-              <tr key={sale.id} className="row-click" onClick={() => openDetail(sale.id)}>
-                <td>{sale.receipt_no}</td>
-                <td>{formatDateTime(sale.created_at)}</td>
-                <td>{sale.customer_name || sale.customer || "Walk-in"}</td>
-                <td>{money(sale.total)}</td>
-                <td>
-                  <span className={`tag ${sale.status === "voided" ? "tag--danger" : "tag--ok"}`}>
-                    {sale.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          <table className="data-table">
+            <thead>
+              <tr><th>Receipt</th><th>Time</th><th>Customer</th><th className="num">Total</th><th className="num">Still due</th></tr>
+            </thead>
+            <tbody>
+              {days.map(({ day, sales: rows }) => (
+                <Fragment key={day}>
+                  <tr className="group-row">
+                    <td colSpan="5">{formatDay(day)} · {count(rows.length, "bill")} · {money(rows.reduce(
+                      (sum, s) => sum + (s.status === "voided" ? 0 : Number(s.total)), 0))}</td>
+                  </tr>
+                  {rows.map((sale) => {
+                    const state = saleState(sale);
+                    return (
+                      <tr key={sale.id} className="row-click" onClick={() => openDetail(sale.id)}>
+                        <td>
+                          <button type="button" className="row-link">{sale.receipt_no}</button>
+                          {state && <span className={`cell-sub ${state.tone === "danger" ? "bad-text" : "warn-text"}`}>{state.label}</span>}
+                        </td>
+                        <td>{formatTime(sale.created_at)}</td>
+                        <td>{sale.customer_name || sale.customer || "Walk-in"}</td>
+                        <td className="num">{money(sale.total)}</td>
+                        <td className="num">{due(sale) > 0 ? <span className="warn-text">{money(due(sale))}</span> : ""}</td>
+                      </tr>
+                    );
+                  })}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
       {pages > 1 && (
         <div className="pager">
           <Button variant="ghost" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</Button>
-          <span role="status">Page {page} of {pages} ({data.total} sales)</span>
+          <span role="status">Page {page} of {pages} ({data.total} bills)</span>
           <Button variant="ghost" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Older</Button>
         </div>
       )}
@@ -184,10 +220,14 @@ export default function SalesPage() {
 
       {detailId && visibleDetail && !detailLoading && !detailError && (
         <Modal title={`Sale ${detail.receipt_no}`} onClose={closeDetail}>
+          <p className="muted">
+            {formatDay(detail.created_at)}, {formatTime(detail.created_at)} · {detail.customer_name || "Walk-in"} ·
+            {" "}Cashier: {formatCell(detail.cashier)}
+          </p>
           <table className="data-table">
             <thead>
               <tr>
-                <th>Item</th><th>Qty</th><th>Price</th><th>Total</th>
+                <th>Item</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Total</th>
                 {returning && <th>Return qty</th>}
               </tr>
             </thead>
@@ -195,9 +235,9 @@ export default function SalesPage() {
               {(detail.items ?? []).map((item, index) => (
                 <tr key={index}>
                   <td>{item.name_snapshot}</td>
-                  <td>{item.qty}</td>
-                  <td>{money(item.unit_price)}</td>
-                  <td>{money(item.total)}</td>
+                  <td className="num">{item.qty}</td>
+                  <td className="num">{money(item.unit_price)}</td>
+                  <td className="num">{money(item.total)}</td>
                   {returning && (
                     <td>
                       <input
@@ -219,16 +259,15 @@ export default function SalesPage() {
               ))}
             </tbody>
           </table>
-          <p className="muted">
-            Customer: {detail.customer_name || "Walk-in"} · Cashier: {formatCell(detail.cashier)}
-          </p>
-          <p>
-            <strong>Total:</strong> {money(detail.total)} · <strong>Paid:</strong> {money(detail.paid)} ·{" "}
-            <strong>Change:</strong> {money(detail.change_due)}
-          </p>
+          <dl className="statement">
+            <div className="total"><dt>Total</dt><dd>{money(detail.total)}</dd></div>
+            <div><dt>Paid</dt><dd>{money(detail.paid)}</dd></div>
+            {detail.change_due > 0 && <div><dt>Change</dt><dd>{money(detail.change_due)}</dd></div>}
+            {detail.balance > 0 && <div className="warn-text"><dt>Still due</dt><dd>{money(detail.balance)}</dd></div>}
+          </dl>
           {detail.status === "partial" && detail.balance > 0 && (
             <div className="field-group">
-              <label>Record a payment against the balance ({money(detail.balance)})</label>
+              <label>Take a payment ({money(detail.balance)} due)</label>
               <div className="row">
                 <input
                   type="number"
@@ -264,7 +303,7 @@ export default function SalesPage() {
               </>
             )}
             {detail.status !== "voided" && !returning && (
-              <Button variant="danger" onClick={handleVoid}>Void sale</Button>
+              <Button variant="danger" onClick={handleVoid}>Cancel sale</Button>
             )}
           </div>
         </Modal>

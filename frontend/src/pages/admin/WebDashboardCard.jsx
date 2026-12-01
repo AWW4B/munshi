@@ -33,6 +33,12 @@ export function WebDashboardCard() {
     }
   };
 
+  const off = async () => {
+    if (await confirm({ title: "Turn off the web dashboard?", message: "Every link stops showing your figures.", confirmLabel: "Turn off" })) {
+      run(endpoints.webDashboardOff, "Web dashboard off");
+    }
+  };
+
   return (
     <div className="card settings-card">
       <h3>Web dashboard</h3>
@@ -53,7 +59,7 @@ export function WebDashboardCard() {
           <Button onClick={() => navigator.clipboard.writeText(data.link).then(
             () => toast.success("Link copied"), () => toast.error("Select the link and copy it."))}>Copy link</Button>{" "}
           <Button variant="ghost" loading={busy} onClick={renew}>New link</Button>{" "}
-          <Button variant="ghost" loading={busy} onClick={() => run(endpoints.webDashboardOff, "Web dashboard off")}>
+          <Button variant="ghost" loading={busy} onClick={off}>
             Turn off web dashboard
           </Button>
         </>

@@ -10,6 +10,8 @@ import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
 import { MethodSelect, METHOD_NAMES } from "../components/ui/MethodSelect";
 import { formatDateTime } from "../lib/format";
+import { RangeChips, rangeDates } from "../components/ui/RangeChips";
+import { RowMenu } from "../components/ui/RowMenu";
 
 /** Money that came in without a sale, kept apart from sales revenue. */
 export default function IncomePage() {
@@ -19,14 +21,16 @@ export default function IncomePage() {
   const confirm = useConfirm();
   const owner = ["owner", "superadmin"].includes(user?.role);
   const [adding, setAdding] = useState(false);
-  const [filter, setFilter] = useState({ source: "", from_d: "", to_d: "" });
+  const [filter, setFilter] = useState(() => {
+    const [from_d, to_d] = rangeDates("month");
+    return { source: "", range: "month", from_d, to_d };
+  });
   const [page, setPage] = useState(1);
   const source = useDebouncedValue(filter.source.trim(), 250);
   const { data, loading, error, refetch } = useResource(
-    () => endpoints.income({ ...filter, source, page, page_size: 25 }),
+    () => endpoints.income({ source, from_d: filter.from_d, to_d: filter.to_d, page, page_size: 25 }),
     [source, filter.from_d, filter.to_d, page],
   );
-  const narrow = (key) => (event) => { setPage(1); setFilter((f) => ({ ...f, [key]: event.target.value })); };
 
   const reverse = async (entry) => {
     if (!(await confirm({
@@ -49,30 +53,34 @@ export default function IncomePage() {
   return (
     <>
       <div className="page-head">
-        <h2 className="grow">Other income</h2>
-        {owner && <Button onClick={() => setAdding(true)}>+ Add income</Button>}
+        <h2 className="grow">{filter.range === "month" ? "Other income this month" : "Other income"} {money(data?.sum ?? 0)}</h2>
+        {owner && <Button onClick={() => setAdding(true)}>Add income</Button>}
       </div>
-      <div className="filters">
-        <label>Source<input type="search" value={filter.source} onChange={narrow("source")} /></label>
-        <label>From<input type="date" value={filter.from_d} onChange={narrow("from_d")} /></label>
-        <label>To<input type="date" value={filter.to_d} onChange={narrow("to_d")} /></label>
-        <strong role="status">Total shown: {money(data?.sum ?? 0)}</strong>
+      <div className="range">
+        <label>Source<input type="search" value={filter.source}
+          onChange={(e) => { setPage(1); setFilter((f) => ({ ...f, source: e.target.value })); }} /></label>
+        <RangeChips options={["today", "week", "month", "all", "custom"]} value={filter.range}
+          from={filter.from_d} to={filter.to_d}
+          onChange={(range, from_d, to_d) => { setPage(1); setFilter((f) => ({ ...f, range, from_d, to_d })); }} />
       </div>
       {data.items.length === 0 ? <EmptyState title="No other income" hint="Rent you receive, commission and the like." /> : (
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Date</th><th>Source</th><th>Note</th><th>Method</th><th>Amount</th><th /></tr></thead>
+            <thead><tr><th>Source</th><th>Date</th><th>Note</th><th>Method</th><th className="num">Amount</th><th aria-label="Actions" /></tr></thead>
             <tbody>
               {data.items.map((entry) => (
                 <tr key={entry.id}>
+                  <td>{entry.source}{entry.reversed ? <span className="cell-sub">Reversed</span> : null}</td>
                   <td>{formatDateTime(entry.created_at)}</td>
-                  <td>{entry.source}</td>
                   <td>{entry.note}</td>
                   <td>{METHOD_NAMES[entry.method] ?? entry.method}</td>
-                  <td>{money(entry.amount)}</td>
-                  <td>
-                    {entry.reversed ? <span className="tag">reversed</span>
-                      : !entry.reverses_id && owner && <Button variant="ghost" size="sm" onClick={() => reverse(entry)}>Reverse</Button>}
+                  <td className="num">{money(entry.amount)}</td>
+                  <td className="num">
+                    {!entry.reversed && !entry.reverses_id && owner && (
+                      <RowMenu label={`More for ${entry.source}`}>
+                        <button type="button" className="bad-text" onClick={() => reverse(entry)}>Reverse</button>
+                      </RowMenu>
+                    )}
                   </td>
                 </tr>
               ))}

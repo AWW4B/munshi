@@ -1079,4 +1079,128 @@ TEXT = {
         'udhaar jo abhi nahi mila',
     'unpaid purchases':
         'ada na ki hui khareedari',
+    'Cancel sale (also called void) undoes a whole wrong sale. The goods go back into stock and the money is recorded as given back. Only a manager or an owner can do it, and it cannot be undone.':
+        'Cancel sale (isay void bhi kehte hain) poori ghalat sale khatam karta hai. Maal stock mein wapas aata hai aur paisa wapas diya hua likha jata hai. Sirf manager ya owner kar sakta hai, aur yeh wapas nahi hota.',
+    'Choose the dates above the report.':
+        'Report ke upar tareekhein chunein.',
+    'Choose who will use the phone.':
+        'Chunein ke phone kaun istemal karega.',
+    'Hold sale keeps a half done bill aside so you can serve the next person. Bring it back with the Held button.':
+        'Hold sale adhoora bill ek taraf rakh deta hai taake aap agle gahak ko dekh saken. Held button se wapas layein.',
+    "On the other shop's computer press Assistant, then Access, type the code, press Join business.":
+        'Doosri dukan ke computer par Assistant, phir Access dabayein, code likhein aur Join business dabayein.',
+    'Open the customer.':
+        'Gahak ko kholein.',
+    'Open the list under Lists.':
+        'Lists mein woh list kholein.',
+    'Press Add category.':
+        'Add category dabayein.',
+    'Press Add customer.':
+        'Add customer dabayein.',
+    'Press Add discount; for one product press its name in the cart.':
+        'Add discount dabayein; ek cheez ke liye cart mein us ka naam dabayein.',
+    'Press Add expense.':
+        'Add expense dabayein.',
+    'Press Add income.':
+        'Add income dabayein.',
+    'Press Add or take cash.':
+        'Add or take cash dabayein.',
+    'Press Add product.':
+        'Add product dabayein.',
+    'Press Add supplier.':
+        'Add supplier dabayein.',
+    'Press Add user.':
+        'Add user dabayein.',
+    'Press Adjust stock.':
+        'Adjust stock dabayein.',
+    'Press Back up now. Use More beside it to download a copy to keep elsewhere.':
+        'Back up now dabayein. Doosri jagah copy rakhne ke liye saath wale More se download karein.',
+    'Press Cancel order and confirm.':
+        'Cancel order dabayein aur confirm karein.',
+    'Press Cancel sale and confirm. Stock goes back.':
+        'Cancel sale dabayein aur confirm karein. Stock wapas aa jata hai.',
+    'Press Export to spreadsheet and choose the kind you want; the file is saved on this computer.':
+        'Export to spreadsheet dabayein aur qisam chunein; file isi computer par save hoti hai.',
+    'Press More beside the copy you want.':
+        'Jo copy chahiye us ke saath More dabayein.',
+    'Press More beside the entry.':
+        'Entry ke saath More dabayein.',
+    'Press More beside the order.':
+        'Order ke saath More dabayein.',
+    'Press My password.':
+        'My password dabayein.',
+    'Press New list.':
+        'New list dabayein.',
+    'Press Record purchase.':
+        'Record purchase dabayein.',
+    "Press Restore and confirm. Today's data is saved first. Then restart the app.":
+        'Restore dabayein aur confirm karein. Pehle aaj ka data save hota hai. Phir app dobara chalayein.',
+    'Press Reverse and confirm.':
+        'Reverse dabayein aur confirm karein.',
+    'Press Who owes you.':
+        'Who owes you dabayein.',
+    'Press the customer.':
+        'Gahak ko dabayein.',
+    'Press the person (suppliers are under Stock, Suppliers).':
+        'Us shakhs ko dabayein (supplier Stock, Suppliers mein hain).',
+    'Press the person.':
+        'Us shakhs ko dabayein.',
+    'Press the product.':
+        'Product ko dabayein.',
+    'Press the purchase.':
+        'Purchase ko dabayein.',
+    'Press the supplier.':
+        'Supplier ko dabayein.',
+    'Press your name at the top right.':
+        'Upar daayein taraf apna naam dabayein.',
+    'Shows why each count changed. Use Adjust stock when the shelf and the computer do not match, for example after counting, damage or loss.':
+        'Yahan dikhta hai ke har ginti kyun badli. Jab shelf aur computer na milein, jaise ginti, kharabi ya nuqsan ke baad, to Adjust stock istemal karein.',
+    'The people you buy from, those you owe first. Press one to see how much you owe and to record money you paid.':
+        'Jin se aap maal khareedte hain, jin ka udhaar baqi hai woh pehle. Kisi ko dabayein: kitna dena hai dekhein aur diye hue paise likhein.',
+    "The web dashboard gives you a private link that shows today's figures on your phone from anywhere, while the shop computer is on and online.":
+        'Web dashboard aap ko ek niji link deta hai jis se aaj ke hisaab phone par kahin se bhi dikhte hain, jab tak dukan ka computer on aur online ho.',
+    "The web dashboard shows your shop's figures on another phone or computer through a private link. Turn it on under Settings, Business. Anyone with the link can see them, so make a New link if it leaks.":
+        'Web dashboard niji link se doosre phone ya computer par dukan ke hisaab dikhata hai. Settings, Business mein on karein. Link wala koi bhi dekh sakta hai, is liye link phail jaye to New link banayein.',
+    'This is the first page. It shows today at a glance: how much you sold, the cash in the drawer, what needs your attention and, for the owner, money owed and profit for the last 30 days.':
+        'Yeh pehla safha hai. Aaj ka haal ek nazar mein: kitni sale hui, galle mein kitna cash hai, kis cheez par tawajjo chahiye, aur owner ke liye udhaar aur pichhle 30 din ka munafa.',
+    'To bring it back, press Held, then Resume.':
+        'Wapas lane ke liye Held, phir Resume dabayein.',
+    'Type the discount on the whole sale.':
+        'Poori sale ka discount likhein.',
+    'Use Archive beside a field, or Archive list at the bottom.':
+        'Field ke saath Archive, ya neeche Archive list dabayein.',
+    'What is on its way and what has arrived. Saving a purchase adds the goods to stock, and whatever you did not pay is written as money you owe the supplier.':
+        'Kya maal aa raha hai aur kya aa chuka hai. Purchase save karne se maal stock mein judta hai, aur jo paisa nahi diya woh supplier ka udhaar likha jata hai.',
+    'What you have asked a supplier to send, shown under Buying. Nothing is added to stock until you press Receive when the goods arrive.':
+        'Jo maal aap ne supplier se mangwaya hai, Buying mein dikhta hai. Maal aane par Receive dabane tak stock mein kuch nahi judta.',
+    'Your regular customers and their udhaar, those who owe first. Press one to see what they owe and to record money they pay.':
+        'Aap ke pakke gahak aur un ka udhaar, jin par udhaar hai woh pehle. Kisi ko dabayein: kitna dena hai dekhein aur us ke diye paise likhein.',
+    'bring in an old udhaar notebook':
+        'purani udhaar ki copy andar layein',
+    'expenses were more than sales profit and other income':
+        'kharcha sale ke munafe aur doosri aamdani se zyada raha',
+    'leave the app on this computer':
+        'is computer par app se bahar niklein',
+    'sales for each day':
+        'har din ki sale',
+    'sales for each month':
+        'har mahine ki sale',
+    'sales profit + other income − expenses, 30 days':
+        'sale ka munafa + doosri aamdani − kharcha, 30 din',
+    'show the boxes for cash in or out':
+        'cash dalne ya nikalne ke khane dikhayein',
+    'type a discount for the whole bill':
+        'poore bill ka discount likhein',
+    'open Staff':
+        'Staff kholein',
+    "copy a message template's words":
+        'message ke namoonay ke alfaz copy karein',
+    'show everything':
+        'sab kuch dikhayein',
+    'Press New order.':
+        'New order dabayein.',
+    'open the assistant from any screen':
+        'kisi bhi screen se assistant kholein',
+    'show older messages of your chat':
+        'apni chat ke purane paigham dikhayein',
 }

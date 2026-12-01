@@ -24,6 +24,7 @@ export default function ListDesignerPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
+  const [part, setPart] = useState("Fields");
   const [newField, setNewField] = useState(null);
   const [perms, setPerms] = useState(null);
   const [savingPerms, setSavingPerms] = useState(false);
@@ -184,16 +185,18 @@ export default function ListDesignerPage() {
   return (
     <>
       <div className="page-head">
-        <h2 className="grow">
-          {table.name} <span className="muted page-subtitle">— list designer</span>
-        </h2>
-        <Link to={`/lists/${table.tname}`}>
-          <Button variant="ghost">Open records</Button>
-        </Link>
-        <Button variant="danger" onClick={archiveList}>Archive list</Button>
+        <h2 className="grow">{table.name}</h2>
+        <Link className="btn btn--ghost" to={`/lists/${table.tname}`}>Open records</Link>
+      </div>
+      <div className="segmented" role="group" aria-label="Parts of this list">
+        {["Fields", "Access", "Public form"].map((name) => (
+          <button key={name} type="button" aria-pressed={part === name} onClick={() => setPart(name)}>{name}</button>
+        ))}
       </div>
 
-      <section className="card">
+      {part === "Fields" && (
+      <>
+      <section>
         <h3>Fields</h3>
         <table className="data-table">
           <thead>
@@ -225,8 +228,7 @@ export default function ListDesignerPage() {
         </table>
       </section>
 
-      <section className="card">
-        <h3>Add a field</h3>
+      <section>
         {newField ? (
           <>
             <FieldEditorRow
@@ -240,11 +242,16 @@ export default function ListDesignerPage() {
           </>
         ) : (
           <Button variant="ghost" onClick={() => setNewField(blankField())}>
-            + New field
+            + Add field
           </Button>
         )}
       </section>
+      <div><Button variant="danger" onClick={archiveList}>Archive list</Button></div>
+      </>
+      )}
 
+      {part === "Access" && (
+      <>
       <section className="card">
         <h3>Staff access</h3>
         <p className="muted">
@@ -338,6 +345,10 @@ export default function ListDesignerPage() {
         </Button>
       </section>
 
+      </>
+      )}
+
+      {part === "Public form" && (
       <section className="card">
         <h3>Public form</h3>
         <p className="muted">
@@ -401,6 +412,7 @@ export default function ListDesignerPage() {
           Save public form
         </Button>
       </section>
+      )}
     </>
   );
 }

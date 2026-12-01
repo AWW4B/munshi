@@ -8,11 +8,14 @@ import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
 import { MethodSelect } from "../components/ui/MethodSelect";
 import { formatDateTime } from "../lib/format";
+import { WaitingOrders } from "./OrdersPage";
 
+/** Buying: what is on its way, then what arrived and what went on credit. */
 export default function PurchasesPage() {
   const { money } = useSettings();
   const toast = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [openId, setOpenId] = useState(null);
   const { data, loading, error, refetch } = useResource(
     (signal) => endpoints.listPurchases({ page_size: 50 }, { signal }),
@@ -26,7 +29,7 @@ export default function PurchasesPage() {
     return { suppliers: suppliers.items, products: products.items };
   }, []);
 
-  if (loading || optionsQuery.loading) return <Spinner />;
+  if ((loading && !data) || optionsQuery.loading) return <Spinner />;
   if (error) return <ErrorBanner error={error} onRetry={refetch} />;
   if (optionsQuery.error) return <ErrorBanner error={optionsQuery.error} onRetry={optionsQuery.refetch} />;
 
@@ -35,34 +38,43 @@ export default function PurchasesPage() {
   return (
     <>
       <div className="page-head">
-        <h2 className="grow">Purchases (stock in)</h2>
-        <Button onClick={() => setDialogOpen(true)}>+ Record purchase</Button>
+        <h2 className="grow">Buying</h2>
+        <Button variant="ghost" onClick={() => setOrdering(true)}>New order</Button>
+        <Button onClick={() => setDialogOpen(true)}>Record purchase</Button>
       </div>
-      {purchases.length === 0 ? <EmptyState title="No purchases yet" /> : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr><th>Date</th><th>Supplier</th><th>Reference</th><th>Note</th><th>Total</th><th>Paid then</th><th /></tr>
-            </thead>
-            <tbody>
-              {purchases.map((purchase) => (
-                <tr key={purchase.id}>
-                  <td>{formatDateTime(purchase.created_at)}</td>
-                  <td>{purchase.supplier_name || "—"}</td>
-                  <td>{purchase.ref || "—"}</td>
-                  <td>{purchase.note || "—"}</td>
-                  <td>{money(purchase.total)}</td>
-                  <td>{purchase.paid == null ? "—" : money(purchase.paid)}</td>
-                  <td>
-                    <Button variant="ghost" size="sm" aria-label={`Open purchase ${purchase.id}`}
-                      onClick={() => setOpenId(purchase.id)}>Open</Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <WaitingOrders options={optionsQuery.data} creating={ordering} onCreated={() => setOrdering(false)} onChanged={refetch} />
+      <section>
+        <h3>Received</h3>
+        {purchases.length === 0 ? <p className="muted">No purchases yet.</p> : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>Supplier</th><th>Date</th><th className="num">Total</th><th className="num">Paid at purchase</th><th className="num">On credit</th></tr>
+              </thead>
+              <tbody>
+                {purchases.map((purchase) => {
+                  const credit = purchase.paid == null ? 0 : Math.max(0, purchase.total - purchase.paid);
+                  const extra = [purchase.ref, purchase.note].filter(Boolean).join(" · ");
+                  return (
+                    <tr key={purchase.id} className="row-click" onClick={() => setOpenId(purchase.id)}>
+                      <td>
+                        <button type="button" className="row-link" aria-label={`Open purchase ${purchase.id}`}>
+                          {purchase.supplier_name || "No supplier"}
+                        </button>
+                        {extra && <span className="cell-sub">{extra}</span>}
+                      </td>
+                      <td>{formatDateTime(purchase.created_at)}</td>
+                      <td className="num">{money(purchase.total)}</td>
+                      <td className="num">{purchase.paid == null ? "" : money(purchase.paid)}</td>
+                      <td className="num">{credit > 0 ? <span className="warn-text">{money(credit)}</span> : ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {openId && <PurchaseView id={openId} onClose={() => setOpenId(null)} onChanged={refetch} />}
       {dialogOpen && (

@@ -20,6 +20,29 @@ export function VoiceSettings({ onChange }) {
   const { user } = useAuth();
   const toast = useToast();
   const [data, setData] = useState(null);
+  const [memory, setMemory] = useState(null);
+  const loadMemory = () => endpoints.aiMemory().then(setMemory, () => {});
+  useEffect(() => { loadMemory(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const keeping = memory?.local.downloading;
+  useEffect(() => {
+    if (keeping == null) return undefined;
+    const timer = setInterval(loadMemory, 2000);
+    return () => clearInterval(timer);
+  }, [keeping == null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remember = async (engine) => {
+    try {
+      setMemory(await endpoints.aiSetMemory(engine));
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+  const downloadMemory = async () => {
+    try {
+      setMemory(await endpoints.aiInstallMemory());
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   const load = () => endpoints.aiVoice().then(setData).catch((err) => toast.error(err.message));
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -86,6 +109,33 @@ export function VoiceSettings({ onChange }) {
       )}
       {data.listen === "free" && free.installed && <p className="muted">Free listening is ready.</p>}
       {free.error && <p className="muted" role="alert">{free.error}</p>}
+      {memory && (
+        <>
+          <label>
+            Older messages are summarised by
+            <select value={memory.engine} disabled={user?.role !== "owner"} onChange={(event) => remember(event.target.value)}>
+              <option value="online">The online model (best wording, small cost)</option>
+              <option value="local">A small model on this computer (free)</option>
+              <option value="rules">Simple rules (free, plainest)</option>
+            </select>
+          </label>
+          {memory.engine === "local" && !memory.local.installed && (
+            memory.local.downloading != null ? (
+              <p role="status">Downloading… {memory.local.downloading}%</p>
+            ) : user?.role === "owner" ? (
+              <p>
+                <Button size="sm" onClick={downloadMemory}>Download</Button>{" "}
+                <span className="muted">{memory.local.size_mb} MB, once. Needs about 1.5 GB of memory while it writes.</span>
+              </p>
+            ) : <p className="muted">Ask the owner to download it.</p>
+          )}
+          {memory.engine === "local" && memory.local.installed && <p className="muted">The small model is ready.</p>}
+          {memory.engine === "local" && memory.local.warning && <p className="warn-text" role="alert">{memory.local.warning}</p>}
+          {memory.local.error && <p className="muted" role="alert">{memory.local.error}</p>}
+          <p className="muted">Your chat is kept in full on this computer. Only a short summary of the older part, and the
+            last 20 messages, are told to the model, and a summary is never written while you wait.</p>
+        </>
+      )}
       <p className="muted">
         Paid voices use the business&apos;s assistant bill. Free speaking is not available yet. If the account does
         not allow the best voice, the good one is used.

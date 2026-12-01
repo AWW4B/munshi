@@ -30,7 +30,8 @@ async function until(find, what, stopped) {
   throw new Error(`I could not find ${what} on the screen.`);
 }
 
-const label = (el) => el.textContent.replace(/\s+/g, " ").trim();
+// a menu entry may carry a count beside its name
+const label = (el) => (el.querySelector(".nav-link__label") ?? el).textContent.replace(/\s+/g, " ").trim();
 
 export function locate(step) {
   const root = scope(step.in);
@@ -42,7 +43,7 @@ export function locate(step) {
   let area = root;
   if (step.row) {
     area = [...root.querySelectorAll("tbody tr")]
-      .find((tr) => [...tr.cells].some((cell) => label(cell) === step.row));
+      .find((tr) => [...tr.cells].some((cell) => label(cell.querySelector(".row-link") ?? cell) === step.row));
     if (!area) return null;
   }
   if (step.click) {

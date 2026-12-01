@@ -7,6 +7,15 @@ import { Spinner, ErrorBanner, EmptyState } from "../../components/ui/Feedback";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
 
+// what each role may do, in one line
+const ROLES = {
+  business_owner: ["Business Owner", "Everything, including other shop owners"],
+  owner: ["Shop Owner", "Money, staff, settings and all records of the shop"],
+  manager: ["Manager", "Sells, buys stock, sees reports and records expenses"],
+  cashier: ["Cashier", "Sells, takes payments and counts their own drawer"],
+};
+const roleName = (name) => ROLES[name]?.[0] ?? name.replace("_", " ");
+
 export default function UsersPage() {
   const toast = useToast();
   const { user: me } = useAuth();
@@ -22,7 +31,7 @@ export default function UsersPage() {
     <>
       <div className="page-head">
         <h2 className="grow">Staff</h2>
-        <Button onClick={() => setDialog({})}>+ Add user</Button>
+        <Button onClick={() => setDialog({})}>Add user</Button>
       </div>
       {users.length === 0 ? (
         <EmptyState title="No users" />
@@ -30,25 +39,25 @@ export default function UsersPage() {
         <div className="table-wrap">
           <table className="data-table">
             <thead>
-              <tr><th>Username</th><th>Name</th><th>Role</th><th>Active</th><th /></tr>
+              <tr><th>Name</th><th>Role</th></tr>
             </thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.username}>
-                  <td>{user.username}</td>
-                  <td>{user.display_name}</td>
-                  <td><span className="tag">{user.role.replace("_", " ")}</span></td>
-                  <td>{user.is_active ? "Yes" : "No"}</td>
-                  <td>
-                    {((data?.roles ?? []).some((r) => r.name === user.role) || user.id === me?.id) && (
-                      <Button variant="ghost" size="sm" aria-label={`Edit ${user.username}`}
-                        onClick={() => setDialog(user)}>
-                        Edit
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {users.map((user) => {
+                const mayEdit = (data?.roles ?? []).some((r) => r.name === user.role) || user.id === me?.id;
+                return (
+                  <tr key={user.username} className={mayEdit ? "row-click" : undefined}
+                    onClick={mayEdit ? () => setDialog(user) : undefined}>
+                    <td>
+                      <button type="button" className="row-link" disabled={!mayEdit} aria-label={`Edit ${user.username}`}>
+                        {user.display_name || user.username}
+                      </button>
+                      <span className="cell-sub">Signs in as {user.username}</span>
+                      {!user.is_active && <span className="cell-sub bad-text">Cannot sign in</span>}
+                    </td>
+                    <td>{roleName(user.role)}<span className="cell-sub">{ROLES[user.role]?.[1]}</span></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -126,8 +135,9 @@ function UserDialog({ existing, roles, self, onClose, onSaved }) {
         <label htmlFor="user-role">Role</label>
         <select id="user-role" value={form.role} onChange={set("role")} disabled={self}>
           {[...(self && !roles.includes(form.role) ? [form.role] : []), ...[...roles].sort((a, b) => (a === "cashier" ? -1 : b === "cashier" ? 1 : a.localeCompare(b)))]
-            .map((name) => <option key={name} value={name}>{name.replace("_", " ")}</option>)}
+            .map((name) => <option key={name} value={name}>{roleName(name)}</option>)}
         </select>
+        <p className="muted small">{ROLES[form.role]?.[1]}</p>
       </div>
       {existing && (
         <label className="field-group">

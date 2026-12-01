@@ -9,6 +9,9 @@ import { Spinner, ErrorBanner, EmptyState } from "../../components/ui/Feedback";
 import { formatDateTime } from "../../lib/format";
 
 /** Pair a phone by QR code, and remove phones. A paired phone needs no sign-in. */
+// least access first
+const ACCESS = ["cashier", "manager", "owner", "business_owner"];
+
 export default function PhonesPage() {
   const toast = useToast();
   const confirm = useConfirm();
@@ -23,7 +26,7 @@ export default function PhonesPage() {
   const open = async () => {
     setOpening(true);
     try {
-      setPairing(await endpoints.openPairing(Number(userId || data.users[0]?.id)));
+      setPairing(await endpoints.openPairing(Number(userId)));
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -49,23 +52,28 @@ export default function PhonesPage() {
 
   return (
     <>
-      <div className="page-head">
-        <h2 className="grow">Phones</h2>
-        <select aria-label="The phone will act as" value={userId}
-          onChange={(event) => setUserId(event.target.value)}>
-          {data.users.map((u) => <option key={u.id} value={u.id}>{`Acts as ${u.username} (${u.role})`}</option>)}
-        </select>
-        <Button onClick={open} loading={opening}>Show pairing code</Button>
+      <h2>Phones</h2>
+      <div className="range">
+        <label>Who will use this phone?
+          <select aria-label="The phone will act as" value={userId} onChange={(event) => setUserId(event.target.value)}>
+            <option value="">Choose a person</option>
+            {[...data.users].sort((a, b) => ACCESS.indexOf(a.role) - ACCESS.indexOf(b.role)).map((u) => (
+              <option key={u.id} value={u.id}>{`${u.username} (${u.role.replace("_", " ")})`}</option>
+            ))}
+          </select>
+        </label>
+        <Button onClick={open} loading={opening} disabled={!userId}>Show pairing code</Button>
       </div>
-      <p className="muted">
-        On the shop Wi-Fi a phone connects without internet. From mobile data or another network, both need internet: after
-        pairing without it, open the phone app once on the shop Wi-Fi while this computer is online. If Windows asks about
-        the network, allow Universal POS System on private networks.
-      </p>
-      <p className="muted">
-        Whoever holds a paired phone can do what the chosen user can do. This computer must be on for the
-        phone to work. If Windows asks about network access, allow it for private networks.
-      </p>
+      <p className="muted">The phone can do whatever that person can do.</p>
+      <details>
+        <summary>Cannot connect?</summary>
+        <ul>
+          <li>Keep this computer on, with the app open.</li>
+          <li>On the shop Wi-Fi a phone connects without internet. From mobile data or another network, both need internet.</li>
+          <li>After pairing without internet, open the phone app once on the shop Wi-Fi while this computer is online.</li>
+          <li>If Windows asks about network access, allow Universal POS System on private networks.</li>
+        </ul>
+      </details>
       {data.items.some((phone) => !phone.revoked_at) && (
         <p role="status">
           Access from outside the shop: <strong>{data.relay ? "online" : "offline"}</strong>
@@ -74,7 +82,7 @@ export default function PhonesPage() {
         </p>
       )}
       {data.items.length === 0 ? (
-        <EmptyState icon="📱" title="No phones yet" />
+        <EmptyState title="No phones paired yet." />
       ) : (
         <div className="table-wrap">
           <table className="data-table">

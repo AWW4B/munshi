@@ -7,12 +7,14 @@ export const ENTITIES = {
   categories: {
     title: "Categories",
     singular: "Category",
+    add: "Add category",
     noCustomFields: true,
     columns: [{ key: "name", label: "Name" }],
     formFields: [{ key: "name", label: "Name", type: "text" }],
   },
   products: {
     title: "Products",
+    add: "Add product",
     columns: [
       { key: "name", label: "Name" },
       { key: "barcode", label: "Barcode" },
@@ -35,6 +37,7 @@ export const ENTITIES = {
   },
   customers: {
     title: "Customers",
+    add: "Add customer",
     columns: [
       { key: "name", label: "Name" },
       { key: "phone", label: "Phone" },
@@ -52,6 +55,7 @@ export const ENTITIES = {
   },
   suppliers: {
     title: "Suppliers",
+    add: "Add supplier",
     columns: [
       { key: "name", label: "Name" },
       { key: "phone", label: "Phone" },

@@ -48,6 +48,10 @@ export default function PosPage() {
   );
   const saleFieldsQuery = useResource(() => endpoints.saleFields(), []);
   const heldQuery = useResource(() => endpoints.heldSales(), []);
+  const heldChanged = () => {
+    heldQuery.refetch();
+    window.dispatchEvent(new Event("upos:held")); // the count beside Sell in the menu
+  };
 
   const products = productsQuery.data?.items ?? [];
   const categories = categoriesQuery.data?.items ?? [];
@@ -134,7 +138,7 @@ export default function PosPage() {
       });
       clear();
       toast.success("Sale held");
-      heldQuery.refetch();
+      heldChanged();
     } catch (err) {
       toast.error(err.message);
     }
@@ -152,7 +156,7 @@ export default function PosPage() {
     } catch (err) {
       toast.error(err.message);
     }
-    heldQuery.refetch();
+    heldChanged();
   };
 
   if (loading && !productsQuery.data) return <Spinner label="Loading sale screen…" />;
@@ -160,12 +164,7 @@ export default function PosPage() {
 
   return (
     <>
-      <div className="page-head">
-        <h2 className="grow">Sale <span className="muted page-subtitle">— scan a barcode or tap a product</span></h2>
-        <Button variant="ghost" disabled={held.length === 0} onClick={() => setShowHeld(true)}>
-          Held sales ({held.length})
-        </Button>
-      </div>
+      <h2 className="visually-hidden">New sale</h2>
       <div className="pos-layout">
         <ProductGrid
           products={products}
@@ -182,6 +181,8 @@ export default function PosPage() {
           onUpdateLine={updateLine}
           onRemoveLine={removeLine}
           onHold={hold}
+          held={held.length}
+          onShowHeld={() => setShowHeld(true)}
           onCheckout={() => setCheckout({ discount: totals.discount, customerId: draft.customerId || null, custom: draft.custom })}
         />
       </div>

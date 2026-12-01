@@ -80,9 +80,10 @@ def movements(product_id: int = 0, page: int = 1, page_size: int = 50,
         params.append(product_id)
     wsql = " AND ".join(where)
     rows = conn.execute(
-        f"SELECT m.*, p.name AS product_name, u.display_name AS user_name "
+        f"SELECT m.*, p.name AS product_name, u.display_name AS user_name, s.receipt_no "
         f"FROM stock_movements m LEFT JOIN products p ON p.id=m.product_id "
-        f"LEFT JOIN users u ON u.id=m.user_id WHERE {wsql} "
+        f"LEFT JOIN users u ON u.id=m.user_id "
+        f"LEFT JOIN sales s ON m.ref_table='sales' AND s.id=m.ref_id WHERE {wsql} "
         f"ORDER BY m.id DESC LIMIT ? OFFSET ?",
         (*params, page_size, (page - 1) * page_size)).fetchall()
     return {"items": [dict(r) for r in rows]}

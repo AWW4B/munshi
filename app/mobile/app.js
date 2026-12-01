@@ -41,44 +41,64 @@ function element(tag, text, className) {
   return el;
 }
 
-const money = (value) => `${currency} ${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const money = (value) =>
+  `${value < 0 ? "\u2212 " : ""}${currency} ${Math.abs(Number(value)).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const clock = (date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase();
+
+function headline(label, value, note) {
+  const box = element("div", undefined, "headline");
+  box.append(element("span", label), element("b", value), element("span", note));
+  return box;
+}
+
+// rows of [words, figure or note, tone]
+function rows(list) {
+  const out = element("ul", undefined, "rows");
+  out.append(...list.map(([words, value, tone]) => {
+    const row = element("li");
+    row.append(element("span", words), element("span", value, tone));
+    return row;
+  }));
+  return out;
+}
+
+const part = (id, ...children) => $(id).replaceChildren(...children.filter(Boolean));
 
 async function refresh() {
   try {
     const s = await call("/api/mobile/summary");
     currency = s.currency || currency;
     $("shop").textContent = s.shop;
-    const count = String;
-    const cards = [
-      [s.profit_today === undefined ? "My sales today" : "Sales today", s.sales_today, money],
-      [s.profit_today === undefined ? "My receipts" : "Receipts today", s.count_today, count],
-      ["Profit today", s.profit_today, money],
-      [s.profit_today === undefined ? "My drawer should hold" : "Cash in open drawers",
-        s.profit_today === undefined ? (s.shift ? s.shift.expected : "No open shift") : s.expected_cash,
-        (v) => (typeof v === "number" ? money(v) : v)],
-      ["Customers owe", s.receivables, money], ["You owe suppliers", s.payables, money],
-      ["Held sales", s.held_sales, count],
-      ["AI cost (USD)", s.ai_cost, (v) => (v === null ? "Not available" : Number(v).toFixed(4))],
-    ].filter(([, value]) => value !== undefined);
-    $("cards").replaceChildren(...cards.map(([label, value, show]) => {
-      const card = element("div", undefined, "card");
-      card.append(element("span", label), element("b", show(value)));
-      return card;
-    }));
-    const list = element("ul");
-    list.append(...s.low_stock.map((p) => element("li", `${p.name}: ${p.qty}`)));
-    $("paper").hidden = s.profit_today === undefined;
-    if (s.profit_today !== undefined) {  // the Owner: what analytics suggests reordering
-      const { items } = await call("/api/analytics/restock");
-      const advice = element("ul");
-      advice.append(...items.slice(0, 5).map((r) => element("li", `${r.name}: order ${r.suggest}${r.basis === "rule" ? " (rule)" : ""}`)));
-      $("alerts").replaceChildren(element("h2", "Restock advice"), items.length ? advice : element("p", "Nothing needs reordering."));
+    const owner = s.profit_today !== undefined; // staff see their own drawer and sales
+    const attention = s.low_stock.map((p) => [p.name, p.qty <= 0 ? "Out" : `${p.qty} left`, p.qty <= 0 ? "bad" : "warn"]);
+    if (owner) {
+      const profit = s.profit_30?.net_profit ?? 0;
+      const line = element("p", `${profit < 0 ? "Loss" : "Profit"}, last 30 days: ${money(Math.abs(profit))}`,
+        profit < 0 ? "profit bad" : "profit");
+      const cause = element("p", s.profit_30 ? `Sales profit ${money(s.profit_30.gross_profit)}, expenses ${money(s.profit_30.expenses)}` : "", "quiet");
+      part("head", headline("Sales today", money(s.sales_today), plural(s.count_today, "receipt")
+        + (s.usual_day ? `. A usual day: ${money(s.usual_day.average)}` : "")), line, cause);
+      part("money", element("h2", "Money"), rows([["Cash in drawer", money(s.expected_cash)],
+        ["Customers owe you", money(s.receivables)], ["You owe suppliers", money(s.payables)]]));
+    } else {
+      part("head", headline("My drawer should hold", s.shift ? money(s.shift.expected) : "No open shift", ""));
+      part("money", rows([["My sales today", money(s.sales_today)], ["My receipts", String(s.count_today)]]));
     }
-    $("low").replaceChildren(element("h2", "Low stock"), s.low_stock.length ? list : element("p", "Nothing is running low."));
-    state(`Online · ${s.user}`, true);
+    if (s.held_sales > 0) attention.unshift(["Held sales on the computer", String(s.held_sales)]);
+    $("paper").hidden = !owner;
+    if (owner) { // what analytics suggests reordering joins the same list
+      const { items } = await call("/api/analytics/restock");
+      items.slice(0, 5).forEach((r) => attention.push([r.name, `Order ${r.suggest}${r.basis === "rule" ? " (rough)" : ""}`]));
+    }
+    part("attention", element("h2", "Needs attention"), attention.length ? rows(attention) : element("p", "Nothing needs you right now.", "quiet"));
+    const today = new Date().toLocaleDateString("en-CA");
+    const bills = (s.recent_sales ?? []).filter((b) => b.created_at.startsWith(today));
+    part("bills", bills.length ? element("h2", "Bills today") : null, bills.length ? rows(bills.map((b) =>
+      [`${clock(new Date(b.created_at.replace(" ", "T")))} · ${b.customer || "Walk-in"}`, money(b.total)])) : null);
+    state(`Updated ${clock(new Date())}`, true);
   } catch (error) {
     if ($("state").dataset.ok !== "false") state(error.message, false);
-    return;
   }
 }
 
@@ -109,14 +129,17 @@ function show(reply) {
   const message = say(reply.answer);
   if (reply.columns?.length && reply.rows?.length > 1) message.append(table(reply.columns, reply.rows));
   if (!reply.action_id) return;
-  const buttons = element("div");
-  for (const [label, accept, kind] of [["Confirm", true, ""], ["Cancel", false, "quiet"]]) {
+  const buttons = element("div", undefined, "choices");
+  for (const [label, accept, kind] of [["Cancel", false, "outlined"], ["Confirm", true, ""]]) {
     const button = element("button", label, kind);
     button.type = "button";
     button.onclick = async () => {
       buttons.remove(); // one proposal is sent once
       try {
-        show(await post("/api/ai/confirm", { action_id: reply.action_id, accept }));
+        const answer = await post("/api/ai/confirm", { action_id: reply.action_id, accept });
+        message.className = "msg folded"; // the question is settled: it shrinks to one line
+        message.textContent = reply.answer.split("\n")[0];
+        show(answer);
         refresh();
       } catch (error) {
         say(error.message, "error");
@@ -124,7 +147,8 @@ function show(reply) {
     };
     buttons.append(button, " ");
   }
-  message.append(element("br"), buttons);
+  message.append(buttons);
+  message.scrollIntoView({ block: "end" });
 }
 
 async function ask(text) {
@@ -147,7 +171,7 @@ $("photo").addEventListener("change", async () => {
   form.append("file", file, file.name || "page.jpg");
   try {
     const page = await call("/api/ledger/pages", { method: "POST", body: form });
-    $("photo-state").textContent = `Saved. Check it on the shop computer under Customers, Paper ledger. ${page.message}`;
+    $("photo-state").textContent = `Saved. Check it on the shop computer. ${page.message}`;
   } catch (error) {
     $("photo-state").textContent = error.message;
   }
@@ -158,8 +182,18 @@ $("ask").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("text").value.trim();
   $("text").value = "";
+  typed();
   if (text) ask(text);
 });
+
+// one box and a microphone; Send appears once something is typed
+function typed() {
+  const some = Boolean($("text").value.trim());
+  $("send").hidden = !some;
+  $("mic").hidden = some;
+}
+$("text").addEventListener("input", typed);
+$("state").onclick = refresh;
 
 // Listening on the shop computer reads 16 kHz mono WAV.
 async function toWav(recording) {
@@ -198,7 +232,7 @@ $("mic").onclick = async () => {
     recorder.ondataavailable = (event) => chunks.push(event.data);
     recorder.onstop = async () => {
       stream.getTracks().forEach((track) => track.stop());
-      $("mic").textContent = "Speak";
+      $("mic").setAttribute("aria-pressed", "false");
       try {
         const recorded = new Blob(chunks, { type: recorder.mimeType });
         const { listen } = await call("/api/ai/status");
@@ -209,6 +243,7 @@ $("mic").onclick = async () => {
         if (!text) say("I did not catch that. Please say it again.", "error");
         else if (confidence !== null && confidence < 0.6) {
           $("text").value = text;
+          typed();
           say(`I may have misheard: "${text}". Check it, then press Send.`);
         } else ask(text);
       } catch (error) {
@@ -216,11 +251,16 @@ $("mic").onclick = async () => {
       }
     };
     recorder.start();
-    $("mic").textContent = "Stop";
+    $("mic").setAttribute("aria-pressed", "true");
   } catch {
     say("The microphone is not available.", "error");
   }
 };
+
+// the one chat, as the person left it on the computer or on this phone
+call("/api/ai/chat").then(({ messages }) => {
+  for (const m of messages.slice(-20)) say(m.text, m.role === "user" ? "me" : m.role === "err" ? "error" : "");
+}).catch(() => {});
 
 addEventListener("offline", () => state("Phone is offline", false));
 addEventListener("online", refresh);

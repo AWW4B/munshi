@@ -4,74 +4,45 @@ import { endpoints } from "../api/endpoints";
 import { useResource } from "../hooks/useResource";
 import { useAuth } from "../context/AuthContext";
 import { useSettings } from "../context/SettingsContext";
-import { ErrorBanner } from "../components/ui/Feedback";
-import { Icon } from "../components/ui/Icon";
-import { formatDateTime, localDay } from "../lib/format";
-import { PageHeader, KpiGrid } from "../components/ui/Layout";
+import { ErrorBanner, Spinner } from "../components/ui/Feedback";
+import { count, daysAgo, formatDateTime, formatDay, formatTime, localDay } from "../lib/format";
+import { stockState } from "../lib/status";
+import { PageHeader } from "../components/ui/Layout";
 
-const daysAgo = (n) => {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d;
-};
-
-/** Loading placeholder that mirrors the dashboard layout. */
-function DashboardSkeleton() {
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <div className="skeleton skeleton--text" style={{ width: 180, height: 22 }} />
-          <div className="skeleton skeleton--text" style={{ width: 260 }} />
-        </div>
-      </div>
-      <KpiGrid>
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="skeleton skeleton--kpi" />
-        ))}
-      </KpiGrid>
-      <div className="card">
-        <div className="skeleton skeleton--text" style={{ width: 160 }} />
-        <div className="skeleton skeleton--row" style={{ height: 160 }} />
-      </div>
-    </>
-  );
-}
-
-/** Compact SVG bar chart of revenue per day. */
-function RevenueChart({ items, money }) {
-  const width = 640;
-  const height = 180;
-  const pad = { top: 12, bottom: 22, left: 8, right: 8 };
-  const innerW = width - pad.left - pad.right;
-  const innerH = height - pad.top - pad.bottom;
+/** One bar per day with its value; days before the first sale are marked, not drawn as zeros. */
+function DayChart({ items }) {
+  const width = 1060;
+  const slot = width / items.length;
+  const bar = Math.min(48, slot * 0.64);
   const max = Math.max(...items.map((d) => d.revenue), 1);
-  const bw = innerW / Math.max(items.length, 1);
-
+  const first = items.findIndex((d) => d.revenue > 0);
+  const every = items.length > 14 ? 5 : 1;
   return (
-    <svg
-      className="chart"
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="Revenue per day"
-      style={{ height, width: "100%" }}
-    >
-      <line className="chart__axis" x1={pad.left} x2={width - pad.right}
-        y1={pad.top + innerH * 0.5} y2={pad.top + innerH * 0.5} strokeDasharray="3 4" />
+    <svg className="day-chart" viewBox={`0 0 ${width} 192`} role="img" aria-label="Sales per day">
+      {first >= 3 && (
+        <>
+          <rect x="0" y="24" width={first * slot - 4} height="136" rx="6" fill="var(--tint)" />
+          <text x={(first * slot) / 2} y="96" textAnchor="middle">
+            No sales recorded before {formatDay(items[first].period, true)}
+          </text>
+        </>
+      )}
+      <line x1="0" x2={width} y1="160" y2="160" stroke="#c5cdd8" />
       {items.map((d, i) => {
-        const h = Math.max((d.revenue / max) * innerH, d.revenue > 0 ? 3 : 1);
-        const x = pad.left + i * bw + bw * 0.18;
-        const y = pad.top + innerH - h;
+        const height = d.revenue > 0 ? Math.max((d.revenue / max) * 128, 3) : 0;
+        const x = i * slot + (slot - bar) / 2;
+        const today = d.period === localDay();
         return (
           <g key={d.period}>
-            <rect className="chart__bar" x={x} y={y} width={bw * 0.64} height={h} rx={3}>
-              <title>{`${d.period}: ${money(d.revenue)} · ${d.orders} orders`}</title>
-            </rect>
-            {(items.length <= 14 || i % 5 === 0) && (
-              <text className="chart__label" x={x + bw * 0.32}
-                y={height - 6} textAnchor="middle">
-                {d.period.slice(5)}
+            <title>{`${formatDay(d.period)}: ${d.revenue.toLocaleString("en-US")}, ${count(d.orders, "bill")}`}</title>
+            <rect className={`bar${today ? " bar--open" : ""}`} x={x} y={160 - height} width={bar} height={height} rx="3" />
+            {d.revenue > 0 && items.length <= 14 && (
+              <text className="value" x={x + bar / 2} y={152 - height} textAnchor="middle">
+                {d.revenue.toLocaleString("en-US")}
               </text>
+            )}
+            {(i % every === 0) && (
+              <text x={x + bar / 2} y="182" textAnchor="middle">{formatDay(d.period, true)}</text>
             )}
           </g>
         );
@@ -80,203 +51,153 @@ function RevenueChart({ items, money }) {
   );
 }
 
-function Kpi({ icon, label, value, hint }) {
+function Figure({ to, label, value, note, big }) {
   return (
-    <div className="card kpi">
-      <div className="kpi__label"><Icon name={icon} size={16} /> {label}</div>
-      <div className="kpi__value">{value}</div>
-      <div className="kpi__hint muted">{hint}</div>
-    </div>
+    <Link className="figure" to={to}>
+      <span className="figure__label"><span>{label}</span><span aria-hidden="true">›</span></span>
+      <span className={`figure__value${big ? " figure__value--big" : ""}`}>{value}</span>
+      <span className="figure__note">{note}</span>
+    </Link>
   );
+}
+
+function attention(data, owner) {
+  const rows = data.low_stock.slice(0, 4).map((p) => {
+    const state = stockState(p);
+    return {
+      key: `p${p.id}`, to: "/products", action: "View",
+      text: <>{p.name} <span className={state?.label === "Out" ? "bad-text" : "warn-text"}>
+        · {state?.label === "Out" ? "Out" : `${p.stock_qty} left`}</span></>,
+    };
+  });
+  if (data.low_stock.length > 4) {
+    rows.push({ key: "more", to: "/products", action: "See all", text: "More products are running low" });
+  }
+  if (!owner && data.held_sales > 0) {
+    rows.unshift({ key: "held", to: "/pos", action: "Resume", text: `${count(data.held_sales, "held sale")}` });
+  }
+  (data.waiting_orders ?? []).forEach((o) => rows.push({
+    key: `o${o.id}`, to: "/purchases", action: "Receive",
+    text: `PO-${o.id}: ${o.received} of ${o.ordered} received${o.supplier ? `, ${o.supplier}` : ""}`,
+  }));
+  if (owner && (!data.last_backup || data.last_backup.slice(0, 10) < daysAgo(2))) {
+    rows.push({
+      key: "backup", to: "/backups", action: "Back up",
+      text: data.last_backup ? `Last backup ${formatDateTime(data.last_backup)}` : "No backup yet",
+    });
+  }
+  return rows;
 }
 
 export default function DashboardPage() {
   const { money } = useSettings();
-  const [rangeDays, setRangeDays] = useState(14);
+  const [rangeDays, setRangeDays] = useState(7);
   const { user } = useAuth();
   // Only the Owner sees the shop's money and profit; staff see their own shift and sales.
   const owner = user?.role === "owner";
-  const keepsProducts = user?.role !== "cashier";
 
   const dash = useResource(() => endpoints.dashboard());
-  const summary = useResource(() =>
-    endpoints.reportSummary({ from_d: localDay(daysAgo(29)), to_d: localDay(new Date()) }),
-    [owner], { enabled: owner },
-  );
   const series = useResource(
-    () =>
-      endpoints.reportSales({
-        from_d: localDay(daysAgo(rangeDays - 1)),
-        to_d: localDay(new Date()),
-      }),
+    () => endpoints.reportSales({ from_d: daysAgo(rangeDays - 1), to_d: localDay() }),
     [rangeDays], { enabled: owner },
   );
 
-  const online = useResource(() => endpoints.dashboardOnline(), [owner], { enabled: owner });
-
-  // All hooks must run unconditionally on every render — keep them above
-  // the loading/error early-returns (React error #310).
+  // All hooks must run unconditionally on every render, above the early returns.
   const chartItems = useMemo(() => {
-    const byPeriod = Object.fromEntries(
-      (series.data?.items ?? []).map((r) => [r.period, r]),
-    );
+    const byPeriod = Object.fromEntries((series.data?.items ?? []).map((r) => [r.period, r]));
     return Array.from({ length: rangeDays }, (_, i) => {
-      const key = localDay(daysAgo(rangeDays - 1 - i));
-      const row = byPeriod[key];
-      return { period: key, revenue: row?.revenue ?? 0, orders: row?.orders ?? 0 };
+      const key = daysAgo(rangeDays - 1 - i);
+      return { period: key, revenue: byPeriod[key]?.revenue ?? 0, orders: byPeriod[key]?.orders ?? 0 };
     });
   }, [series.data, rangeDays]);
 
-  if (dash.loading) return <DashboardSkeleton />;
+  if (dash.loading) return <Spinner />;
   if (dash.error) return <ErrorBanner error={dash.error} onRetry={dash.refetch} />;
   const data = dash.data;
-
-  const summaryData = summary.data;
+  const usual = data.usual_day;
+  const profit = data.profit_30;
+  const rows = attention(data, owner);
+  const suppliers = data.owed_suppliers ?? [];
+  const total = chartItems.reduce((sum, d) => sum + d.revenue, 0);
+  const today = new Date();
 
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        subtitle={new Date().toLocaleDateString(undefined, {
-          weekday: "long", year: "numeric", month: "long", day: "numeric",
-        })}
-        actions={(
-          <>
-            <Link className="btn btn--primary btn--sm" to="/pos">
-              <Icon name="pos" size={14} /> New sale
-            </Link>
-            {keepsProducts && <Link className="btn btn--sm" to="/products">Add product</Link>}
-          </>
-        )}
+        title="Today"
+        subtitle={`${today.toLocaleDateString("en-GB", { weekday: "long" })}, ${formatDay(localDay(today))}`}
+        actions={<Link className="btn btn--primary" to="/pos">New sale</Link>}
       />
 
-      <KpiGrid>
-        <Kpi icon="sales" label={owner ? "Revenue today" : "My sales today"} value={money(data.sales_today)}
-          hint={`${data.count_today} transactions`} />
-        <Kpi icon="expenses" label={owner ? "Cash in open drawers" : "My drawer should hold"}
-          value={owner ? money(data.expected_cash) : data.shift ? money(data.shift.expected) : "No open shift"}
-          hint={<Link to="/cash">{owner ? `${data.open_shifts} open shift(s)` : data.shift
-            ? `Open since ${formatDateTime(data.shift.opened_at)}` : "Open your shift"}</Link>} />
-        <Kpi icon="pos" label="Held sales" value={data.held_sales} hint={<Link to="/pos">Resume from New sale</Link>} />
-        {owner && (<>
-          <Kpi icon="reports" label="Profit today" value={money(data.profit_today)} hint="After expenses and other income" />
-          <Kpi icon="reports" label="This month" value={money(data.sales_month)} hint="Sales to date" />
-          <Kpi icon="stock" label="Gross profit · 30d" value={summary.loading ? "—" : money(summaryData?.gross_profit ?? 0)}
-            hint={summary.loading ? "" : `${summaryData?.orders ?? 0} orders`} />
-          <Kpi icon="expenses" label="Net profit · 30d" value={summary.loading ? "—" : money(summaryData?.net_profit ?? 0)}
-            hint={`Expenses ${summary.loading ? "" : money(summaryData?.expenses ?? 0)}`} />
-          <Kpi icon="sales" label="Customers owe" value={money(data.receivables)} hint={<Link to="/reports">Reports, Outstanding</Link>} />
-          <Kpi icon="stock" label="You owe suppliers" value={money(data.payables)} hint={<Link to="/suppliers">Suppliers</Link>} />
-        </>)}
-      </KpiGrid>
+      <div className="figures">
+        <Figure big to="/sales" label={owner ? "Sales today" : "My sales today"} value={money(data.sales_today)}
+          note={`${count(data.count_today, "bill")} so far${usual
+            ? `. A usual trading day: ${money(usual.average)} (average of ${count(usual.days, "day")}, ${
+              formatDay(usual.from, true)} to ${formatDay(usual.to, true)})` : ""}`} />
+        {owner ? (
+          <Figure big to="/cash" label="Cash in drawer" value={money(data.expected_cash)}
+            note={data.open_shifts ? `${data.open_shifts === 1 ? "Shift" : `${data.open_shifts} shifts`} open since ${
+              formatTime(data.drawer_since)}` : "No open shift"} />
+        ) : (
+          <Figure big to="/cash" label="My drawer should hold"
+            value={data.shift ? money(data.shift.expected) : "No open shift"}
+            note={data.shift ? `Open since ${formatDateTime(data.shift.opened_at)}` : "Open your shift"} />
+        )}
+      </div>
 
       {owner && (
-        <section className="card" aria-label="Shop status">
-          <div className="card__head"><h3>Shop status</h3></div>
-          <table className="data-table">
-            <tbody>
-              <tr><td>Online service</td><td role="status">{online.loading ? "Checking…" : online.data?.online
-                ? "Connected" : "Offline. Selling works; the assistant and phones away from this network do not."}</td></tr>
-              <tr><td>Assistant use (this shop)</td><td>{online.loading ? "Checking…" : online.data?.cost_usd == null
-                ? (online.data?.online ? "Not requested yet" : "Not available offline")
-                : `${online.data.calls} requests, USD ${Number(online.data.cost_usd).toFixed(4)}`}</td></tr>
-              <tr><td><Link to="/phones">Paired phones</Link></td><td>{data.phones}</td></tr>
-              <tr><td><Link to="/backups">Last backup</Link></td><td>{data.last_backup ? formatDateTime(data.last_backup) : "None yet"}</td></tr>
-            </tbody>
-          </table>
-        </section>
+        <div className="figures">
+          <Figure to="/customers" label="Customers owe you" value={money(data.receivables)}
+            note={data.owed_bills ? count(data.owed_bills, "unpaid bill") : "Nothing to collect"} />
+          <Figure to="/suppliers" label="You owe suppliers" value={money(data.payables)}
+            note={suppliers.length > 2 ? `${suppliers[0]} and ${suppliers.length - 1} others`
+              : suppliers.join(", ") || "Nothing to pay"} />
+        </div>
       )}
 
-      {owner && <section className="card">
-        <div className="card__head">
-          <h3>Revenue · last {rangeDays} days</h3>
-          <div className="segmented" role="group" aria-label="Chart period">
-            {[7, 14, 30].map((d) => (
-              <button key={d} aria-pressed={rangeDays === d}
-                onClick={() => setRangeDays(d)}>
-                {d}d
-              </button>
-            ))}
-          </div>
-        </div>
-        {chartItems.some((d) => d.revenue > 0) ? (
-          <RevenueChart items={chartItems} money={money} />
-        ) : (
-          <div className="empty">
-            <Icon name="reports" size={28} className="empty__icon" />
-            <div className="empty__title">No sales in this period</div>
-            <div>Completed sales will appear here as a daily trend.</div>
-          </div>
+      <div className="halves">
+        {owner && profit && (
+          <section>
+            <h3>Profit, last 30 days</h3>
+            <dl className="statement">
+              <div><dt>Sales profit</dt><dd>{money(profit.gross_profit)}</dd></div>
+              <div><dt>Other income</dt><dd>+ {money(profit.other_income)}</dd></div>
+              <div><dt>Expenses</dt><dd>− {money(profit.expenses)}</dd></div>
+              <div className={`total${profit.net_profit < 0 ? " money-bad" : ""}`}>
+                <dt>{profit.net_profit < 0 ? "Net loss" : "Net profit"}</dt>
+                <dd>{money(Math.abs(profit.net_profit))}</dd>
+              </div>
+            </dl>
+          </section>
         )}
-      </section>}
-
-      <div className="two-column">
-        <section className="card">
-          <div className="card__head">
-            <h3>{owner ? "Recent sales" : "My recent sales"}</h3>
-            <Link className="card__link" to="/sales">View all</Link>
-          </div>
-          {data.recent_sales.length === 0 ? (
-            <div className="empty">
-              <Icon name="pos" size={28} className="empty__icon" />
-              <div className="empty__title">No sales yet</div>
-              <div>Open the <Link to="/pos">Sale</Link> screen to start.</div>
-            </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr><th>Receipt</th><th>Customer</th><th className="num">Total</th></tr>
-                </thead>
-                <tbody>
-                  {data.recent_sales.map((sale) => (
-                    <tr key={sale.id}>
-                      <td><Link to="/sales">{sale.receipt_no}</Link></td>
-                      <td>{sale.customer || "Walk-in"}</td>
-                      <td className="num">{money(sale.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <section className="card">
-          <div className="card__head">
-            <h3>Low stock</h3>
-            {keepsProducts && <Link className="card__link" to="/products">Manage products</Link>}
-          </div>
-          {data.low_stock.length === 0 ? (
-            <div className="empty">
-              <Icon name="products" size={28} className="empty__icon" />
-              <div className="empty__title">All stocked up</div>
-              <div>Nothing is at or below its minimum level.</div>
-            </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr><th>Product</th><th className="num">Stock</th><th className="num">Min</th></tr>
-                </thead>
-                <tbody>
-                  {data.low_stock.map((product) => (
-                    <tr key={product.id}>
-                      <td>{product.name}</td>
-                      <td className="num">
-                        <span className={`badge ${product.stock_qty <= 0 ? "badge--danger" : "badge--warning"}`}>
-                          {product.stock_qty <= 0 ? "Out" : "Low"} · {product.stock_qty}
-                        </span>
-                      </td>
-                      <td className="num">{product.min_stock}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        <section>
+          <h3>Needs attention</h3>
+          {rows.length === 0 ? <p className="muted">Nothing needs you right now.</p> : (
+            <ul className="attention">
+              {rows.map((row) => (
+                <li key={row.key}><span>{row.text}</span><Link to={row.to}>{row.action}</Link></li>
+              ))}
+            </ul>
           )}
         </section>
       </div>
+
+      {owner && (
+        <section>
+          <div className="section-head">
+            <h3>Sales per day <span className="muted">· {rangeDays} days: {money(total)}</span></h3>
+            <div className="segmented" role="group" aria-label="Chart period">
+              {[7, 14, 30].map((d) => (
+                <button key={d} type="button" aria-pressed={rangeDays === d} onClick={() => setRangeDays(d)}>
+                  {d} days
+                </button>
+              ))}
+            </div>
+          </div>
+          {total > 0 ? <DayChart items={chartItems} />
+            : <p className="muted">No sales in this period. <Link to="/pos">Make a sale</Link>.</p>}
+        </section>
+      )}
     </>
   );
 }

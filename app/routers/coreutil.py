@@ -12,6 +12,7 @@ from ..db import get_db, shop_now, tx
 from .. import audit
 from ..routers.deps import current_user, biz_id
 from ..security import role_of
+from ..services.dashboard import LOW
 from .. import cfields
 
 
@@ -105,7 +106,7 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
 
     @router.get("")
     def list_items(q: str = "", page: int = 1, page_size: int = 25,
-                   archived: int = 0, user=Depends(current_user),
+                   archived: int = 0, only: str = "", user=Depends(current_user),
                    conn=Depends(get_db)):
         page = max(page, 1)
         page_size = min(max(page_size, 1), 200)
@@ -113,16 +114,35 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
         if q:
             where.append("(" + " OR ".join(f't."{c}" LIKE ?' for c in search_cols) + ")")
             params += [f"%{q}%"] * len(search_cols)
+        owes = table in ("customers", "suppliers") and role_of(user) != "cashier"
+        summary, base, base_params = {}, " AND ".join(where), list(params)
+        if owes:
+            found = conn.execute(f"SELECT COALESCE(SUM(t.balance),0) owed, COUNT(*) owing FROM {table} t "
+                                 f"WHERE {base} AND t.balance>0.004", base_params).fetchone()
+            summary = {"owed": round(found["owed"], 2), "owing": found["owing"]}
+            if only == "owed":
+                where.append("t.balance>0.004")
+        elif table == "products":
+            low = conn.execute(f"SELECT COUNT(*) c FROM products t WHERE {base} AND {LOW}", base_params).fetchone()["c"]
+            summary = {"low": low}
+            if role_of(user) != "cashier":
+                value = conn.execute(f"SELECT COALESCE(SUM(t.stock_qty*t.cost_price),0) v FROM products t WHERE {base}",
+                                     base_params).fetchone()["v"]
+                summary["stock_cost"] = round(value, 2)
+            if only == "low":
+                where.append(LOW)
+        # the people who owe, or are owed, come first
+        order = "t.balance DESC, t.id DESC" if owes else "t.id DESC"
         wsql = " AND ".join(where)
         total = conn.execute(
             f"SELECT COUNT(*) c FROM {table} t WHERE {wsql}", params).fetchone()["c"]
         rows = conn.execute(
             f"SELECT t.* FROM {table} t WHERE {wsql} "
-            "ORDER BY t.id DESC LIMIT ? OFFSET ?",
+            f"ORDER BY {order} LIMIT ? OFFSET ?",
             (*params, page_size, (page - 1) * page_size)).fetchall()
         rows = _serialize(conn, [dict(r) for r in rows], user)
         return {"items": rows, "total": total, "page": page,
-                "page_size": page_size}
+                "page_size": page_size, "summary": summary}
 
     @router.get("/cfields")
     def get_cfields(user=Depends(current_user), conn=Depends(get_db)):

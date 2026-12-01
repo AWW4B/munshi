@@ -18,6 +18,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [forgot, setForgot] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   // 403 + agent_account: the username is an AI-only Agent account, which has
   // no shop and therefore no POS login — explain where it does sign in.
   const [agentAccount, setAgentAccount] = useState(false);
@@ -66,7 +67,7 @@ export default function LoginPage() {
     <div className="login-screen">
       <div className="login-card">
         <div className="login-card__brand">Universal <em>POS</em> System</div>
-        <p className="muted">Local-first point of sale with a Business Builder</p>
+        <p className="muted">Sign in to your shop</p>
         {agentAccount && (
           <div className="login-note" role="status">
             <b>This account belongs to the AI Agent app, not the POS.</b>
@@ -117,11 +118,14 @@ export default function LoginPage() {
             <label htmlFor="login-password">Password</label>
             <input
               id="login-password" maxLength={128}
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
+            <label className="check-row">
+              <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} /> Show password
+            </label>
           </div>
           <Button type="submit" size="lg" loading={submitting} className="login-card__submit">
             Sign in
@@ -138,8 +142,7 @@ export default function LoginPage() {
           </p>
         )}
         <p className="muted login-card__hint login-card__hint--tiny">
-          AI Agent customer? Sign in from the agent app on your shop computer —
-          an AI-only account has no POS shop.
+          <a href={`${SITE}/agent/signup`}>AI Agent customers</a> sign in from the agent app.
         </p>
       </div>
     </div>

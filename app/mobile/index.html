@@ -6,26 +6,27 @@
 <link rel="stylesheet" href="app.css">
 <header>
   <strong id="shop">Universal POS System</strong>
-  <span id="state" role="status">Connecting…</span>
+  <button type="button" id="state" role="status">Connecting…</button>
 </header>
 <main>
-  <section id="cards" aria-label="Today"></section>
-  <section id="low" aria-label="Low stock"></section>
-  <section id="alerts" aria-label="Restock advice"></section>
+  <section id="head" aria-label="Today"></section>
+  <section id="money" aria-label="Money"></section>
+  <section id="attention" aria-label="Needs attention"></section>
+  <section id="bills" aria-label="Bills today"></section>
   <section id="paper" aria-label="Paper ledger" hidden>
-    <h2>Paper ledger</h2>
-    <label>Photograph a ledger page <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment"></label>
+    <label class="outlined">Photograph a ledger page <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment"></label>
     <p id="photo-state" role="status"></p>
   </section>
   <section aria-label="Assistant">
-    <h2>Assistant</h2>
     <div id="chat" aria-live="polite"></div>
-    <form id="ask">
-      <input id="text" aria-label="Request" placeholder="Ask or tell the shop…" autocomplete="off" dir="auto">
-      <button type="button" id="mic">Speak</button>
-      <button type="submit" id="send">Send</button>
-    </form>
   </section>
 </main>
+<form id="ask">
+  <input id="text" aria-label="Request" placeholder="Ask or tell the shop" autocomplete="off" dir="auto">
+  <button type="button" id="mic" class="outlined" aria-label="Speak">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
+  <button type="submit" id="send" hidden>Send</button>
+</form>
 <script src="app.js"></script>
 </html>

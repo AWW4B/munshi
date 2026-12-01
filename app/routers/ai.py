@@ -5,8 +5,10 @@ own database path and credentials; no tenant key or DB path is written into
 process-global AI configuration. Physical TEMP views and the SQL authorizer in
 pos-ai provide isolation independently of the LLM prompt.
 """
+import json
 import logging
 import math
+import threading
 import os
 import sys
 import tempfile
@@ -20,7 +22,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import audit, db as app_db
-from .. import agent_access, agent_help, agent_memory, agent_tools, cloud, roman, speech_local
+from .. import agent_access, agent_chat, agent_help, agent_memory, agent_tools, cloud, roman, speech_local, summary_local
 from ..db import BACKEND, get_db, get_setting, set_setting, shop_now
 from ..security import role_of
 from .deps import biz_id, current_user, owner_only
@@ -228,7 +230,7 @@ def ai_status(user=Depends(current_user), conn=Depends(get_db)):
                             and agent_access.allowed(conn, user))
         listens = allowed and speech_local.installed() if choice["listen"] == "free" else ready
         return {"enabled": ready, "model": cfg.OPENAI_MODEL, "key_set": ready,
-                "access": state, "reason": None if ready else (LOCAL_STATES[state] if agent_tools.reply_style(conn, user) == "en" else roman.tr(LOCAL_STATES[state])), **choice,
+                "access": state, "reply": agent_tools.reply_style(conn, user), "reason": None if ready else (LOCAL_STATES[state] if agent_tools.reply_style(conn, user) == "en" else roman.tr(LOCAL_STATES[state])), **choice,
                 "can_listen": listens, "can_speak": ready and choice["speak"] != "off"}
     if not enabled:
         reason = "AI is disabled by the platform administrator."
@@ -290,11 +292,122 @@ def ai_confirm(body: ConfirmBody, user=Depends(current_user), conn=Depends(get_d
     _may_use(conn, user)
     result = agent_tools.decide(body.action_id, body.accept, user, conn, body.screen)
     _record(result["tool"])
-    return _worded(result, conn, user)
+    worded = _worded(result, conn, user)
+    if worded.get("tool") != "operate":  # an action on screen is noted when it ends, with what the screen said
+        _keep(conn, user, "ai", worded.get("answer"), worded.get("tool") or "")
+    return worded
+
+
+# ---- the one chat: kept on this computer, summarised in the background, told to the model in small part
+_folding: set = set()
+
+
+def _summary_engine(conn, business: int) -> str:
+    return get_setting(conn, f"tenant:{business}:summary_engine", "online")
+
+
+def _write_summary(user: dict, engine: str, conn):
+    def write(old, messages):
+        if engine == "local":
+            try:
+                return summary_local.summarize(old, messages, agent_chat.SUMMARY_CHARS)
+            except Exception as exc:  # noqa: BLE001 - the online model, then the free rules, take over
+                logger.info("Local summary not used: %s", type(exc).__name__)
+        if engine in ("online", "local"):
+            try:
+                pipeline, cfg, key, base_url = _require_ai(conn, user)
+                lines = "\n".join(f"{'Shopkeeper' if m['role'] == 'user' else 'Assistant'}: {' '.join(m['text'].split())[:300]}"
+                                  for m in messages)[-6000:]
+                out = pipeline.llm(
+                    [{"role": "system", "content": "You keep notes for a shop assistant. Merge the earlier notes and the new "
+                      f"conversation into short notes (under {agent_chat.SUMMARY_CHARS // 6} words): what the shopkeeper asked about, "
+                      "what was done, and any names, products or figures a follow-up may need. Reply JSON {\"summary\": text}."},
+                     {"role": "user", "content": f"Earlier notes:\n{old or '(none)'}\n\nNew conversation:\n{lines}"}],
+                    json_mode=True, stage="summary", api_key=key, base_url=base_url, model=cfg.OPENAI_MODEL,
+                    business_id=biz_id(user), username=user["username"])
+                return str(json.loads(out).get("summary") or "")
+            except Exception as exc:  # noqa: BLE001
+                logger.info("Online summary not used: %s", type(exc).__name__)
+        return agent_chat.rules_summary(old, messages)
+    return write
+
+
+def _summarize_later(user: dict, engine: str) -> None:
+    """Never while the person waits: a short thread of its own, one at a time for each person."""
+    key = (biz_id(user), user["id"])
+    if key in _folding:
+        return
+    _folding.add(key)
+
+    def work():
+        conn = app_db.connect()
+        try:
+            agent_chat.fold(conn, key[0], key[1], _write_summary(user, engine, conn))
+        except Exception:  # noqa: BLE001 - the next message tries again
+            logger.exception("Chat summary failed")
+        finally:
+            conn.close()
+            _folding.discard(key)
+    threading.Thread(target=work, daemon=True).start()
+
+
+def _keep(conn, user, role: str, text, tool: str = "") -> None:
+    due = agent_chat.add(conn, biz_id(user), user["id"], role, text, tool)
+    if due:
+        _summarize_later(dict(user), _summary_engine(conn, biz_id(user)))
+
+
+@router.get("/chat")
+def ai_chat(before: int = 0, limit: int = 40, user=Depends(current_user), conn=Depends(get_db)):
+    """This person's one conversation, newest last. ``before`` pages back into older messages."""
+    return agent_chat.history(conn, biz_id(user), user["id"], before, limit)
+
+
+class NoteBody(BaseModel):
+    role: str = Field(pattern="^(ai|err)$")
+    text: str = Field(max_length=agent_chat.TEXT_CHARS)
+    done: bool = False
+
+
+@router.post("/chat/note")
+def ai_chat_note(body: NoteBody, user=Depends(current_user), conn=Depends(get_db)):
+    """How an action on screen ended, as the screen told the person."""
+    _keep(conn, user, body.role, body.text, "confirmed" if body.done else "")
+    return {"ok": True}
+
+
+@router.get("/memory")
+def ai_memory(user=Depends(current_user), conn=Depends(get_db)):
+    return {"engine": _summary_engine(conn, biz_id(user)), "local": summary_local.status()}
+
+
+class MemoryBody(BaseModel):
+    engine: str = Field(pattern="^(online|local|rules)$")
+
+
+@router.post("/memory")
+def ai_set_memory(body: MemoryBody, user=Depends(owner_only), conn=Depends(get_db)):
+    set_setting(conn, f"tenant:{biz_id(user)}:summary_engine", body.engine, business_id=biz_id(user))
+    return {"engine": body.engine, "local": summary_local.status()}
+
+
+@router.post("/memory/install")
+def ai_install_memory(user=Depends(owner_only), conn=Depends(get_db)):
+    summary_local.install()
+    return {"engine": _summary_engine(conn, biz_id(user)), "local": summary_local.status()}
 
 
 @router.post("/ask")
 def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
+    _may_use(conn, user)
+    context = agent_chat.context(conn, biz_id(user), user["id"])  # before this message joins it
+    _keep(conn, user, "user", body.question)
+    result = _ask(body, user, conn, context)
+    _keep(conn, user, "ai", result.get("answer"), result.get("tool") or "")
+    return result
+
+
+def _ask(body, user, conn, context=""):
     _may_use(conn, user)
     # Common commands need no model, so they also work offline.
     handled = agent_tools.handle(body.question, user, conn, body.screen, body.page)
@@ -313,7 +426,7 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
         result = pipeline.ask(
             question, business_id=business, username=user["username"], db_path=str(app_db.DB_PATH),
             api_key=key, base_url=base_url, model=model, allowed_tables=_allowed_tables(user),
-            currency=agent_tools.currency(conn, business), answer_lang=style, plan=plan)
+            currency=agent_tools.currency(conn, business), answer_lang=style, plan=plan, context=context)
         learned = result.pop("plan", None)
         if result.get("sql"):
             if learned and not plan:
@@ -341,7 +454,7 @@ def ai_ask(body: AskBody, user=Depends(current_user), conn=Depends(get_db)):
     # question about figures needs no choosing, which saves that call and its wait.
     try:
         chosen = None if question != body.question.strip() or agent_tools.asks_for_figures(question) \
-            else agent_tools.model_command(body.question, llm, user, conn)
+            else agent_tools.model_command(body.question, llm, user, conn, context)
     except Exception as exc:  # noqa: BLE001 - provider/network failures
         logger.warning("Intent request failed: %s", type(exc).__name__)
         return unavailable("The online assistant could not be reached just now.")

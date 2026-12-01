@@ -9,26 +9,20 @@ import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
 import { MethodSelect } from "../components/ui/MethodSelect";
 import { SendWhatsApp } from "../components/ui/SendWhatsApp";
-import { formatDateTime } from "../lib/format";
+import { formatDay } from "../lib/format";
+import { RowMenu } from "../components/ui/RowMenu";
 
-/** Purchase orders: what was asked for, and what actually arrived. Only arrivals change stock. */
-export default function OrdersPage() {
+/** Orders still on their way: what was asked for and what has arrived. Only arrivals change stock. */
+export function WaitingOrders({ options, creating, onCreated, onChanged }) {
   const { money } = useSettings();
   const toast = useToast();
   const confirm = useConfirm();
-  const [editing, setEditing] = useState(null); // {} for new, an order to change
+  const [editing, setEditing] = useState(null); // an order to change
   const [receiving, setReceiving] = useState(null);
   const { data, loading, error, refetch } = useResource(() => endpoints.orders(), []);
-  const options = useResource(async () => {
-    const [suppliers, products] = await Promise.all([
-      endpoints.listEntity("suppliers", { page_size: 200 }),
-      endpoints.listEntity("products", { page_size: 200 }),
-    ]);
-    return { suppliers: suppliers.items, products: products.items };
-  }, []);
 
-  if ((loading && !data) || options.loading) return <Spinner />;
-  if (error || options.error) return <ErrorBanner error={error || options.error} onRetry={refetch} />;
+  if (loading && !data) return <Spinner />;
+  if (error) return <ErrorBanner error={error} onRetry={refetch} />;
 
   const cancel = async (order) => {
     if (!(await confirm({
@@ -41,38 +35,40 @@ export default function OrdersPage() {
       toast.error(err.message);
     }
   };
-  const done = (message) => { setEditing(null); setReceiving(null); toast.success(message); refetch(); };
+  const done = (message) => {
+    setEditing(null);
+    setReceiving(null);
+    onCreated();
+    toast.success(message);
+    refetch();
+    onChanged();
+  };
+  const waiting = data.items.filter((order) => ["open", "partial"].includes(order.status));
 
   return (
-    <>
-      <div className="page-head">
-        <h2 className="grow">Orders</h2>
-        <Button onClick={() => setEditing({})}>+ New order</Button>
-      </div>
-      {data.items.length === 0 ? <EmptyState title="No orders yet" hint="An order lists what you asked a supplier for." /> : (
+    <section>
+      <h3>Waiting to arrive</h3>
+      {waiting.length === 0 ? <p className="muted">Nothing is on the way.</p> : (
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Order</th><th>Supplier</th><th>Products</th><th>Expected cost</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Order</th><th>Supplier</th><th>Received</th><th className="num">About</th><th aria-label="Actions" /></tr></thead>
             <tbody>
-              {data.items.map((order) => (
+              {waiting.map((order) => (
                 <tr key={order.id}>
-                  <td>PO-{order.id}<div className="muted">{formatDateTime(order.created_at)}</div></td>
+                  <td>PO-{order.id}<span className="cell-sub">Ordered {formatDay(order.created_at, true)}</span></td>
                   <td>{order.supplier_name}</td>
                   <td>{order.items.map((i) => <div key={i.id}>{i.product_name}: {i.received} of {i.qty}</div>)}</td>
-                  <td>{money(order.total)}</td>
-                  <td><span className="tag">{order.status}</span></td>
+                  <td className="num">{money(order.total)}</td>
                   <td>
                     <div className="table-actions">
-                      {order.status !== "cancelled" && <SendWhatsApp kind="order" id={order.id} label="WhatsApp order" />}
-                      {["open", "partial"].includes(order.status) && (
-                        <Button size="sm" aria-label={`Receive PO-${order.id}`} onClick={() => setReceiving(order)}>Receive</Button>
-                      )}
-                      {order.status === "open" && (
-                        <Button variant="ghost" size="sm" aria-label={`Change PO-${order.id}`} onClick={() => setEditing(order)}>Change</Button>
-                      )}
-                      {["open", "partial"].includes(order.status) && (
-                        <Button variant="ghost" size="sm" aria-label={`Cancel PO-${order.id}`} onClick={() => cancel(order)}>Cancel order</Button>
-                      )}
+                      <Button variant="ghost" size="sm" aria-label={`Receive PO-${order.id}`} onClick={() => setReceiving(order)}>Receive</Button>
+                      <RowMenu label={`More for PO-${order.id}`}>
+                        {order.status === "open" && (
+                          <button type="button" aria-label={`Change PO-${order.id}`} onClick={() => setEditing(order)}>Change</button>
+                        )}
+                        <button type="button" className="bad-text" aria-label={`Cancel PO-${order.id}`} onClick={() => cancel(order)}>Cancel order</button>
+                      </RowMenu>
+                      <SendWhatsApp kind="order" id={order.id} label="WhatsApp order" />
                     </div>
                   </td>
                 </tr>
@@ -81,9 +77,12 @@ export default function OrdersPage() {
           </table>
         </div>
       )}
-      {editing && <OrderDialog order={editing.id ? editing : null} options={options.data} onClose={() => setEditing(null)} onSaved={() => done("Order saved")} />}
+      {(editing || creating) && (
+        <OrderDialog order={editing} options={options} onClose={() => { setEditing(null); onCreated(); }}
+          onSaved={() => done("Order saved")} />
+      )}
       {receiving && <ReceiveDialog order={receiving} onClose={() => setReceiving(null)} onSaved={() => done("Stock added")} />}
-    </>
+    </section>
   );
 }
 

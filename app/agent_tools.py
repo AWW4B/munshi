@@ -345,7 +345,7 @@ def explain(text: str, user, conn):
     if key == "outstanding":
         data = reports.outstanding(user=user, conn=conn)
         text = (f"Outstanding is what customers still owe on unpaid or part-paid sales: "
-                f"{show(data['total_outstanding'])} on {data['count']} sale(s). See Reports, Outstanding.")
+                f"{show(data['total_outstanding'])} on {data['count']} sale(s). See Reports, Who owes you.")
         return {"tool": "explain", "answer": text}
     if key in ("stock", "low"):
         data = reports.stock_report(user=user, conn=conn)
@@ -661,7 +661,7 @@ def _model_guide(chosen: dict, text: str, role: str):
     return None
 
 
-def model_command(text: str, llm, user, conn):
+def model_command(text: str, llm, user, conn, context: str = ""):
     """Let the model name a tool for other phrasings or languages. It decides nothing else:
     numbers must appear in the request, and the same checks and confirmation follow."""
     prompt = (
@@ -682,7 +682,8 @@ def model_command(text: str, llm, user, conn):
         + '}. Asking what a word means or how something works: "meaning" with args {"word": one of ' + ", ".join(CONCEPTS)
         + '}. Anything unrelated to this shop or app: "unknown".')
     try:
-        chosen = json.loads(llm([{"role": "system", "content": prompt}, {"role": "user", "content": text}]))
+        asked = text if not context or len(text.split()) > 8 else f"{text}\n\n(The conversation so far, for words such as \"that\":\n{context})"
+        chosen = json.loads(llm([{"role": "system", "content": prompt}, {"role": "user", "content": asked}]))
         answered = _model_guide(chosen, text, role_of(user))
         if answered:
             return answered

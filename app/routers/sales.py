@@ -279,8 +279,20 @@ def list_sales(q: str = "", page: int = 1, page_size: int = 25,
         f"ORDER BY s.id DESC LIMIT ? OFFSET ?",
         (*params, page_size, (page - 1) * page_size)).fetchall()
     rows = [dict(r) for r in rows]
+    for row in rows:  # what the "Still due" column shows; returns against udhaar are counted
+        row["balance"] = (db_number(udhaar.sale_due(conn, row))
+                          if row["status"] == "partial" and row["returned_for"] is None else 0)
     cfields.merge_cfields(conn, "sales", rows)
-    return {"items": rows, "total": total, "page": page, "page_size": page_size}
+    # the whole filter, not just this page: cancelled bills are not sales
+    due = ("CASE WHEN s.status<>'partial' OR s.returned_for IS NOT NULL THEN 0 "
+           "WHEN s.customer_id IS NULL THEN s.total-s.paid ELSE "
+           "COALESCE((SELECT SUM(l.amount) FROM customer_ledger l WHERE l.sale_id=s.id),0) END")
+    sums = conn.execute(
+        f"SELECT COALESCE(SUM(CASE WHEN s.status='voided' THEN 0 ELSE s.total END),0) sales, "
+        f"COALESCE(SUM({due}),0) unpaid FROM sales s LEFT JOIN customers c ON c.id=s.customer_id WHERE {wsql}",
+        params).fetchone()
+    return {"items": rows, "total": total, "page": page, "page_size": page_size,
+            "totals": {"sales": db_number(money(sums["sales"])), "unpaid": db_number(money(sums["unpaid"]))}}
 
 
 @router.get("/cfields")

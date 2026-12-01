@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
+import { useSettings } from "../../context/SettingsContext";
+import { stockState } from "../../lib/status";
 
-/** Filterable product tiles; barcode/SKU scan lands here via the search box. */
+/** Product tiles with search on top: a scan or Enter adds the item at once. */
 export function ProductGrid({ products, categories, onSelect }) {
+  const { money } = useSettings();
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState("");
 
@@ -21,54 +24,61 @@ export function ProductGrid({ products, categories, onSelect }) {
   const handleKeyDown = (event) => {
     if (event.key !== "Enter") return;
     const code = query.trim();
-    const exact = products.find(
-      (product) => product.barcode === code || product.sku === code,
-    );
-    if (exact) {
-      onSelect(exact);
+    if (!code) return;
+    // an exact code wins; otherwise the first match on screen
+    const found = products.find((product) => product.barcode === code || product.sku === code) ?? visible[0];
+    if (found) {
+      onSelect(found);
       setQuery("");
     }
   };
 
   return (
     <section className="pos-products">
-      <div className="row">
-        <input
-          className="grow"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Search name or scan barcode…"
-          aria-label="Search or scan product"
-        />
-        <select
-          value={categoryId}
-          onChange={(event) => setCategoryId(event.target.value)}
-          aria-label="Filter by category"
-        >
-          <option value="">All categories</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>{category.name}</option>
+      <input
+        className="pos-search"
+        autoFocus
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={handleKeyDown}
+        placeholder="Scan or type a product, then Enter"
+        aria-label="Search or scan product"
+      />
+      {categories.length > 0 && (
+        <div className="chips pos-categories" role="group" aria-label="Category">
+          {[{ id: "", name: "All" }, ...categories].map((category) => (
+            <button key={category.id} type="button" aria-pressed={categoryId === String(category.id)}
+              onClick={() => setCategoryId(String(category.id))}>
+              {category.name}
+            </button>
           ))}
-        </select>
-      </div>
+        </div>
+      )}
 
       <div className="product-grid">
         {/* tiles are capped for slow computers; searching covers every product */}
-        {visible.slice(0, 120).map((product) => (
-          <button
-            key={product.id}
-            className="product-tile"
-            onClick={() => onSelect(product)}
-          >
-            <span className="product-tile__name">{product.name}</span>
-            <span className="product-tile__price">
-              {Number(product.sale_price).toLocaleString()}
-            </span>
-            <span className="product-tile__stock muted">stock: {product.stock_qty}</span>
-          </button>
-        ))}
+        {visible.slice(0, 120).map((product) => {
+          const state = stockState(product);
+          return (
+            <button
+              key={product.id}
+              type="button"
+              className={`product-tile${state?.label === "Out" ? " product-tile--out" : ""}`}
+              onClick={() => onSelect(product)}
+            >
+              <span className="product-tile__name">{product.name}</span>
+              <span className="product-tile__foot">
+                <span className="product-tile__price">{money(product.sale_price)}</span>
+                {/* the count matters only when it limits the sale */}
+                {state && (
+                  <span className={`small ${state.label === "Out" ? "bad-text" : "warn-text"}`}>
+                    {state.label === "Out" ? "Out of stock" : `${product.stock_qty} left`}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
         {visible.length === 0 && <p className="muted">No products found.</p>}
         {visible.length > 120 && (
           <p className="muted">Showing 120 of {visible.length}. Search or scan to find the rest.</p>
