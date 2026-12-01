@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Munshi pitch</title>
+<style>
+@page { size: 13.333in 7.5in; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 20px/1.4 "Inter", "Segoe UI", Arial, sans-serif; color: #061b31; }
+.s { width: 13.333in; height: 7.5in; padding: 54px 70px; page-break-after: always; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.s:last-child { page-break-after: auto; }
+.dark { background: #0f1137; color: #fff; } .dark .q { color: #b6bdd8; }
+h1 { font-size: 54px; line-height: 1.08; margin: 0 0 18px; letter-spacing: -.025em; }
+h2 { font-size: 38px; line-height: 1.12; margin: 0 0 20px; letter-spacing: -.02em; }
+.k { color: #4b3fe4; font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 10px; } .dark .k { color: #9a92ff; }
+.q { color: #50617a; } p { margin: 0 0 12px; }
+.row { display: flex; gap: 40px; flex: 1; align-items: center; } .col { flex: 1; }
+.card { background: #f6f8fa; border-radius: 12px; padding: 20px 24px; } .dark .card { background: #1a1d57; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; } .card h3 { margin: 0 0 6px; font-size: 22px; }
+.card p { font-size: 17px; margin: 0; }
+img { border-radius: 10px; box-shadow: 0 14px 40px rgba(6, 27, 49, .25); max-width: 100%; }
+.n { position: absolute; right: 70px; bottom: 28px; font-size: 14px; color: #8794a8; }
+ul { margin: 0; padding-left: 22px; } li { margin: 6px 0; }
+.say { font-size: 30px; font-weight: 600; color: #9a92ff; }
+.flow { display: flex; gap: 14px; align-items: stretch; } .flow div { flex: 1; background: #1a1d57; border-radius: 12px; padding: 16px; font-size: 17px; } .flow b { display: block; font-size: 19px; margin-bottom: 4px; color: #fff; }
+.todo { background: #fff4e0; color: #5a3a00; border-radius: 6px; padding: 2px 8px; font-size: 15px; }
+</style></head><body>
+
+<section class="s dark">
+ <div class="k">Munshi</div>
+ <div class="row"><div class="col"><h1>Run the shop by talking.</h1>
+  <p class="q" style="font-size:26px">Munshi is a voice-first AI agent that lets a shopkeeper who cannot read or operate software use a POS in plain Urdu.</p>
+  <p class="say">“Kis ka udhaar baqi hai?”</p></div>
+  <div class="col"><img src="img/phone.webp" alt="The phone's Today screen" style="max-height:480px;display:block;margin:auto"></div></div>
+ <span class="n">1</span></section>
+
+<section class="s">
+ <div class="k">The problem</div><h2>The shop has outgrown the register.</h2>
+ <div class="row"><div class="col">
+  <ul><li>Stock and udhaar sit in handwritten registers, harder to search as the shop grows.</li>
+  <li>The owner speaks Urdu fluently but may not read Urdu or English.</li>
+  <li>A normal POS fixes the records, then asks the owner to read screens and learn software.</li></ul>
+  <p class="q" style="margin-top:20px">The problem is not the owner's ability to run a business. It is that software assumes reading.</p></div>
+  <div class="col"><div class="card"><h3>Who we build for</h3><p>Owners of small and mid-sized marts and shops in Pakistan. Not corporate managers, large chains, or tech-savvy users.</p></div></div></div>
+ <span class="n">2</span></section>
+
+<section class="s dark">
+ <div class="k">The solution</div><h2>The POS holds the records. The agent is the way in.</h2>
+ <div class="cards">
+  <div class="card"><h3>1. Explains</h3><p>What is on the screen and what a figure means: “Profit ka matlab kya hai?” answered with the shop's own numbers.</p></div>
+  <div class="card"><h3>2. Does</h3><p>Ordinary jobs, by operating the screens itself: opens the form, types, presses. The owner watches, and presses Confirm first.</p></div>
+  <div class="card"><h3>3. Guides</h3><p>Sensitive money jobs it does not do. It opens the screen and shows each step; the owner makes the decision.</p></div></div>
+ <span class="n">3</span></section>
+
+<section class="s">
+ <div class="k">In use</div><h2>“500 ka chai ka kharcha likho”</h2>
+ <div class="row"><div class="col"><ul><li>The agent says what it will do and asks for Confirm.</li><li>It opens Money in and out, types 500 and “tea”, saves.</li><li>The expense appears in the list, and in the shop's totals.</li></ul>
+  <p class="q" style="margin-top:18px">Ordinary jobs go through the same screens a person uses. No hidden path to the database.</p></div>
+  <div class="col"><img src="img/home.webp" alt="Home screen of the app"></div></div>
+ <span class="n">4</span></section>
+
+<section class="s dark">
+ <div class="k">How it works</div><h2>Understand, ask, act on screen, stay in control.</h2>
+ <div class="flow"><div><b>Speak or type</b>Urdu speech or Roman Urdu</div><div><b>Understand</b>Request matched to a closed list of allowed actions</div><div><b>Confirm</b>Nothing changes until the owner agrees</div><div><b>Operate</b>Opens screens, types, presses</div><div><b>Explain</b>Result said back in plain words</div></div>
+ <p class="q" style="margin-top:24px">The agent knows the app only from one map of its screens and jobs, so it explains what exists. Shop records live in a database on the shop computer; selling works offline.</p>
+ <span class="n">5</span></section>
+
+<section class="s">
+ <div class="k">What is different</div><h2>Other POS add features. Munshi removes the need to learn them.</h2>
+ <div class="cards">
+  <div class="card"><h3>Reading not required</h3><p>The owner talks; the agent explains the screen and the figures.</p></div>
+  <div class="card"><h3>Same screens, visible</h3><p>The agent clicks as a person would, so the owner can see and learn what happens.</p></div>
+  <div class="card"><h3>Owner stays responsible</h3><p>Confirm before changes; guided steps, not automation, for money.</p></div></div>
+ <div style="margin-top:22px"><img src="img/customers.webp" alt="Customers, those who owe first" style="max-height:230px"></div>
+ <span class="n">6</span></section>
+
+<section class="s dark">
+ <div class="k">Evidence, honestly</div><h2>Tested internally. Not yet with real shopkeepers.</h2>
+ <div class="cards">
+  <div class="card"><h3>48</h3><p>money figures checked against the server; 171 cross-shop requests changed nothing</p></div>
+  <div class="card"><h3>28 / 62 / 70</h3><p>screens, word questions and jobs answered from the app map with Roman Urdu wording</p></div>
+  <div class="card"><h3>70 clicks</h3><p>scripted run through desktop and phone for owner and cashier, no errors</p></div></div>
+ <p class="q" style="margin-top:22px">Open risks: Urdu wording unreviewed by another Urdu speaker; spoken Urdu unverified; screen labels still English; questions go to an online AI model. No accuracy rate has been measured, so we claim none.</p>
+ <span class="n">7</span></section>
+
+<section class="s">
+ <div class="k">The ask</div><h2>Help us put it in front of real shops.</h2>
+ <ul><li>A few Pakistani retailers willing to trial it, with Urdu-speaking testers.</li>
+ <li>An Urdu language reviewer for the agent's wording and speech.</li>
+ <li>Mentors in Pakistani retail, and help with model and hosting costs.</li></ul>
+ <p style="margin-top:20px"><span class="todo">[NEEDS CONFIRMATION] the team's exact ask and contact</span></p>
+ <p class="q" style="margin-top:auto">Munshi: operate and understand your POS through natural Urdu conversation. munshipos.duckdns.org</p>
+ <span class="n">8</span></section>
+</body></html>

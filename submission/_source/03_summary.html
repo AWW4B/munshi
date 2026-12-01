@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Munshi: one-page summary</title>
+<style>
+@page { size: A4; margin: 14mm 15mm; }
+* { box-sizing: border-box; }
+body { font: 10pt/1.38 "Inter", "Segoe UI", Arial, sans-serif; color: #061b31; margin: 0; }
+header { border-bottom: 3px solid #4b3fe4; padding-bottom: 8px; margin-bottom: 10px; }
+h1 { font-size: 21pt; margin: 0; letter-spacing: -.02em; }
+.tag { color: #4b3fe4; font-weight: 600; font-size: 11pt; margin-top: 2px; }
+section { display: grid; grid-template-columns: 24mm 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid #e5eaf0; }
+section:last-of-type { border-bottom: 0; }
+h2 { font-size: 9.5pt; text-transform: uppercase; letter-spacing: .06em; color: #4b3fe4; margin: 1px 0 0; }
+p { margin: 0; }
+.core { background: #f1f0fd; border-radius: 6px; padding: 8px 10px; margin: 8px 0 4px; font-weight: 600; }
+footer { margin-top: 8px; font-size: 8.5pt; color: #50617a; }
+</style></head><body>
+<header><h1>Munshi</h1><div class="tag">A voice-first AI agent that lets shopkeepers who cannot read or operate software run a POS by talking in Urdu.</div></header>
+<div class="core">The POS holds the shop's records. The agent is how our users reach it: it explains the screen, does ordinary jobs by operating the screens itself, and for sensitive money jobs shows the person where to click while they stay in control.</div>
+<section><h2>Problem</h2><p>Many Pakistani shopkeepers keep stock and udhaar in handwritten registers that become hard to search as the shop grows. A normal POS fixes the records but asks the owner to read an English or Urdu screen and learn software, which many cannot do.</p></section>
+<section><h2>User</h2><p>Owners of small and mid-sized marts and retail shops who speak Urdu fluently but may not read it, have little technical knowledge, and work from paper today. Not corporate managers or large chains.</p></section>
+<section><h2>Solution</h2><p>The owner asks in their own words (Roman Urdu typed, or Urdu speech). Munshi explains what is on the screen, answers questions about sales, stock and who owes money, and does normal jobs such as adding an expense. For payments and other sensitive jobs it opens the screen and shows each step.</p></section>
+<section><h2>Why AI</h2><p>A fixed menu or help page still needs reading. A conversational agent removes the interface as the barrier: the person says what they want, and the agent understands the words, the current screen and the shop's records, and explains the result back in plain language.</p></section>
+<section><h2>How it works</h2><p>The person speaks or types. A closed list of allowed actions is chosen, then the agent operates the visible screens (opens, types, presses) after the person presses Confirm, so the owner watches it happen. The agent's knowledge of the app comes from one map of the screens and jobs, so it explains only what exists. Shop data stays in a database on the shop computer; the online model is used for understanding the request.</p></section>
+<section><h2>Edge</h2><p>Conventional POS systems add features; Munshi removes the need to learn them. The agent uses the same screens a person would, so there is no hidden second path, and the shop works offline for selling. It also explains what a figure means, not only where it is.</p></section>
+<section><h2>Risk</h2><p>No real-user trial yet. Urdu wording has not been reviewed by another Urdu speaker, spoken Urdu is unverified, and screen labels are still English. Model answers can be wrong, so every change needs Confirm, sensitive jobs are guided not performed, and changes are recorded in a history that cannot be edited. Questions go to an online model, so judges should treat the shop's data as leaving the computer only as questions, not as stored records [NEEDS CONFIRMATION: exactly what the model receives].</p></section>
+<section><h2>Ask</h2><p>Urdu-speaking testers and a few real shops for a trial; an Urdu language reviewer; mentors in Pakistani retail; and support with model and hosting costs. [NEEDS CONFIRMATION: the team's exact ask]</p></section>
+<footer>Website: munshipos.duckdns.org. Every claim here is supported by the project's STATE.md; open items are marked.</footer>
+</body></html>

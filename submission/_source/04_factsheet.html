@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Munshi: product fact sheet</title>
+<style>
+@page { size: A4; margin: 12mm 14mm; }
+* { box-sizing: border-box; }
+body { font: 8.9pt/1.33 "Inter", "Segoe UI", Arial, sans-serif; color: #061b31; margin: 0; }
+header { border-bottom: 3px solid #4b3fe4; padding-bottom: 5px; margin-bottom: 7px; display: flex; justify-content: space-between; align-items: baseline; }
+h1 { font-size: 17pt; margin: 0; } .sub { color: #50617a; font-size: 9pt; }
+h2 { font-size: 9.5pt; text-transform: uppercase; letter-spacing: .05em; color: #4b3fe4; margin: 8px 0 3px; }
+ul { margin: 0; padding-left: 14px; } li { margin: 1px 0; } p { margin: 0 0 2px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 8.4pt; } td { padding: 2px 4px; border-bottom: 1px solid #e5eaf0; vertical-align: top; } td:first-child { width: 34%; font-weight: 600; }
+.warn { background: #fff4e0; border-radius: 4px; padding: 3px 6px; margin-top: 3px; }
+</style></head><body>
+<header><h1>Munshi: product fact sheet</h1><span class="sub">Voice-first AI agent for a POS, for shopkeepers who cannot read or operate software</span></header>
+
+<h2>1. Evaluation evidence</h2>
+<p>All results below are <b>internal functional tests on made-up sample shops</b>, run by the team. <b>No real shopkeeper has used the product in a trial, and no accuracy rate for understanding Urdu requests has been measured.</b> No percentage is claimed.</p>
+<table>
+<tr><td>Money accuracy</td><td>48 acceptance figures for sales, purchases, returns and cash checked against the server (2026-11-29).</td></tr>
+<tr><td>Shop isolation</td><td>171 requests from a second shop saw and changed nothing of the first; 27 rule checks; interrupted and damaged restores kept the data.</td></tr>
+<tr><td>Assistant knowledge, no model</td><td>Asked through the assistant with the model off: 28 screens, 62 word questions and 70 jobs all answered from the app map, each with Roman Urdu wording (checked by script; 2 known false positives are English button names).</td></tr>
+<tr><td>Doing jobs on screen</td><td>A scripted run of 70 clicks through the desktop and phone screens for owner and cashier passed with no errors; an assistant sale, purchase and expense were saved through the screens (2026-11-29).</td></tr>
+<tr><td>Real model use</td><td>25 real model calls in total during development; not enough to report a success rate.</td></tr>
+<tr><td>Automated tests</td><td>2 pytest files (sales integrity, platform security) plus the script checks above.</td></tr>
+<tr><td>Speed</td><td>Analytics on 505 products and 20,000 sale lines: 3.6 s to compute (0.07 s when stored).</td></tr>
+</table>
+
+<div class="grid"><div>
+<h2>2. Known limitations</h2>
+<ul>
+<li>Roman Urdu wording has not been reviewed by another Urdu speaker. Punjabi and Pashto are answered in Roman Urdu. Spoken Urdu quality is unverified. <b>[Core risk for our users]</b></li>
+<li>Screen labels and buttons are still English; the assistant explains them aloud, but a user who cannot read must rely on it.</li>
+<li>Speech and the model are not streamed, so replies start after the full answer.</li>
+<li>For money jobs (supplier payments, purchase orders, cash drawer) the agent only shows where to click; it does not do them. Editing existing records (other than price), adding list fields and income are not covered.</li>
+<li>Needs a Windows computer; the Android app is a test version and works only with the shop computer on. Needs internet for the assistant; selling works offline.</li>
+<li>No product images, variants or unit conversions; exchange is return plus new sale.</li>
+<li>Installer is unsigned; no real phone and no real WhatsApp send tested.</li>
+</ul></div><div>
+<h2>3. Data and privacy</h2>
+<ul>
+<li><b>Source:</b> records the shop enters, or made-up sample data for demos.</li>
+<li><b>Stored:</b> products, customers, sales, money and users in a database <b>on the shop computer</b> (backups and pictures too). The online service keeps only counts, timings and status of model calls, not what was asked or answered.</li>
+<li><b>Sent out:</b> the person's question (and speech audio when speaking) goes through our online service to an AI provider. [NEEDS CONFIRMATION: exactly which shop figures, if any, the model sees when answering.] The optional owner web dashboard sends figures encrypted from the shop computer.</li>
+<li><b>Not yet true:</b> "no data leaves the device". Keys for the online service are stored unencrypted in the shop's data folder.</li>
+<li><b>Human control:</b> every change asks for Confirm; sensitive jobs are guided, not done; a diary of who changed what cannot be edited.</li>
+</ul></div></div>
+
+<div class="grid"><div>
+<h2>4. AI-use disclosure</h2>
+<ul>
+<li><b>Claude (Anthropic), via Claude Code:</b> wrote and tested most of the code, the app map, the website and these documents under the team's direction.</li>
+<li><b>OpenAI models:</b> run inside the product (understanding requests, speech); 25 test calls during development.</li>
+<li>Local speech recognition (sherpa-onnx) and an optional small local summary model (Qwen) run on the shop computer.</li>
+<li>[NEEDS CONFIRMATION: other tools the team used, such as chat assistants for research or planning.]</li>
+</ul></div><div>
+<h2>5. Contributions</h2>
+<ul>
+<li><b>Awwab Ahmad:</b> product build, repository owner (90 of 93 commits). [NEEDS CONFIRMATION]</li>
+<li><b>Abdul Rehman:</b> 3 commits. [NEEDS CONFIRMATION: role]</li>
+<li><b>Yusuf [NEEDS CONFIRMATION: full name]:</b> named in the notes for the agent path.</li>
+<li>Other members: [NEEDS CONFIRMATION]. Commit count is not a measure of contribution.</li>
+</ul></div></div>
+</body></html>
