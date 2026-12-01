@@ -287,7 +287,7 @@ def step_prune(version: str):
             print(f"  remove {old.name}")
             if not DRY:
                 old.unlink()
-    ssh(f"cd ~ && ls -1t before-*.tar.gz universapos*-before-*.tar.gz upos-cloud-before-*.tar.gz 2>/dev/null | tail -n +{KEEP_BACKUPS + 1} | xargs -r sudo rm -f")
+    ssh(f"cd ~ && ls -1t before-*.tar.gz 2>/dev/null | tail -n +{KEEP_BACKUPS + 1} | xargs -r sudo rm -f")
 
 
 def fetch(url: str) -> bytes:
