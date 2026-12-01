@@ -8,6 +8,7 @@ Type=simple
 User=uposcloud
 Group=uposcloud
 WorkingDirectory=/opt/upos-cloud
+StateDirectory=upos-cloud
 EnvironmentFile=/etc/upos-cloud/service.env
 ExecStart=/opt/upos-cloud/venv/bin/python -u service.py
 Restart=on-failure
