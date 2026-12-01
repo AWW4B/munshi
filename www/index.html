@@ -13,15 +13,16 @@
   <section id="s-none" hidden>
     <p class="lead">Connect this phone to your shop computer.</p>
     <ol class="steps">
-      <li>On the computer open <strong>Manage</strong>, then <strong>Phones</strong>.</li>
-      <li>Choose who this phone acts as and press <strong>Show pairing code</strong>.</li>
+      <li>On the computer open <strong>Settings</strong>, then <strong>Phones</strong>.</li>
+      <li>Choose who will use this phone and press <strong>Show pairing code</strong>.</li>
       <li>Scan it here. The code works once, for 3 minutes.</li>
     </ol>
     <button id="scan" class="primary big" type="button">Scan the code on the computer</button>
     <details id="manual">
       <summary>Type the code instead</summary>
       <form id="typed">
-        <label>Address <input id="address" required placeholder="192.168.1.5:47843" autocapitalize="off" autocomplete="off"></label>
+        <p class="hint">On the computer press <strong>The phone cannot scan?</strong> under the code to see these three.</p>
+        <label>Shop address <input id="address" required placeholder="192.168.1.5:47843" inputmode="url" autocapitalize="off" autocomplete="off"></label>
         <label>Pairing code <input id="code" required autocapitalize="characters" autocomplete="off"></label>
         <label>Check code <input id="check" required autocapitalize="characters" autocomplete="off"></label>
         <button class="primary" type="submit">Connect</button>
@@ -31,7 +32,6 @@
 
   <section id="s-paired" hidden>
     <p class="lead">Connected to <strong id="business"></strong>.</p>
-    <p id="paired-detail" class="hint"></p>
     <button id="open" class="primary big" type="button">Open the shop</button>
   </section>
 
@@ -43,10 +43,13 @@
 
   <p id="message" role="status"></p>
 
-  <div id="paired-more" hidden>
+  <details id="paired-more" hidden>
+    <summary>Connection details</summary>
+    <p id="paired-detail" class="hint"></p>
     <p class="hint" id="identity"></p>
+    <p class="hint">Disconnecting does not repair a connection. To use this phone again it needs a new code from the computer.</p>
     <button id="disconnect" class="danger" type="button">Disconnect this phone from the shop</button>
-  </div>
+  </details>
 </main>
 <script src="launcher.js"></script>
 </body>

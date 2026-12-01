@@ -1,23 +1,30 @@
 /* The first screen. Same colours as the shop screen the computer serves (universapos/app/mobile/app.css). */
-:root { --ink: #0b0d1f; --ink-2: #4a5266; --blue: #12406a; --paper: #faf7ec; --rule: #c9c2aa; --err: #8a0020; --ok: #1c6b45; }
+/* Inter, shipped with the app (SIL Open Font License). */
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("fonts/inter-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("fonts/inter-latin.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+:root { --ink: #061b31; --ink-2: #50617a; --action: #4b3fe4; --night: #0f1137; --pale: #c9c5f8; --tint: #f6f8fa; --rule: #c5cdd8; --err: #b4232f; --ok: #0b6b4f; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+body { margin: 0; font: 16px/1.5 "Inter", system-ui, sans-serif; background: #fff; color: var(--ink); }
 main { padding: 0 20px 48px; }
-/* The blue band sits under the status bar, whose icons are white. */
-h1 { margin: 0 -20px 16px; padding: calc(40px + env(safe-area-inset-top)) 20px 14px; background: var(--blue); color: #fff; font-size: 20px; }
+/* The dark band sits under the status bar, whose icons are white. */
+h1 { margin: 0 -20px 16px; padding: calc(40px + env(safe-area-inset-top)) 20px 14px; background: var(--night); color: #fff; font-size: 20px; }
 p { margin: 8px 0; color: var(--ink-2); }
 .lead { font-size: 18px; color: var(--ink); }
 .hint { font-size: 14px; }
 .error { color: var(--err); }
 .ok { color: var(--ok); }
 ol { padding-inline-start: 20px; } li { margin: 6px 0; }
-button { font: inherit; font-weight: 600; width: 100%; padding: 13px 16px; margin-top: 12px; border: 1px solid var(--blue); border-radius: 10px; background: var(--blue); color: #fff; }
+button { font: inherit; font-weight: 600; width: 100%; min-height: 48px; padding: 12px 16px; margin-top: 12px; border: 1px solid var(--action); border-radius: 6px; background: var(--action); color: #fff; }
+/* one filled button: while the code is being typed, Scan steps back */
+#s-none:has(#manual[open]) #scan { background: #fff; border-color: var(--pale); color: var(--action); }
 button.danger { background: transparent; border-color: var(--err); color: var(--err); }
 button:disabled { opacity: .5; }
-.box { border: 1px solid var(--rule); border-radius: 12px; background: #fff; padding: 14px 16px; margin-top: 12px; }
+.box { border-radius: 8px; background: var(--tint); padding: 16px; margin-top: 12px; }
 details { margin-top: 18px; } summary { cursor: pointer; color: var(--ink-2); padding: 8px 0; }
 label { display: block; margin: 10px 0; font-weight: 600; }
-input { display: block; width: 100%; font: inherit; padding: 11px; margin-top: 4px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
-:focus-visible { outline: 3px solid #d08b00; outline-offset: 2px; }
+input { display: block; width: 100%; font: inherit; padding: 11px; margin-top: 4px; min-height: 48px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; color: var(--ink); }
+:focus-visible { outline: 3px solid var(--pale); outline-offset: 2px; }
 #message { min-height: 1.5em; margin-top: 14px; }
 [hidden] { display: none !important; }
