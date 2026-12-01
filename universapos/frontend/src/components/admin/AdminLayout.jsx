@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 // Platform Console navigation — deliberately tiny and different from the
 // shop app: the console manages tenants, it does not sell anything.
 const CONSOLE_NAV = [
-  { to: "/admin", end: true, icon: "business", label: "Tenants" },
+  { to: "/admin", end: true, icon: "business", label: "Shops" },
   { to: "/admin/agents", icon: "agent", label: "AI Agents" },
   { to: "/admin/ai", icon: "ai", label: "AI Activity" },
 ];
@@ -47,7 +47,7 @@ export function AdminLayout() {
     try {
       await signOut();
     } catch { /* local session cleared regardless */ }
-    navigate("/login", { replace: true });
+    navigate("/signin", { replace: true });
   }
 
   // One button, two layouts: drawer on narrow screens, icon rail on wide ones.
@@ -86,7 +86,7 @@ export function AdminLayout() {
           </span>
         </div>
         <nav aria-label="Platform console">
-          <div className="nav-heading">Platform</div>
+          <div className="nav-heading">This server</div>
           {CONSOLE_NAV.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} title={item.label}
               className={({ isActive }) =>
@@ -97,6 +97,10 @@ export function AdminLayout() {
               <span className="nav-link__label">{item.label}</span>
             </NavLink>
           ))}
+          <a className="nav-link" href="/cloud/platform" title="Online platform dashboard">
+            <span className="nav-link__icon" aria-hidden><Icon name="business" size={16} /></span>
+            <span className="nav-link__label">Online platform</span>
+          </a>
         </nav>
         <div className="sidebar__footer">
           <button className="btn btn--ghost btn--sm" onClick={handleSignOut}>

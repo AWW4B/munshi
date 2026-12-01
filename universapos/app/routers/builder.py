@@ -3,7 +3,8 @@ archive lists (tables) and fields."""
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from ..db import get_db
-from .. import builder
+from .. import builder, schema_ai
+from . import ai
 from ..builder import BuilderError, table_dict
 from ..routers.deps import current_user, owner_only, biz_id
 
@@ -26,6 +27,37 @@ def _own_any(conn, table_id, user):
     if not t or (t["business_id"] or 1) != biz_id(user):
         raise HTTPException(404, "List not found")
     return t
+
+
+@router.post("/propose")
+def propose(payload: dict = Body(...), user=Depends(owner_only), conn=Depends(get_db)):
+    """Lists suggested from a description. Nothing is created here."""
+    words = str(payload.get("description") or "").strip()
+    previous = payload.get("previous")
+    if not 8 <= len(words) <= 1000 or len(str(previous or "")) > 20_000:
+        raise HTTPException(400, "Describe what you want to keep in 8 to 1000 characters.")
+    ai._may_use(conn, user)
+    pipeline, cfg, key, base_url = ai._require_ai(conn, user)
+
+    def llm(messages):
+        return pipeline.llm(messages, json_mode=True, stage="schema", api_key=key, base_url=base_url,
+                            model=cfg.OPENAI_MODEL, business_id=biz_id(user), username=user["username"])
+
+    existing = [r["name"] for r in conn.execute(
+        "SELECT name FROM bb_tables WHERE is_archived=0 AND business_id=?", (biz_id(user),))]
+    try:
+        reply = schema_ai.ask(llm, words, previous, existing)
+    except BuilderError:
+        raise
+    except Exception:  # noqa: BLE001 - provider or network failure
+        raise HTTPException(503, "The online assistant could not be reached just now. You can still use Create a list.")
+    return schema_ai.check(conn, biz_id(user), reply)
+
+
+@router.post("/apply")
+def apply_proposal(payload: dict = Body(...), user=Depends(owner_only), conn=Depends(get_db)):
+    """Create the lists the Owner approved. The suggestion is checked again here."""
+    return {"created": schema_ai.apply(conn, user["id"], biz_id(user), payload)}
 
 
 @router.get("/tables")

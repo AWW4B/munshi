@@ -14,6 +14,10 @@ One branch per module, plus `main` with everything. A module branch holds only t
 
 ## Releases
 
+`python tools/release.py plan X.Y.Z` shows the steps; `... X.Y.Z --yes` releases (build, website data and guide, push,
+downloads, deploy, remove older files, verify). Describe changes under "Unreleased" in `CHANGELOG.md` first.
+Do not edit `universapos/frontend/src/data/site.json` by hand: `python tools/release.py site`.
+
 The assistant's map of the app (`universapos/app/app_map.py`) must match the screens in every release. A new version
 in `desktop-app/src-tauri/tauri.conf.json` needs the map reviewed and `APP_VERSION` raised, or the server build fails.
 

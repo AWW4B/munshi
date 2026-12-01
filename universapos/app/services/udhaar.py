@@ -14,12 +14,12 @@ from .money import db_number, money, number
 ZERO = Decimal("0")
 
 
-def post(conn, business_id, customer_id, sale_id, entry_type, amount, user_id, note=""):
+def post(conn, business_id, customer_id, sale_id, entry_type, amount, user_id, note="", when=None):
     conn.execute(
         "INSERT INTO customer_ledger(business_id,customer_id,sale_id,entry_type,amount,note,"
         "user_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
         (business_id, customer_id, sale_id, entry_type, db_number(money(amount)), note,
-         user_id, shop_now()))
+         user_id, when or shop_now()))
     conn.execute(
         "UPDATE customers SET balance=ROUND(COALESCE(balance,0)+?,2), updated_at=? "
         "WHERE id=? AND business_id=?",

@@ -87,6 +87,15 @@ function sections(data) {
   $("sections").replaceChildren(...parts);
 }
 
+// one link per section this account was actually given
+function links() {
+  const headings = [...$("board").querySelectorAll("h2")].filter((h) => h.offsetParent !== null);
+  $("jump").replaceChildren(...headings.map((heading, i) => {
+    heading.id = `part-${i}`;
+    return Object.assign(document.createElement("a"), { href: `#part-${i}`, textContent: heading.textContent });
+  }));
+}
+
 async function load() {
   try {
     const [data, board] = [await call("shops"), await call("dashboard")];
@@ -94,6 +103,7 @@ async function load() {
     $("businesses").hidden = !data.can_see_businesses;
     show(true);
     $("who").textContent = `${data.user.username} (${data.user.role})`;
+    setTimeout(links, 0);
     $("empty").hidden = !data.can_see_businesses || data.businesses.length > 0;
     $("people").hidden = data.developers.length === 0;
     $("developers").replaceChildren(...data.developers.map((person) => {

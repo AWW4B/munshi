@@ -5,11 +5,13 @@ import { useResource } from "../../hooks/useResource";
 import { Spinner, ErrorBanner, EmptyState } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
 import { CreateListDialog } from "./CreateListDialog";
+import { DescribeListDialog } from "./DescribeListDialog";
 
 /** Owner landing page for the Business Builder. */
 export default function BuilderPage() {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const [describing, setDescribing] = useState(false);
   const { data, loading, error, refetch } = useResource(() => endpoints.listTables(), []);
 
   if (loading) return <Spinner />;
@@ -21,6 +23,7 @@ export default function BuilderPage() {
     <>
       <div className="page-head">
         <h2 className="grow">Business Builder</h2>
+        <Button variant="ghost" onClick={() => setDescribing(true)}>Describe it to the assistant</Button>
         <Button onClick={() => setCreating(true)}>+ Create a list</Button>
       </div>
       <p className="muted">
@@ -54,6 +57,7 @@ export default function BuilderPage() {
         </div>
       )}
 
+      {describing && <DescribeListDialog onClose={() => setDescribing(false)} onCreated={() => { setDescribing(false); refetch(); }} />}
       {creating && (
         <CreateListDialog
           fieldTypes={data?.field_types ?? {}}

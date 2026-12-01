@@ -11,6 +11,12 @@
 <main>
   <section id="cards" aria-label="Today"></section>
   <section id="low" aria-label="Low stock"></section>
+  <section id="alerts" aria-label="Restock advice"></section>
+  <section id="paper" aria-label="Paper ledger" hidden>
+    <h2>Paper ledger</h2>
+    <label>Photograph a ledger page <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment"></label>
+    <p id="photo-state" role="status"></p>
+  </section>
   <section aria-label="Assistant">
     <h2>Assistant</h2>
     <div id="chat" aria-live="polite"></div>

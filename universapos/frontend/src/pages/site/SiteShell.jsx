@@ -15,6 +15,7 @@ export function SiteShell({ title, children }) {
           <Link to="/download">Download</Link>
           <Link to="/guides">Docs</Link>
           <Link to="/support">Support</Link>
+          <Link to="/signin">Sign in</Link>
         </nav>
         <div className="lp-header__actions">
           <Link to="/download" className="lp-btn lp-btn--navy lp-btn--sm">Get the app</Link>

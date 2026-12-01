@@ -42,20 +42,12 @@ def overview(user=Depends(current_user)):
                 users = conn.execute(
                     "SELECT COUNT(*) c FROM users WHERE business_id=?",
                     (bid,)).fetchone()["c"]
-                products = conn.execute(
-                    "SELECT COUNT(*) c FROM products WHERE business_id=?",
-                    (bid,)).fetchone()["c"]
-                sales = conn.execute(
-                    "SELECT COUNT(*) c, COALESCE(SUM(total),0) t FROM sales "
-                    "WHERE business_id=?", (bid,)).fetchone()
             except Exception:  # noqa: BLE001 — table may not exist yet
-                users = products = 0
-                sales = {"c": 0, "t": 0}
+                users = 0
             items.append({
                 "id": bid, "name": b["name"], "is_active": b["is_active"],
                 "created_at": b["created_at"],
-                "users": users, "products": products,
-                "sales": sales["c"], "sales_total": sales["t"],
+                "users": users,
                 "ai_requests": u.get("requests", 0),
                 "ai_cost_usd": u.get("cost_usd", 0.0),
                 "ai_tokens": u.get("tokens_in", 0) + u.get("tokens_out", 0),
@@ -64,8 +56,6 @@ def overview(user=Depends(current_user)):
                 "totals": {"businesses": len(items),
                            "active": sum(1 for i in items if i["is_active"]),
                            "users": sum(i["users"] for i in items),
-                           "sales": sum(i["sales"] for i in items),
-                           "sales_total": sum(i["sales_total"] for i in items),
                            "ai_cost_usd": round(sum(i["ai_cost_usd"] for i in items), 6)}}
     finally:
         conn.close()
@@ -150,14 +140,9 @@ def set_active(business_id: int, payload: dict = Body(...),
 # ---------------------------------------------------------------------------
 # Tenant drill-down: full detail on one shop + the platform AI query log
 # ---------------------------------------------------------------------------
-_CORE_TABLES = ("products", "sales", "sale_items", "payments", "customers",
-                "suppliers", "expenses", "purchases", "purchase_items",
-                "stock_movements", "audit")
-
-
 @router.get("/businesses/{business_id}")
 def business_detail(business_id: int, user=Depends(current_user)):
-    """Everything about one tenant: owner, users, schema, sizes, AI usage."""
+    """One shop account: owner, users and AI usage. Never its records, figures or data shapes."""
     conn = connect()
     try:
         b = conn.execute(
@@ -176,44 +161,10 @@ def business_detail(business_id: int, user=Depends(current_user)):
             "FROM users u LEFT JOIN roles r ON r.id=u.role_id "
             "WHERE u.business_id=? ORDER BY u.id", (business_id,)).fetchall()]
 
-        # Schema: core tables + every Builder-generated list (cx_*), with
-        # columns and per-tenant row counts.
-        tables = []
-        names = [r["name"] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' "
-            "AND (name IN (?,?,?,?,?,?,?,?,?,?,?) OR name LIKE 'cx\\_%' ESCAPE '\\')",
-            _CORE_TABLES).fetchall()]
-        for t in sorted(names):
-            try:
-                cols = [dict(c) for c in conn.execute(
-                    f"PRAGMA table_info(\"{t}\")").fetchall()]
-                colnames = {c["name"] for c in cols}
-                if "business_id" in colnames:
-                    rows = conn.execute(
-                        f'SELECT COUNT(*) c FROM "{t}" WHERE business_id=?',
-                        (business_id,)).fetchone()["c"]
-                elif t.startswith("cx_") and "id" in colnames:
-                    # Builder lists keep tenant scope via bb_tables ownership
-                    rows = conn.execute(
-                        f'SELECT COUNT(*) c FROM "{t}"').fetchone()["c"]
-                else:
-                    rows = None
-                if rows:
-                    tables.append({"name": t, "rows": rows,
-                                   "columns": [c["name"] for c in cols]})
-            except Exception:  # noqa: BLE001 — table may not exist yet
-                continue
-        # Builder list definitions (names behind the cx_* tables)
-        try:
-            lists = [dict(l) for l in conn.execute(
-                "SELECT id, name, tname, is_archived FROM bb_tables "
-                "WHERE business_id=? ORDER BY id", (business_id,)).fetchall()]
-        except Exception:  # noqa: BLE001 — builder not initialized
-            lists = []
         u = _ai_tenant_usage().get(business_id) or {}
         return {"business": dict(b),
                 "owner": dict(owner) if owner else None,
-                "users": users, "schema": tables, "builder_lists": lists,
+                "users": users,
                 "ai": {"requests": u.get("requests", 0),
                        "cost_usd": u.get("cost_usd", 0.0),
                        "tokens": u.get("tokens_in", 0) + u.get("tokens_out", 0)}}

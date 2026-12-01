@@ -187,6 +187,7 @@ export default function HomePage() {
           <a href="#about">About</a>
           <Link to="/guides">Docs</Link>
           <Link to="/support">Support</Link>
+          <Link to="/signin">Sign in</Link>
         </nav>
 
         <div className="lp-header__actions">

@@ -6,7 +6,10 @@ import { locate } from "./operator";
 
 let end = null; // closes the guide being shown
 
-export function showGuide({ guide }) {
+const WORDS = { en: ["Next", "Done", "Close"], roman_ur: ["Agla", "Ho gaya", "Band karein"] };
+
+export function showGuide({ guide, style = "roman_ur" }) {
+  const [nextWord, doneWord, closeWord] = WORDS[style] ?? WORDS.en;
   end?.();
   const box = document.createElement("div");
   box.className = "guide-banner";
@@ -15,7 +18,7 @@ export function showGuide({ guide }) {
   const next = document.createElement("button");
   const close = document.createElement("button");
   next.type = close.type = "button";
-  close.textContent = "Close";
+  close.textContent = closeWord;
   box.append(text, next, close);
   document.body.append(box);
   document.body.classList.add("agent-guiding");
@@ -34,7 +37,7 @@ export function showGuide({ guide }) {
     mark(null);
     const step = guide[index];
     text.textContent = `${index + 1}/${guide.length}  ${step.say}`;
-    next.textContent = index + 1 < guide.length ? "Next" : "Done";
+    next.textContent = index + 1 < guide.length ? nextWord : doneWord;
   };
   const find = (step) => {
     if (!step.press && !step.css) return null;

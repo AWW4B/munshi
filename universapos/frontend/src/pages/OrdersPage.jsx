@@ -8,6 +8,7 @@ import { Spinner, ErrorBanner, EmptyState } from "../components/ui/Feedback";
 import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
 import { MethodSelect } from "../components/ui/MethodSelect";
+import { SendWhatsApp } from "../components/ui/SendWhatsApp";
 import { formatDateTime } from "../lib/format";
 
 /** Purchase orders: what was asked for, and what actually arrived. Only arrivals change stock. */
@@ -62,6 +63,7 @@ export default function OrdersPage() {
                   <td><span className="tag">{order.status}</span></td>
                   <td>
                     <div className="table-actions">
+                      {order.status !== "cancelled" && <SendWhatsApp kind="order" id={order.id} label="WhatsApp order" />}
                       {["open", "partial"].includes(order.status) && (
                         <Button size="sm" aria-label={`Receive PO-${order.id}`} onClick={() => setReceiving(order)}>Receive</Button>
                       )}

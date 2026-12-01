@@ -12,6 +12,7 @@ const visible = (el) => el && el.offsetParent !== null;
 
 function scope(name) {
   if (name === "nav") return document.querySelector("aside nav");
+  if (name === "body") return document.body;
   if (name === "tabs") return document.querySelector(".area-tabs");
   if (name !== "dialog") return document.querySelector("main") ?? document.body;
   const dialogs = document.querySelectorAll("[role=dialog]");

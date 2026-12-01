@@ -186,7 +186,7 @@ def ask(question: str, business_id: int | None = None,
         username: str | None = None, *, db_path: str | None = None,
         api_key: str | None = None, base_url: str | None = None,
         model: str | None = None, allowed_tables: Iterable[str] | None = None,
-        currency: str = "") -> dict:
+        currency: str = "", answer_lang: str = "en") -> dict:
     """Run one isolated request.
 
     Integrations should pass session-derived business_id/username plus their
@@ -249,7 +249,7 @@ def ask(question: str, business_id: int | None = None,
         msgs = [
             {"role": "system", "content": _system_prompt(schema_block, biz)},
             {"role": "user", "content": f"Question (original): {question}\nQuestion (term-expanded): {q_expanded}"
-                f"\nWrite \"label\" and \"reason\" in: {language.ANSWER_LANG['en']}"},
+                f"\nWrite \"label\" and \"reason\" in: {language.ANSWER_LANG[answer_lang]}"},
         ]
 
         cols, rows = [], []
@@ -284,7 +284,7 @@ def ask(question: str, business_id: int | None = None,
             rows_in_order = [[r.get(c) for c in cols] for r in rows]
         else:
             rows_in_order = rows
-        answer = describe(cols, rows_in_order, "en", out.get("label"), out.get("money"), sql, currency)
+        answer = describe(cols, rows_in_order, answer_lang, out.get("label"), out.get("money"), sql, currency)
         result = {
             "answer": answer, "sql": sql, "columns": cols, "rows": rows,
             "language": lang, "tables": tables,

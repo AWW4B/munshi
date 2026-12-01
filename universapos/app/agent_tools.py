@@ -18,6 +18,7 @@ from fastapi import HTTPException
 
 from . import agent_help, agent_page, agent_screens, agent_words
 from .app_map import SCREENS, TASKS, where
+from . import roman
 from .agent_words import WORDS, language
 from .db import get_setting
 from .routers import builder, catalog, expenses, inventory, people, reports, sales, udhaar
@@ -103,7 +104,10 @@ ACTION_HINT = re.compile(
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 TTL = 300
-REPLY = "en"  # replies are written in English; the voice that reads them speaks Urdu
+def reply_style(conn, user) -> str:
+    """What this person reads: Roman Urdu unless they chose English. Speech is always Urdu."""
+    saved = get_setting(conn, f"tenant:{biz_id(user)}:reply:{user['id']}", "")
+    return "en" if saved == "en" else "roman_ur"
 _lock = threading.Lock()
 _pending: dict = {}   # user id -> the one unfinished request
 _recent: dict = {}    # (user id, "product" | "customer") -> {"name", "at"}
@@ -284,7 +288,7 @@ def ledger_answer(text: str, user, conn):
         found = _find(conn, business, "customers", name) if name else []
         if not found:
             continue  # another pattern may split the words correctly
-        words, money = WORDS[REPLY], currency(conn, business)
+        words, money = WORDS[reply_style(conn, user)], currency(conn, business)
         if wanted == "balance" and len(found) > 1:
             return {"tool": "balance", "answer": "\n".join(
                 words["owes"].format(c["name"], f"{money} {_show(c['balance'])}") for c in found)}
@@ -520,6 +524,8 @@ def prepare(tool: str, args: dict, user, conn, lang: str) -> dict:
                       + (f" (a {kind} with this name already exists)" if same else "")
     except Reply as reply:
         return reply.args[0]
+    if lang != "en":
+        summary = roman.tr(summary)
     action = secrets.token_hex(8)
     _pending[uid] = {"tool": tool, "id": action, "payload": payload, "show": show, "summary": summary, "path": path,
                      "lang": lang, "business": business, "expires": time.time() + TTL}
@@ -605,7 +611,7 @@ def handle(text: str, user, conn, on_screen: bool = False, page: dict | None = N
         known = explain(text, user, conn) or ledger_answer(text, user, conn) or agent_help.short_task(said, role)
     if known or command:
         _pending.pop(uid, None)  # a new request replaces the unfinished one
-        return known or prepare(command[0], command[1], user, conn, REPLY)
+        return known or prepare(command[0], command[1], user, conn, reply_style(conn, user))
     if not answering:
         return None
     args, need, answer = json.loads(json.dumps(waiting["args"])), waiting["need"], _command_text(text)
@@ -697,7 +703,7 @@ def model_command(text: str, llm, user, conn):
             if isinstance(args["lines"], list) else []
     args = copied(args)
     # Punjabi and Pashto are recognised here from their own letters and words.
-    return prepare(tool, args, user, conn, REPLY)
+    return prepare(tool, args, user, conn, reply_style(conn, user))
 
 
 if __name__ == "__main__":  # self-check: python -m app.agent_tools

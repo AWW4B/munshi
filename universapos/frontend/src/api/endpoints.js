@@ -14,6 +14,24 @@ export const endpoints = {
   getSettings: () => api.get("/api/settings"),
   updateSettings: (payload) => api.put("/api/settings", payload),
   dashboard: () => api.get("/api/dashboard"),
+  ledgerPages: () => api.get("/api/ledger/pages"),
+  addLedgerPage: (file) => { const form = new FormData(); form.append("file", file); return api.post("/api/ledger/pages", form); },
+  ledgerPage: (id) => api.get(`/api/ledger/pages/${id}`),
+  saveLedgerPage: (id, rows) => api.put(`/api/ledger/pages/${id}`, { rows }),
+  importLedgerPage: (id, body) => api.post(`/api/ledger/pages/${id}/import`, body),
+  whatsappStatus: () => api.get("/api/whatsapp/status"),
+  whatsappSetup: () => api.get("/api/whatsapp/setup"),
+  saveWhatsapp: (body) => api.post("/api/whatsapp/setup", body),
+  whatsappPreview: (kind, ref) => api.get(`/api/whatsapp/preview?kind=${kind}&ref=${ref}`),
+  whatsappSend: (body) => api.post("/api/whatsapp/send", body),
+  whatsappMessages: () => api.get("/api/whatsapp/messages"),
+  retryWhatsapp: (id, anyway) => api.post(`/api/whatsapp/messages/${id}/retry`, { anyway }),
+  restock: () => api.get("/api/analytics/restock"),
+  forecast: () => api.get("/api/analytics/forecast"),
+  forecastHistory: (id) => api.get(`/api/analytics/forecast/${id}`),
+  margins: (params) => api.get(`/api/analytics/margins${buildQuery(params)}`),
+  analyticsSettings: () => api.get("/api/analytics/settings"),
+  saveAnalyticsSettings: (body) => api.post("/api/analytics/settings", body),
   dashboardOnline: () => api.get("/api/dashboard/online"),
   search: (q, options) => api.get(`/api/search${buildQuery({ q })}`, options),
 
@@ -77,6 +95,8 @@ export const endpoints = {
     api.post(`/api/${table.startsWith("cx_") ? "records/" : ""}${encodeURIComponent(table)}/${id}/restore`),
 
   // ---- business builder ----------------------------------------------------
+  proposeLists: (body) => api.post("/api/builder/propose", body),
+  applyLists: (body) => api.post("/api/builder/apply", body),
   listTables: () => api.get("/api/builder/tables"),
   getTable: (tableId) => api.get(`/api/builder/tables/${tableId}`),
   getTableByName: (tname) => api.get(`/api/builder/tables/${encodeURIComponent(tname)}`),
@@ -220,6 +240,9 @@ export const endpoints = {
   // ---- setup: demo data & business package ----------------------------------------
   setupStatus: () => api.get("/api/setup/status"),
   loadDemoData: () => api.post("/api/setup/demo-data"),
+  setupProgress: () => api.get("/api/setup/progress"),
+  completeSetupStep: (step) => api.post("/api/setup/progress", { step }),
+  screenHelp: (path) => api.get(`/api/setup/help?path=${encodeURIComponent(path)}`),
   restorePackage: (file) => {
     const fd = new FormData();
     fd.append("file", file);

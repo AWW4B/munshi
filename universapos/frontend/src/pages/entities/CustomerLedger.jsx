@@ -6,6 +6,8 @@ import { useToast } from "../../context/ToastContext";
 import { Modal } from "../../components/ui/Modal";
 import { Button } from "../../components/ui/Button";
 import { MethodSelect } from "../../components/ui/MethodSelect";
+import { SendWhatsApp } from "../../components/ui/SendWhatsApp";
+import { useAuth } from "../../context/AuthContext";
 import { Spinner, ErrorBanner } from "../../components/ui/Feedback";
 import { formatDateTime } from "../../lib/format";
 
@@ -15,6 +17,7 @@ const LABELS = { sale: "Udhaar sale", payment: "Payment", return: "Return", void
 export function CustomerLedger({ customerId, onClose, onChanged }) {
   const { money } = useSettings();
   const toast = useToast();
+  const { user } = useAuth();
   const { data, loading, error, refetch } = useResource(
     () => endpoints.customerLedger(customerId), [customerId]);
   const [amount, setAmount] = useState("");
@@ -61,6 +64,12 @@ export function CustomerLedger({ customerId, onClose, onChanged }) {
               <MethodSelect value={method} onChange={setMethod} />
               <Button type="submit" loading={saving}>Receive payment</Button>
             </form>
+          )}
+          {user?.role !== "cashier" && (
+            <div className="table-actions">
+              {customer.balance > 0 && <SendWhatsApp kind="reminder" id={customerId} label="Send reminder on WhatsApp" />}
+              <SendWhatsApp kind="statement" id={customerId} label="Send statement on WhatsApp" />
+            </div>
           )}
           <h3>Udhaar entries</h3>
           {data.entries.length === 0 ? <p className="muted">No udhaar recorded.</p> : (

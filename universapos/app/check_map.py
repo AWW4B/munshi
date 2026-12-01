@@ -15,7 +15,7 @@ from .app_map import APP_VERSION, GLOBAL, SCREENS, TASKS
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "universapos" / "frontend" / "src"
 # Screens reached from inside another one, or not part of the shop app.
-NOT_SCREENS = {"", "/", "login", "signup", "builder/:tableId", "lists/:tname", "lists/:tname/:recordId", "agents", "*", "/login", "/signup", "/admin"}
+NOT_SCREENS = {"", "/", "setup", "login", "signup", "builder/:tableId", "lists/:tname", "lists/:tname/:recordId", "agents", "*", "/login", "/signup", "/admin"}
 # Buttons that need no explanation, or belong to the platform console.
 PLAIN = {"Save", "Cancel", "Close", "Edit", "Remove", "Back to list", "View", "Exit shop view"}
 SKIP_FILES = {"HomePage.jsx", "AgentSignupPage.jsx", "AgentInstallPage.jsx", "SignupPage.jsx", "LoginPage.jsx",
@@ -36,7 +36,7 @@ PHRASES = {
     "how do I open my shift": "shift_open", "close my shift": "shift_close", "take cash from the drawer": "cash_move",
     "add other income": "income_add", "how do I hold this sale": "hold", "how do I split the payment": "split",
     "how do I show the cash flow": "cashflow", "enable jazzcash": "pay_methods", "set a credit limit": "credit_limit",
-    "how do I export my sales": "export", "how do I add a category": "category_add", "how do I record a purchase": "purchase", "how do I add an expense": "expense_add",
+    "how do I export my sales": "export", "how do I see what to reorder": "restock", "how do I finish setup": "setup", "how do I import my old paper ledger": "paper_import", "set up whatsapp": "whatsapp_setup", "send a reminder on whatsapp": "whatsapp_send", "how do I describe my records": "describe_list", "how do I see the sales forecast": "forecast", "how do I find low margins": "margins", "how do I add a category": "category_add", "how do I record a purchase": "purchase", "how do I add an expense": "expense_add",
     "how do I receive payment from a customer": "payment", "return items from a sale": "return",
     "open assistant access": "/ai-access", "where are the settings": "/settings", "open staff": "/users",
 }
@@ -58,8 +58,18 @@ def sources() -> str:
     return html.unescape(text.replace("&apos;", "'"))
 
 
+def untranslated() -> list:
+    from .app_map import MARKS, TILES
+    from .roman_text import TEXT
+
+    said = [x for s in SCREENS for x in (s["what"], *s["controls"].values())]
+    said += [x for t in TASKS for x in (t["title"], *(step[1] for step in t["steps"]))]
+    said += [*GLOBAL.values(), *MARKS.values(), *TILES.values()]
+    return sorted({f"no Roman Urdu in roman_text.py for: {x}" for x in said if x not in TEXT})
+
+
 def problems() -> list:
-    found, code = [], sources()
+    found, code = untranslated(), sources()
     version = re.search(r'"version": "([\d.]+)"', (ROOT / "desktop-app/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))[1]
     if version != APP_VERSION:
         found.append(f"app_map.APP_VERSION is {APP_VERSION} but the app is {version}: review the map, then raise it.")

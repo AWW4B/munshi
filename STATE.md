@@ -1,6 +1,6 @@
 # Universal POS System: state
 
-Updated 2026-11-29. Branch `main`. **OpenAI calls used: 25 / 25.** Ask before any more calls to the real model.
+Updated 2026-12-01. Branch `main`. **OpenAI calls used: 25 of 35** (10 more allowed 2026-12-01 for the schema builder, none used). Ask before any more calls to the real model.
 Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING.md`.
 
 ## Start here (read this, not the whole project)
@@ -25,8 +25,8 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 |2 Desktop|Items 1, 3, 4, 5 released (0.2.0). Item 2 remainder committed 2026-11-29, released in 0.6.0|
 |3 Security|Audited and fixed 2026-11-29, released and deployed in 0.6.0; rest in `NOT_WORKING.md`|
 |4 Dashboards|Desktop, phone and platform done 2026-11-29, released and deployed in 0.6.0; owner web dashboards not started|
-|5 Analytics, schema, wizard|Not started|
-|6 Ledger OCR (optional), 7 WhatsApp|Not started|
+|5 Analytics, schema, wizard|Built and clicked through 2026-12-01, **not committed or released**; schema builder untried with the real model|
+|6 Ledger, 7 WhatsApp|Built and clicked through 2026-12-01, **not committed or released**; no handwriting reader, no real WhatsApp send|
 
 ## Done
 - Agent: closed tool list, confirm then operate on screen, app knowledge only from `app_map.py`, screen
@@ -60,14 +60,51 @@ one-time code from the Shop PC; browser and PC encrypt end to end (P-256 + AES-G
 stores account name, password hash and link. Limit to state plainly: it protects stored and logged data, not against
 a server that serves altered pages. Accounts go in the existing `dev_settings` table (no structure change).
 
-## Next (paused 2026-11-29 at the owner's weekly usage limit; resume on "continue")
-1. Priority 5, not started: A25 analytics, A17 setup wizard and tutorials, A19 schema builder.
-2. Owner web dashboards after the decision above. 3. Try the APK on a real phone.
+## Priority 5 (2026-12-01)
+- Decisions taken: weighted average cost, analytics for the Owner only, custom structure = own lists, defaults lead
+  7 / safety 3 / cover 14 days, history 8 weeks, low margin 10% (editable under Analytics, Rules).
+- Analytics `services/analytics.py` (standard library); snapshots in `analytics_forecasts` (migration 11, additive).
+  Measured here: 505 products and 20,000 sale lines, 3.6 s to compute with memory tracing on, 15 MB; 0.07 s stored.
+- Setup wizard `/setup` (shops with data are not asked), screen tips with Help button (dismissal kept on the
+  computer), described lists `schema_ai.py` (`/api/builder/propose`, `/apply`).
+- Checked: 18 analytics and 15 setup and builder rule checks; clicked in Edge: wizard, tips, analytics, phone advice,
+  describe, change and create with a local service and a stand-in model.
 
-Released 2026-11-29: 0.6.0 pushed, website and `cloud/` deployed (server backup `~/before-0.6.0.tar.gz`, service
-files), installer and APK in the downloads repository. Checked live: health, site, platform page, new route refuses
-without sign-in. Packaged server started and signed up a shop; **installer and 0.6.0 APK not installed or run**.
-APK build needs `ANDROID_HOME="X:/IDES/Andriod temp"` and `JAVA_HOME="C:/Users/allai/.jdks/jbr-21.0.11"`.
+## Priorities 6 and 7 (2026-12-01)
+- Paper ledger: `routers/ledger.py`, `services/ledger_read.py`; pictures in `<data>/ledger`; import writes udhaar
+  entries with the paper's date, no cash movement; once per customer, date, amount and type. Phone may only upload.
+- WhatsApp: `routers/whatsapp.py`, `services/whatsapp.py`; Meta Cloud API direct from the shop; token sealed with
+  Windows DPAPI; templates and statuses pending/sent/failed/unsure; assistant may not send. Migration 12.
+- Cost told to the owner: Meta bills the shop's account; about USD 0.015 per message in Pakistan as reported by news
+  sites for October 2026 on, not confirmed on Meta's rate card.
+- Checked: 31 rule checks with a stand-in for Meta; setup, send, refuse and retry, supplier order, ledger upload,
+  typing and import, phone upload clicked in Edge.
+
+## Web screens (2026-12-01, not committed or deployed)
+Website `/signin` leads to the platform dashboard (`/cloud/platform`, restyled, section links) and to the server
+console `/admin` (shops, AI agents, AI activity: account details and use only; no shop figures or question text).
+Fixed: the server administrator could not save settings (broke with the 2026-11-29 platform-data rule). Clicked in
+Edge against the server in shared mode and a local online service; live server untried.
+
+## Assistant language (2026-12-01, not committed or deployed)
+Owner's newer instruction replaces "reply in the user's language": replies in Roman Urdu unless the person chooses
+English (assistant, Voice, Written replies); speech stays Urdu, now asked in everyday words (`cloud/service.py`,
+needs deploying). Analytics confirmed: standard-library statistics, no model or network call.
+Checked: 168 assistant requests over every screen and job with no model; guides, confirm, page explanation and the
+English choice clicked in Edge. Unverified: real-model data answers in Roman Urdu; how the spoken Urdu sounds.
+
+## Release tool (2026-12-01, not committed)
+`tools/release.py`; `CHANGELOG.md`; website Download and Docs read `frontend/src/data/site.json` (guide generated from
+the app map). Checked: self-check, `plan`, site data and both pages. Never run for real: build to verify steps.
+
+## Next
+1. Real-model check of the schema builder: needs the owner's permission to approve a test shop on the live service
+   (blocked by the permission check). 2. Commit and release when asked. 3. Owner web dashboards after the decision
+   above. 4. Try the APK on a real phone. 
+
+Released 2026-11-29: 0.6.1 (website, `cloud/`, installer, APK) at https://munshipos.duckdns.org. Installer and APK
+not installed or run. APK build needs `ANDROID_HOME="X:/IDES/Andriod temp"` and
+`JAVA_HOME="C:/Users/allai/.jdks/jbr-21.0.11"`.
 
 ## Blocked / deadlines
 - `gpt-4o-mini-tts` stops 2027-01-06, `gpt-4o-mini` 2027-01-14, `gpt-4o-mini-transcribe` 2027-02-26. The OpenAI
@@ -75,6 +112,10 @@ APK build needs `ANDROID_HOME="X:/IDES/Andriod temp"` and `JAVA_HOME="C:/Users/a
 - The release APK is signed with this PC's development key; create a real signing key before a wider release.
 
 ## UNVERIFIED (reason: not available here, or no calls left)
+- WhatsApp with a real account (templates, language codes, API version v23.0); Tesseract reading; ledger photo from
+  the Android app.
+- Schema builder with the real model (quality, Urdu and Roman Urdu requests); analytics speed on a Core 2 Duo;
+  forecast usefulness on real shop data; averaging on a real shop's existing costs after upgrade.
 - Android on a real phone: QR scan with the camera, same Wi-Fi, mobile data, speech; result tables on the phone.
 - Windows firewall prompt; installer on another PC; minimum Windows version (1809+ is from component requirements).
 - Installed desktop app and installer with the 2026-11-29 changes; migration 10 on a real shop's database.

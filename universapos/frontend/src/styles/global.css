@@ -2190,6 +2190,20 @@ body.agent-guiding .dock-panel { visibility: hidden; }
 .cart-line__discount input { width: 76px; }
 .check-row { display: block; padding: 4px 0; }
 .export-link { margin: 0 8px 8px 0; }
+.signin-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+.signin-grid h2 { font-size: 18px; margin-top: 0; }
+.console-stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.screen-help { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px;
+  background: var(--surface, #fff); border: 1px solid var(--border, #e5dfc8); border-radius: 10px; }
+.screen-help p { margin: 0; min-width: 200px; }
+.wa-draft { margin: 10px 0; }
+.wa-draft input[type=tel] { display: block; margin: 4px 0 8px; }
+.ledger-image { display: block; max-width: 100%; max-height: 45vh; margin-bottom: 12px; border: 1px solid var(--border, #e5dfc8); border-radius: 8px; }
+.ledger-rows th, .ledger-rows td { padding: 8px 5px; vertical-align: top; }
+.ledger-rows input:not([type=checkbox]), .ledger-rows select { width: 100%; min-width: 74px; padding-left: 6px; padding-right: 4px; }
+.ledger-rows input[type=date] { min-width: 128px; }
+.ledger-rows td:last-child { min-width: 130px; }
+.ledger-rows .tag { display: block; width: fit-content; margin-bottom: 4px; border-radius: 6px; text-transform: none; white-space: normal; }
 /* room to scroll the last control clear of the floating assistant buttons */
 main { padding-bottom: 88px; }
 .voice-settings { display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 12px; margin-bottom: 8px; }
