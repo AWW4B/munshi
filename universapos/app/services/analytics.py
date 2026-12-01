@@ -8,7 +8,7 @@ import json
 import time
 from collections import defaultdict
 
-from ..db import get_setting, set_setting, shop_now
+from ..db import atomic, get_setting, set_setting, shop_now
 
 DEFAULTS = {"lead_days": 7, "safety_days": 3, "cover_days": 14, "min_weeks": 8, "low_margin": 10, "lead": {}}
 HISTORY_DAYS = 180
@@ -160,6 +160,7 @@ def version(conn, business: int) -> str:
     return f"{sales['m']}.{sales['c']}.{moves['x']}.{count['c']}.{settings(conn, business)['min_weeks']}"
 
 
+@atomic
 def forecasts(conn, business: int) -> dict:
     """Every active product's forecast. Stored per day with the data it came from; recomputed only when that changed."""
     today, mark = _day(shop_now()), version(conn, business)

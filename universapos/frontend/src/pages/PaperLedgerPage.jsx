@@ -22,7 +22,7 @@ export default function PaperLedgerPage() {
     for (const [i, file] of files.entries()) {
       setBusy(`Reading picture ${i + 1} of ${files.length}…`);
       try {
-        await endpoints.addLedgerPage(file);
+        await endpoints.addLedgerPage(await smaller(file));
       } catch (err) {
         toast.error(`${file.name}: ${err.message}`);
       }
@@ -44,7 +44,7 @@ export default function PaperLedgerPage() {
       <p className="muted">
         {data.reader
           ? `A reader on this computer (${data.reader.join(" and ")}) drafts the entries. It is made for print: expect mistakes on handwriting and check every line.`
-          : "No reader is installed on this computer, so you type the entries while looking at each picture. Pictures never leave this computer."}
+          : "No reader is installed on this computer: type the entries while looking at each picture, or open a page and press Read online (paid)."}
         {" "}A paired phone of the Owner can photograph pages too.
       </p>
       {busy && <p role="status">{busy}</p>}
@@ -65,6 +65,18 @@ export default function PaperLedgerPage() {
       )}
     </>
   );
+}
+
+// A phone photo is far larger than reading needs: smaller pictures take less disk and cost less to read online.
+async function smaller(file) {
+  const image = await createImageBitmap(file).catch(() => null);
+  if (!image || (file.size <= 1_500_000 && Math.max(image.width, image.height) <= 2200)) return file;
+  const scale = Math.min(1, 2200 / Math.max(image.width, image.height));
+  const canvas = Object.assign(document.createElement("canvas"),
+    { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+  return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
 }
 
 const BLANK = { date: "", name: "", customer_id: null, amount: "", type: "credit", note: "", checked: true };
@@ -99,6 +111,14 @@ function Review({ id, onBack }) {
     }
     setBusy(false);
   };
+  const readOnline = () => guard(async () => {
+    if (!(await confirm({ title: "Read this page online?", message: "The picture is sent to the paid online AI service, which does not keep it. Entries not yet imported are replaced by its drafts. Check every line.", confirmLabel: "Send and read" }))) return;
+    await endpoints.readLedgerOnline(id);
+    setEdits(null);
+    setPick({});
+    await page.refetch();
+    toast.success("Read online. Check every line against the picture.");
+  });
   const importPicked = () => guard(async () => {
     const chosen = rows.map((_, i) => i).filter((i) => pick[i]?.take);
     if (!chosen.length) throw new Error("Tick Import beside the entries you have checked.");
@@ -120,6 +140,7 @@ function Review({ id, onBack }) {
     <>
       <div className="page-head">
         <h2 className="grow">Check: {page.data.filename}</h2>
+        <Button variant="ghost" loading={busy} onClick={readOnline}>Read online</Button>
         <Button variant="ghost" onClick={onBack}>Back to pages</Button>
       </div>
       {page.data.message && <p role="status">{page.data.message}</p>}

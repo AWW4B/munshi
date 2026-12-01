@@ -3,6 +3,21 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+- The assistant explains every screen and common word (udhaar, shift, void, backup and more) in everyday language, and says what each job will change.
+- Returns: mark damaged goods so they do not go back into stock, or choose Return and exchange.
+- Voiding a sale records the money handed back, so the drawer count is right.
+- A customer can have a standing discount, applied on every sale to them. Products can have a description.
+- Product report: rank by revenue, quantity sold or profit. A cashier sees only the expenses they entered.
+- Owner web dashboard: turn it on under Manage, Business, and open your private link to see today's figures from anywhere. The shop computer must be on and online; the figures travel encrypted.
+- Paper ledger: Read online drafts the entries from a handwritten page with the paid online reader, only when you ask; you still check every line.
+- A new shop shows a recovery code: if the Business Owner forgets the password, the code sets a new one. An existing shop makes one under My password.
+- Everyone can change their own password (My password, bottom of the menu).
+- The shop's first account is now the Business Owner. It can add other Shop Owners; Shop Owners add managers and cashiers.
+- Sign-in no longer shows shop names or account details to someone who does not know the password.
+- Very long names and passwords, and oversized requests, are refused.
+- Several tills selling at the same moment no longer risk a "database is locked" error, and a change is saved completely or not at all.
+- The app starts a little faster, and free listening gives its memory back when unused.
+- The assistant answers sooner and costs less: a question asked before is answered without calling the online model (also offline), short follow-ups such as "aur kal?" work, and repeated speech is not made again.
 
 ## 0.7.1 - 2026-12-01
 - A phone paired while the computer was offline can later connect from other networks.

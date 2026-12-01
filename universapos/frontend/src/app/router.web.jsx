@@ -15,6 +15,7 @@ const DownloadPage = lazy(() => import("../pages/site/DownloadPage"));
 const DocsPage = lazy(() => import("../pages/site/DocsPage"));
 const SupportPage = lazy(() => import("../pages/site/SupportPage"));
 
+const OwnerPage = lazy(() => import("../pages/site/OwnerPage"));
 const SignInPage = lazy(() => import("../pages/site/SignInPage"));
 const SuperAdminPage = lazy(() => import("../pages/admin/SuperAdminPage"));
 const AdminAgentsPage = lazy(() => import("../pages/admin/AdminAgentsPage"));
@@ -43,6 +44,7 @@ export const router = createBrowserRouter([
   page("/guides", DocsPage),
   page("/support", SupportPage),
   page("/signin", SignInPage),
+  page("/owner", OwnerPage),
   { path: "/login", element: <Navigate to="/signin" replace /> },
   {
     path: "/admin",

@@ -4,7 +4,7 @@ No model is used, and only what the app rendered for this person is described.
 """
 import re
 
-from .app_map import GLOBAL, MARKS, TILES, screen, where
+from .app_map import ABOUT, GLOBAL, MARKS, TILES, screen, where
 
 _ASKS = re.compile(
     r"\b(?:what(?:'s| is| are| does)?|explain|meaning|mean|tell me about|samjha\w*|matlab)\b.*"
@@ -39,6 +39,8 @@ def explain(text: str, page: dict) -> dict:
         lines.append(f"A window called \"{_s(page['dialog'])}\" is open on the {name} screen.")
     elif not only_graphic:
         lines.append(f"This is {name}: {purpose}.")
+        if known:
+            lines.append(ABOUT[known["path"]])
 
     chart = page.get("chart") if isinstance(page.get("chart"), dict) else None
     if chart:

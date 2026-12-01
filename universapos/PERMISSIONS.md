@@ -2,7 +2,7 @@
 
 Read from the running server (2026-11-29): each request sent as a manager and as a cashier; "no" means refused.
 The Owner may use all of them. Platform accounts cannot sign in on a shop computer and see no shop data.
-Staff accounts: only the Owner creates, edits or switches off, and only managers and cashiers.
+The shop's first account is the Business Owner (it has every Owner permission). Staff accounts: the Business Owner creates, edits or switches off owners, managers and cashiers; an Owner only managers and cashiers; nobody changes someone at or above their own rank.
 A "yes" can still be limited inside the action (a cashier gives no discount and sees only their own shift).
 
 | Request | Manager | Cashier |
@@ -33,6 +33,9 @@ A "yes" can still be limited inside the action (a cashier gives no discount and 
 | `DELETE /api/phones/pairing/{pairing_id}` | no | no |
 | `GET /api/phones/pairing/{pairing_id}` | no | no |
 | `POST /api/phones/{device_id}/revoke` | no | no |
+| `DELETE /api/web-dashboard` | no | no |
+| `GET /api/web-dashboard` | no | no |
+| `POST /api/web-dashboard` | no | no |
 | `GET /api/mobile/summary` | yes | yes |
 | `GET /api/ai/team` | yes | no |
 | `POST /api/ai/team` | no | no |
@@ -74,6 +77,7 @@ A "yes" can still be limited inside the action (a cashier gives no discount and 
 | `GET /api/ledger/pages/{page_id}` | no | no |
 | `PUT /api/ledger/pages/{page_id}` | no | no |
 | `GET /api/ledger/pages/{page_id}/image` | no | no |
+| `POST /api/ledger/pages/{page_id}/read-online` | no | no |
 | `POST /api/ledger/pages/{page_id}/import` | no | no |
 | `GET /api/whatsapp/status` | yes | yes |
 | `GET /api/whatsapp/setup` | no | no |

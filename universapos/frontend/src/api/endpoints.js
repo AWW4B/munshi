@@ -8,7 +8,6 @@ import { api, buildQuery } from "./client";
 export const endpoints = {
   // ---- auth -------------------------------------------------------------
   me: () => api.get("/api/auth/me"),
-  authShops: () => api.get("/api/auth/shops"),
 
   // ---- settings / dashboard / search ------------------------------------
   getSettings: () => api.get("/api/settings"),
@@ -18,6 +17,10 @@ export const endpoints = {
   addLedgerPage: (file) => { const form = new FormData(); form.append("file", file); return api.post("/api/ledger/pages", form); },
   ledgerPage: (id) => api.get(`/api/ledger/pages/${id}`),
   saveLedgerPage: (id, rows) => api.put(`/api/ledger/pages/${id}`, { rows }),
+  webDashboard: () => api.get("/api/web-dashboard"),
+  webDashboardOn: () => api.post("/api/web-dashboard", {}),
+  webDashboardOff: () => api.delete("/api/web-dashboard"),
+  readLedgerOnline: (id) => api.post(`/api/ledger/pages/${id}/read-online`, {}),
   importLedgerPage: (id, body) => api.post(`/api/ledger/pages/${id}/import`, body),
   whatsappStatus: () => api.get("/api/whatsapp/status"),
   whatsappSetup: () => api.get("/api/whatsapp/setup"),

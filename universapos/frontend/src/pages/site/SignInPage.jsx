@@ -46,15 +46,16 @@ export default function SignInPage() {
           {error && <div className="error-banner" role="alert"><span>{error}</span></div>}
           <form onSubmit={submit}>
             <div className="field-group"><label htmlFor="signin-user">Administrator username</label>
-              <input id="signin-user" autoComplete="username" required value={form.username} onChange={set("username")} /></div>
+              <input id="signin-user" maxLength={64} autoComplete="username" required value={form.username} onChange={set("username")} /></div>
             <div className="field-group"><label htmlFor="signin-pass">Password</label>
-              <input id="signin-pass" type="password" autoComplete="current-password" required value={form.password} onChange={set("password")} /></div>
+              <input id="signin-pass" maxLength={128} type="password" autoComplete="current-password" required value={form.password} onChange={set("password")} /></div>
             <Button type="submit" loading={busy}>Sign in</Button>
           </form>
         </section>
         <section className="card" aria-label="Shop owners">
           <h2>Shop owners and staff</h2>
-          <p>Your shop runs on your own computer, and your records stay there. Use the desktop app, or pair a phone under Manage, Phones. A shop dashboard on this website is not available yet.</p>
+          <p>Your shop runs on your own computer, and your records stay there. Use the desktop app, or pair a phone under Manage, Phones. Owners can also see live figures here: turn on the web dashboard under Manage, Business.</p>
+          <a className="lp-btn lp-btn--navy" href="/owner">Open the owner dashboard</a>
           <a className="lp-btn lp-btn--ghost" href="/download">Get the app</a>
         </section>
       </div>

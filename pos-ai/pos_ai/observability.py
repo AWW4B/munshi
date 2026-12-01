@@ -57,22 +57,23 @@ def _append_jsonl(record: dict) -> None:
         print(f"WARNING: could not append AI analytics: {exc}", file=sys.stderr)
 
 
-def cost_for(model: str, tokens_in: int, tokens_out: int) -> float:
+def cost_for(model: str, tokens_in: int, tokens_out: int, cached_tokens: int = 0) -> float:
     pin, pout = MODEL_PRICES.get(model, DEFAULT_PRICE)
-    return round((tokens_in * pin + tokens_out * pout) / 1_000_000, 6)
+    # tokens served from the provider's cache are billed at about half price or less
+    return round(((tokens_in - cached_tokens / 2) * pin + tokens_out * pout) / 1_000_000, 6)
 
 
 def log_llm_call(stage: str, model: str, tokens_in: int, tokens_out: int,
                  latency_ms: int, kind: str = "chat", business_id: int | None = None,
-                 username: str | None = None, error: str | None = None) -> dict:
-    cost = cost_for(model, tokens_in, tokens_out)
+                 username: str | None = None, error: str | None = None, cached_tokens: int = 0) -> dict:
+    cost = cost_for(model, tokens_in, tokens_out, cached_tokens)
     record = {
         "ts": _now_iso(), "type": kind, "stage": stage, "model": model,
         "business_id": business_id, "username": username,
-        "tokens_in": tokens_in, "tokens_out": tokens_out,
+        "tokens_in": tokens_in, "tokens_out": tokens_out, "cached_tokens": cached_tokens,
         "cost_usd": cost, "latency_ms": latency_ms, "error": error,
     }
-    print(f"[LLM {stage}] tenant={business_id} {model} in={tokens_in} out={tokens_out} "
+    print(f"[LLM {stage}] tenant={business_id} {model} in={tokens_in} cached={cached_tokens} out={tokens_out} "
           f"cost=${cost:.6f} {latency_ms}ms" + (f" error={error}" if error else ""))
     with _lock:
         _totals["llm_calls"] += 1

@@ -50,7 +50,7 @@ export function ScreenHelp({ user, path, asked, onClose }) {
 
   return (
     <aside className="screen-help" aria-label="About this screen">
-      <p className="grow"><strong>{tip.name}:</strong> {tip.what}.</p>
+      <p className="grow"><strong>{tip.name}:</strong> {tip.about}</p>
       <Button size="sm" onClick={tour}>Show me</Button>
       <Button size="sm" variant="ghost" onClick={dismiss}>Got it</Button>
     </aside>

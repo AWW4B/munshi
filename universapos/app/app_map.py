@@ -40,7 +40,7 @@ SCREENS = (
       "sale|new sale|checkout|pos|counter|nayi sale|نئی فروخت|bill banana"),
     S("/sales", "Sell", "Past sales", ALL, "every receipt; click one to open it",
       {"Add payment": "receive money against a balance", "Print receipt": "print it", "Return items": "goods back",
-       "Record return": "save the return", "Cancel return": "stop", "Void sale": "cancel the sale, stock returns",
+       "Record return": "save the return", "Cancel return": "stop", "Return and exchange": "return, then sell what they take instead", "Void sale": "cancel the whole sale; stock and money go back",
        "Newer": "later page", "Older": "earlier page"},
       "sales|receipts|bills|past sales|sales history|فروخت|پلور"),
     S("/products", "Stock", "Products", ALL, "catalogue, prices, stock",
@@ -83,7 +83,7 @@ SCREENS = (
     S("/paper-ledger", "Customers", "Paper ledger", OWNER, "photos of old ledger books: check each line, then import into udhaar",
       {"Add pictures": "upload page photos", "Check": "open a page", "+ Add entry": "type another line",
        "Save corrections": "keep your changes", "Import ticked entries": "change what customers owe", "Delete": "drop a line",
-       "Back to pages": "list"}, "paper ledger|ledger photo|old khata|register|کھاتہ کی تصویر"),
+       "Back to pages": "list", "Read online": "send this picture to the paid reader for drafts"}, "paper ledger|ledger photo|old khata|register|کھاتہ کی تصویر"),
     S("/whatsapp", "Manage", "WhatsApp", OWNER, "connect your own WhatsApp Business account and see sent messages",
       {"Save WhatsApp setup": "connect", "Disconnect WhatsApp": "remove the token", "Retry sending": "try a failed message again"},
       "whatsapp|واٹس ایپ"),
@@ -100,7 +100,9 @@ SCREENS = (
       {"Show pairing code": "QR code for a phone", "Remove": "phone loses access", "Check again": "refresh",
        "Close": "end the code"}, "phones|mobile|phone|موبائل|فون"),
     S("/business", "Manage", "Business", OWNER, "shop name; businesses",
-      {"Save name": "rename the shop", "+ Add business": "online server only"}, "business"),
+      {"Save name": "rename the shop", "+ Add business": "online server only",
+       "Turn on web dashboard": "see your figures on the website", "Copy link": "copy your private link",
+       "New link": "older links stop working", "Turn off web dashboard": "stop all links"}, "business|web dashboard"),
     S("/backups", "Manage", "Backup & data", OWNER, "backups, restore, move to another computer",
       {"Create backup now": "save a copy now", "Restore": "replace data with this copy",
        "Download package (.zip)": "whole shop in one file", "Restore package…": "load such a file",
@@ -123,15 +125,18 @@ SCREENS = (
 GLOBAL = {"Help": "tips for this screen", "Show me": "point at each thing on this screen", "Got it": "close the tip",
           "Finish later": "leave setup for now", "Save and continue": "save this setup step", "Use the standard records": "no extra lists",
           "Make my own list now": "open Lists", "Send receipt on WhatsApp": "message the receipt", "Send reminder on WhatsApp": "remind them",
-          "Send statement on WhatsApp": "send their account", "WhatsApp order": "send the order to the supplier", "Send message": "send it now", "Finish setup": "setup is complete", "Speak": "talk to the assistant", "Ask assistant": "open or close the assistant", "Retry": "load again"}
+          "Send statement on WhatsApp": "send their account", "WhatsApp order": "send the order to the supplier", "Send message": "send it now", "Finish setup": "setup is complete", "Speak": "talk to the assistant", "My password": "change your own password or recovery code",
+          "Change password": "save the new password", "New recovery code": "make a new recovery code; the old one stops working",
+          "I have saved it": "the recovery code is written down", "Set new password": "set a new password using the recovery code",
+          "Back to sign in": "return to sign in", "Ask assistant": "open or close the assistant", "Retry": "load again"}
 
 # Words on coloured labels and figure boxes.
 MARKS = {
-    "completed": "paid in full", "partial": "partly paid; the rest is udhaar", "voided": "cancelled; stock went back",
+    "completed": "paid in full", "partial": "partly paid; the rest is udhaar", "voided": "cancelled; stock and money went back",
     "returned": "goods that came back", "ok": "stock above minimum", "low": "at or below minimum: reorder",
     "reversed": "cancelled by an opposite entry", "removed": "no longer has access",
     "access needed": "assistant not approved or not given to you", "waiting for approval": "asked, not decided",
-    "offline": "online service unreachable; selling works", "owner": "owns the shop", "manager": "manager account",
+    "offline": "online service unreachable; selling works", "owner": "owns the shop", "business owner": "first account of the shop; also adds other owners", "manager": "manager account",
     "cashier": "cashier account",
 }
 TILES = {
@@ -190,6 +195,21 @@ TASKS = (
        ("", "To stop a shop, press its On · switch off button.")], True, OWNER),
     T("request_access", "Ask for assistant approval", "/ai-access", r"(request|get|apply).*(access|approval)",
       [("Request access", "Press Request access, then wait for approval.")], True, OWNER),
+    T("web_dashboard", "See my shop on the web", "/business",
+      r"web dashboard|owner dashboard|(shop|figures|sales).*(web|online|website)|ghar se.*(dukan|sale)|(web|online) par.*(dukan|sale)",
+      [("Turn on web dashboard", "Press Turn on web dashboard."),
+       ("", "Open the link or scan the code on your phone. Keep it private.")], True, OWNER),
+    T("exchange", "Exchange goods", "/sales", r"exchange|tabdeel|badal kar|maal badal",
+      [("", "Open the sale."), ("Return items", "Press Return items and enter what came back."),
+       ("Return and exchange", "Press Return and exchange, then sell what they take instead.")], True, STAFF),
+    T("recovery_new", "Make a new recovery code", "/dashboard",
+      r"(new|make|create|get|naya|banao|banayein).*recovery code|recovery code.*(new|make|naya|banana)",
+      [("My password", "Press My password at the bottom of the menu."), ("css:#own-current", "Type your current password."),
+       ("New recovery code", "Press New recovery code.")], True, ("owner", "superadmin")),
+    T("own_password", "Change your own password", "/dashboard",
+      r"\b(my|own)\b.*password|(mera|apna).*password|password.*(mera|apna)|میرا پاس ورڈ|اپنا پاس ورڈ",
+      [("My password", "Press My password at the bottom of the menu."), ("css:#own-current", "Type your current password."),
+       ("css:#own-new", "Type the new password."), ("Change password", "Press Change password.")], True),
     T("password", "Change a password", "/users", r"password|پاس ورڈ",
       [("Edit", "Press Edit beside the person."), ("css:#user-password", "Type the new password."), ("Save", "Press Save.")],
       True, OWNER),
@@ -222,6 +242,9 @@ TASKS = (
     T("void", "Cancel (void) a sale", "/sales", r"(void|cancel|delete|remove).*(sale|receipt|bill)|(sale|bill|receipt).*(cancel|khatam)|بل.*(منسوخ|ختم)",
       [("css:input[type=search]", "Find the receipt."), ("css:tbody tr", "Click the sale."),
        ("Void sale", "Press Void sale and confirm. Stock goes back.")], True, STAFF),
+    T("damaged_return", "Take back damaged goods", "/sales", r"damage|damaged|kharab (maal|cheez)|(maal|cheez).*kharab|tooti hui|خراب مال",
+      [("css:tbody tr", "Click the sale."), ("Return items", "Press Return items and type how many came back."),
+       ("css:.check-row input", "Tick that the goods are damaged."), ("Record return", "Press Record return and confirm.")], True, STAFF),
     T("return", "Return goods or refund", "/sales", r"\b(return|refund|exchange)\b|wapsi|واپسی",
       [("css:tbody tr", "Click the sale."), ("Return items", "Press Return items."), ("css:input[type=number]", "Type how many came back."),
        ("Record return", "Press Record return and confirm.")], True, STAFF),
@@ -263,8 +286,12 @@ TASKS = (
     T("describe_list", "Describe your records and get lists suggested", "/builder", r"list.*(mashwara|bata)|(describe|design|suggest).*(list|records|table|database)",
       [("Describe it to the assistant", "Press Describe it to the assistant."), ("css:#describe-words", "Say what you want to keep."),
        ("Suggest lists", "Press Suggest lists, check it, then press Create these lists.")], True, OWNER),
+    T("read_online", "Read a ledger photo with the online reader", "/paper-ledger", r"read online|online reader|(photo|tasveer).*(online|parh)",
+      [("Check", "Press Check beside the page."), ("Read online", "Press Read online, then Send and read."),
+       ("", "Compare every line with the picture before importing.")], True, OWNER),
     T("paper_import", "Import an old paper ledger", "/paper-ledger", r"(purani|puranay|purana) (khata|khatay|ledger|register)|(paper|old|photo|scan|picture).*(ledger|khata|register|udhaar)|ledger.*(photo|scan|import)",
       [("css:main label.btn", "Add a clear photo of a page."), ("Check", "Press Check, correct every line against the picture."),
+       ("", "Read online sends the picture to the paid reader if you want drafts."),
        ("", "Tick the lines you checked and press Import ticked entries.")], True, OWNER),
     T("whatsapp_setup", "Set up WhatsApp", "/whatsapp", r"whatsapp.*(lagay|lagaein|jorein)|(set ?up|connect|configure|enable).*whatsapp|whatsapp.*(set ?up|connect|lagana)",
       [("css:#wa-phone_number_id", "Follow the three steps, then paste the Phone number ID and token."), ("Save WhatsApp setup", "Press Save WhatsApp setup.")], True, OWNER),
@@ -278,6 +305,10 @@ TASKS = (
       [("css:.product-tile", "Tap the products."), ("css:select[aria-label=Customer]", "Choose the customer (needed for udhaar)."),
        ("Charge", "Press Charge."), ("All on udhaar", "Press All on udhaar, or type the part paid and tick add the balance to udhaar."),
        ("Complete sale", "Press Complete sale.")]),
+    T("customer_discount", "Give a customer their own discount", "/customers",
+      r"(customer|gahak).*(discount|riayat)|(discount|riayat).*(customer|gahak)|standing discount|permanent discount",
+      [("css:input[aria-label^=Search]", "Search the customer."), ("Edit", "Press Edit."),
+       ("css:[role=dialog] input", "Type Discount % on every sale."), ("Save", "Press Save.")], False, STAFF),
     T("discount", "Give a discount", "/pos", r"discount|riayat|رعایت",
       [("css:[aria-label=Discount]", "Type the discount on the whole sale; for one product use Off this line under it."),
        ("Charge", "Press Charge.")], False, STAFF),
@@ -309,6 +340,9 @@ TASKS = (
       [("+ Add", "Press + Add."), ("css:[role=dialog] input", "Type name and phone."), ("Save", "Press Save.")]),
     T("supplier_add", "Add a supplier", "/suppliers", r"(add|create|new|register).*supplier",
       [("+ Add", "Press + Add."), ("css:[role=dialog] input", "Type name and phone."), ("Save", "Press Save.")], False, STAFF),
+    T("rank_products", "See your best selling products", "/reports",
+      r"(best|top)[ -]?(selling|seller)|rank products|most sold|sab se zyada bik",
+      [("Top products", "Press Top products."), ("css:#product-sort", "Under Rank by choose revenue, quantity or profit.")], False, STAFF),
     T("profit", "See profit and sales totals", "/reports", r"profit|munafa|report|منافع|رپورٹ",
       [("css:input[type=date]", "Choose the dates."), ("Summary", "Press Summary.")], False, STAFF),
     T("list_add", "Create your own list", "/builder", r"(create|make|new|add).*(list|table)",
@@ -316,6 +350,191 @@ TASKS = (
     T("voice", "Choose how the assistant listens and speaks", "/ai", r"(voice|listen|speak|awaz|آواز).*(setting|change|choose|badal)|offline voice|change voice",
       [("Voice", "Press Voice and choose for listening and for speaking.")]),
 )
+
+
+# Each screen in everyday words, for someone who has never used such an app.
+ABOUT = {
+    '/dashboard':
+        'This is the first page. It shows today at a glance: how much you sold, what is running out and, for the owner, profit, cash in the drawers and money owed.',
+    '/ai':
+        'Here you talk to your helper. Type or speak what you want in your own words. It answers questions, opens pages and prepares work, and it changes nothing until you press Confirm.',
+    '/ai-access':
+        'This page decides who may use the helper. The owner first asks for approval, then gives it to staff one by one. A second shop can also be joined here.',
+    '/pos':
+        'This is where you sell. Tap the things the customer is buying, press Charge, enter the money received, and the sale is saved. Stock goes down by itself.',
+    '/sales':
+        'Every bill you made is kept here. Open one to print it again, take goods back, receive the rest of the money, or cancel a wrong sale.',
+    '/products':
+        'The list of everything you sell, with its price, cost and how many are left. Add new things here and change prices here.',
+    '/stock':
+        'Use this when the shelf and the computer do not match, for example after counting, damage or loss. Write how many to add or remove, and why.',
+    '/categories':
+        'Groups such as Drinks or Biscuits, so that products are easier to find.',
+    '/orders':
+        'A list of what you have asked a supplier to send. Nothing is added to stock until you press Receive when the goods arrive.',
+    '/purchases':
+        'Goods you have bought. Saving a purchase adds them to stock, and whatever you did not pay is written as money you owe the supplier.',
+    '/suppliers':
+        'The people you buy from. Their Ledger shows how much you owe each one and lets you record money you paid.',
+    '/customers':
+        'Your regular customers and their udhaar. Open Ledger to see what someone owes and to record money they pay.',
+    '/expenses':
+        'Money spent to run the shop, like rent, electricity or tea. These are taken out when profit is worked out. A wrong entry is corrected, never rubbed out.',
+    '/cash':
+        'Your cash box for the day. Count the money when you start, note any cash you put in or take out, and count again when you finish. The app shows if money is short or extra.',
+    '/income':
+        'Money that came in without selling anything, like rent from a shelf or a commission.',
+    '/reports':
+        'Totals for any dates you choose: sales, profit, best selling things, who owes you, spending, and money in and out.',
+    '/paper-ledger':
+        'Moves your old udhaar notebook into the app. Take a photo of a page, check every line yourself, then import it. Read online can draft the lines for a fee; you must still check them.',
+    '/whatsapp':
+        "Connect your shop's own WhatsApp Business account to send bills, reminders and orders. Meta charges your account for messages. Nothing is sent unless you press send.",
+    '/analytics':
+        'Advice worked out from your own records: what to buy again, what may sell in the coming days, and which things earn too little. It only suggests; it orders nothing.',
+    '/settings':
+        "The shop's name, currency, tax, the words printed on the receipt, and which ways of payment you accept.",
+    '/users':
+        'Give each worker their own sign-in. The Business Owner can add Shop Owners, Managers and Cashiers. A Shop Owner can add Managers and Cashiers. Cashiers see and do the least.',
+    '/phones':
+        'Connect an Android phone to the shop. Show the code here and scan it with the phone. Remove a phone at once if it is lost.',
+    '/business':
+        "The shop's name and the web dashboard. The dashboard gives you a private link that shows today's figures on your phone from anywhere, while the shop computer is on and online.",
+    '/backups':
+        'Safe copies of all your shop data. Make a backup and keep one on a USB or another place. This page also moves the shop to a new computer and exports records to a spreadsheet.',
+    '/builder':
+        'Make your own lists for anything else you need to note, such as repairs or deliveries, with the columns you choose.',
+    '/recycle':
+        'Things you removed wait here. Restore brings one back.',
+    '/audit':
+        'A diary of who changed what and when. It cannot be edited.',
+    '/external':
+        "Meant for reading another sales system's database. It does not work in the desktop app yet.",
+}
+
+# Words people ask the meaning of: key -> (what they may call it, separated by |, and the answer).
+CONCEPTS = {
+    'udhaar': ('udhaar|udhar|credit|credit sale|ادھار',
+        'Udhaar means the customer takes goods now and pays later. Choose the customer, then charge; what is not paid is added to what they owe.'),
+    'credit_limit': ('credit limit|udhaar limit|udhaar ki limit',
+        'A credit limit is the most udhaar one customer may owe. 0 means no limit. A manager or an owner sets it.'),
+    'discount': ('discount|riayat|رعایت',
+        "A discount is money taken off the price. A manager or an owner can give it on a sale. A customer may also have their own discount, which any cashier's sale applies by itself."),
+    'shift': ('shift|cash drawer|drawer|galla|گلہ',
+        'A shift is your turn at the cash box. You open it by counting the starting cash and close it by counting again. The app compares your count with what should be there.'),
+    'cost_price': ('cost price|cost|lagat|khareed qeemat',
+        'Cost price is what you paid for one piece. Profit is worked out from it, so keep it correct.'),
+    'sale_price': ('sale price|selling price|bechne ki qeemat',
+        'Sale price is what the customer pays for one piece, before tax.'),
+    'low_stock': ('low stock alert|minimum stock|low stock alert at',
+        'Low stock alert is the number at which the app warns you to buy more.'),
+    'barcode': ('barcode|sku',
+        'A barcode is the printed lines on a packet. Scan it on New sale and the product is found. SKU is your own short code for a product.'),
+    'void': ('void|void sale|cancel sale',
+        'Void cancels a whole wrong sale. The goods go back into stock and the money is recorded as given back. Only a manager or an owner can do it, and it cannot be undone.'),
+    'return': ('return|refund|wapsi|واپسی',
+        'A return takes back some or all goods of a sale. Udhaar is reduced first and the rest is given back as money. Mark damaged goods so they do not return to stock.'),
+    'exchange': ('exchange|tabdeeli',
+        'An exchange means the customer brings something back and takes something else. Record the return with Return and exchange, then make a new sale.'),
+    'held': ('held sale|hold sale|held sales',
+        'Hold sale keeps a half done bill aside so you can serve the next person. Bring it back from Held sales.'),
+    'purchase_order': ('purchase order|order',
+        'A purchase order is a note of what you asked a supplier for. It changes no stock until the goods are received.'),
+    'margin': ('margin|margins',
+        'Margin is how much you earn on a product: the selling price minus the cost, as a share of the price.'),
+    'forecast': ('forecast|prediction',
+        'A forecast is a careful guess of future sales, made from your past sales. It can be wrong, especially with little history.'),
+    'backup': ('backup|back up|بیک اپ',
+        'A backup is a saved copy of your shop data. If the computer breaks, a copy kept elsewhere brings your shop back.'),
+    'restore': ('restore',
+        "Restore replaces today's data with an older copy. Today's data is saved first."),
+    'archive': ('archive|recycle bin',
+        'Archive removes something from your lists without destroying it. It can be brought back from the Recycle bin.'),
+    'recovery_code': ('recovery code|forgot password|password bhool gaya|bhool gaya password',
+        'The recovery code is a spare key for the Business Owner. If you forget your password, press Forgot password on the sign-in page and enter it. Make a new one under My password. Staff ask an owner for a new password.'),
+    'business_owner': ('business owner|shop owner|owner|roles|role',
+        'The Business Owner is the first account and can do everything, including adding other owners. A Shop Owner runs the shop and adds staff. A Manager handles stock, returns and reports. A Cashier sells.'),
+    'web_dashboard': ('web dashboard|owner dashboard|dashboard link',
+        "The web dashboard shows your shop's figures on another phone or computer through a private link. Turn it on under Manage, Business. Anyone with the link can see them, so make a New link if it leaks."),
+    'offline': ('offline|internet|without internet',
+        "Selling, stock, udhaar, reports and backups work without internet. The helper's harder questions, online reading, WhatsApp, the web dashboard and phones away from the shop need internet."),
+    'assistant': ('assistant|helper|ai',
+        'The assistant is your helper inside the app. It answers about your shop, shows which button to press, and prepares work that you confirm. It never deletes or changes money settings by itself.'),
+}
+
+# What each job changes, said after its steps.
+NOTES = {
+    'supplier_pay': 'This lowers what you owe that supplier.',
+    'purchase_return': 'The goods leave your stock and what you owe the supplier is adjusted.',
+    'order_cancel': 'You stop waiting for these goods. Stock does not change.',
+    'cash_move': 'This keeps your drawer count right.',
+    'shift_close': 'The app tells you if cash is short or extra.',
+    'shift_open': "The amount you type is where today's cash count starts.",
+    'income_fix': 'The wrong entry stays visible with an opposite one beside it.',
+    'income_add': 'It is added to profit and cash, not to sales.',
+    'pay_methods': 'Only the ticked ways are offered when taking money.',
+    'credit_limit': 'A sale that goes past this needs a manager or an owner.',
+    'access': 'The person can then use, or no longer use, the assistant.',
+    'shop_join': 'Both shops then share one approval for the assistant. Each keeps its own records.',
+    'request_access': 'Approval is given online; until then typed commands the app understands still work.',
+    'web_dashboard': 'You only see figures there; nothing can be changed from the web.',
+    'exchange': 'The return and the new sale are two separate bills.',
+    'own_password': 'You stay signed in here; other devices using your sign-in are signed out.',
+    'password': 'Give the person the new password privately.',
+    'user_off': 'A switched off account cannot sign in; its old records stay.',
+    'user_add': 'The person signs in with this name and password.',
+    'phone_pair': 'The phone then works as the person you chose, with only their permissions.',
+    'phone_remove': 'That phone stops working with your shop at once.',
+    'restore': 'Sales made after that copy will not be in it.',
+    'erase': 'Removed items can be brought back; a full wipe is not offered.',
+    'export': 'The file opens in Excel or similar. It does not replace a backup.',
+    'backup': 'Keep a copy away from this computer, for example on a USB.',
+    'move_pc': 'Do the last sale before making the package, so nothing is missed.',
+    'demo': 'These are practice records, only for an empty shop.',
+    'void': 'Stock goes back and the money is recorded as returned. It cannot be undone.',
+    'return': 'Udhaar is reduced first; the rest is money back to the customer.',
+    'damaged_return': 'The money is returned but the goods are not added back to stock.',
+    'expense_fix': 'The old entry stays visible, so the history is honest.',
+    'archive_product': "Old bills keep the product's name.",
+    'archive_person': 'Their old bills and balance history stay.',
+    'recycle': 'It returns to its list as it was.',
+    'list_remove': 'Archived lists are cleared after some days, so restore soon if it was a mistake.',
+    'settings': 'The new values show on new receipts.',
+    'hold': 'A held sale takes no stock until it is completed.',
+    'split': 'The amounts together must cover the bill, or the rest goes to udhaar.',
+    'cashflow': 'This is money that moved, which can differ from sales when udhaar is used.',
+    'order_receive': 'Now the goods are added to stock and the amount to what you owe.',
+    'order_add': 'Nothing is bought or sent by itself; it is your note of the order.',
+    'restock': 'These are suggestions; you decide what to order.',
+    'forecast': 'Treat it as a guess, not a promise.',
+    'margins': 'A product below cost loses money on every sale.',
+    'describe_list': 'Nothing is created until you approve the suggestion.',
+    'paper_import': 'Only the lines you tick change what customers owe.',
+    'whatsapp_setup': 'The token is a secret key: paste it only here.',
+    'whatsapp_send': 'The customer receives it from your business number.',
+    'setup': 'You can finish it later; selling works meanwhile.',
+    'category_add': 'You can then choose it on a product.',
+    'udhaar': "The unpaid amount is added to that customer's balance.",
+    'discount': "Only a manager or an owner can type a discount; a customer's own discount applies by itself.",
+    'payment': 'Their udhaar goes down, oldest bills first.',
+    'owes': 'These are bills not yet fully paid.',
+    'print': 'Printing again does not make a new sale.',
+    'sale': 'Stock goes down and the money is added to your drawer.',
+    'product_add': 'It then appears on New sale.',
+    'price': 'The new price is used from the next sale; old bills do not change.',
+    'stock': 'The reason is kept in the history.',
+    'purchase': 'Stock goes up and the cost price is updated by averaging.',
+    'expense_add': 'It is taken out of profit and, if paid in cash, out of the drawer.',
+    'customer_add': 'You need a customer to give udhaar.',
+    'supplier_add': 'You can then record purchases and what you owe them.',
+    'profit': 'Profit is sales minus the cost of goods and expenses, plus other income.',
+    'list_add': 'Your list appears in the menu under Your lists.',
+    'voice': 'This changes only how you hear and speak to it.',
+    'recovery_new': 'Only the Business Owner has this button. Write the code on paper; the old one stops working.',
+    'customer_discount': 'It applies on every new sale to that customer.',
+    'read_online': 'This is paid, sends only that picture, and every line still needs your check.',
+    'rank_products': 'Rank by changes only the order of the list.',
+}
 
 
 def screen(path: str):

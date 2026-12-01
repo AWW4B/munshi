@@ -5,7 +5,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 
 ## Start here (read this, not the whole project)
 - Rules in force beyond `TASKS.md`: commit or push only when the owner asks; use Ponytail; keep this file short.
-- Server `universapos/app/`: routes in `routers/`, rules in `services/`, schema and migrations `db.py` (latest 10),
+- Server `universapos/app/`: routes in `routers/`, rules in `services/`, schema and migrations `db.py` (latest 14),
   sign-in and sessions `security.py`, gates `routers/deps.py`, assistant `agent_*.py` + `app_map.py`, phones
   `phones.py`, request guards `main.py`. Screens `universapos/frontend/src/` (`pages/`, `api/endpoints.js`,
   `app/router.desktop.jsx`, menu in `components/layout/AppLayout.jsx`). Online service `cloud/service.py`.
@@ -24,7 +24,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 |1 Agent|Built and released (0.3.0 to 0.5.0); gaps in `NOT_WORKING.md`|
 |2 Desktop|Items 1, 3, 4, 5 released (0.2.0). Item 2 remainder committed 2026-11-29, released in 0.6.0|
 |3 Security|Audited and fixed 2026-11-29, released and deployed in 0.6.0; rest in `NOT_WORKING.md`|
-|4 Dashboards|Desktop, phone and platform done 2026-11-29, released and deployed in 0.6.0; owner web dashboards not started|
+|4 Dashboards|Desktop, phone and platform released in 0.6.0; read-only owner web dashboard built 2026-12-01, unreleased|
 |5 Analytics, schema, wizard|Built and clicked through 2026-12-01, released in 0.7.0; schema builder untried with the real model|
 |6 Ledger, 7 WhatsApp|Built and clicked through 2026-12-01, released in 0.7.0; no handwriting reader, no real WhatsApp send|
 
@@ -52,13 +52,6 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
   role (`/cloud/v1/platform/dashboard`; testers limited to assigned shops, dev_settings `upos_tester:<id>`).
 - Checked: each role clicked on desktop, phone screen (375 px, in Edge) and platform page with a local online
   service and a fake model provider.
-
-## Decision needed: owner web dashboards
-The tasks want live shop figures on the web, but A5 wants the relay unable to read them, while the page that
-would decrypt them is served by that same server. Proposed: owner account made on the website and linked with a
-one-time code from the Shop PC; browser and PC encrypt end to end (P-256 + AES-GCM), the server only forwards and
-stores account name, password hash and link. Limit to state plainly: it protects stored and logged data, not against
-a server that serves altered pages. Accounts go in the existing `dev_settings` table (no structure change).
 
 ## Priority 5 (2026-12-01)
 - Decisions taken: weighted average cost, analytics for the Owner only, custom structure = own lists, defaults lead
@@ -107,10 +100,37 @@ Fix: a computer that paired a phone while offline now registers with the online 
 registration, other network through relay, relay down message, back offline: all passed. Real phone, real Wi-Fi,
 mobile data and the Windows firewall are untested.
 
+## Hardening and agent work (2026-12-01, `TASKS_2.md`). Uncommitted, not released, not deployed.
+- Limits: username 64, password 128, request bodies 1 MB (sign-in 8 KB, online service 16 KB). Strangers get no
+  shop names, API description or account state.
+- Coded paths: screens ask `/q/<12 characters>/…` (`app/pathcodes.py`, `vite.config.js`); plain paths still work.
+- Roles: `business_owner` above `owner`; the earliest owner of each shop is promoted at start (undo: set back to
+  `owner`). `role_of()` answers "owner" for both, `rank_of()` the real rank.
+- Recovery code (hash only, settings key `owner_recovery_token`), own password, `/api/auth/recover`.
+- Assistant: `agent_memory.py` (migration 13) keeps each answered question's query (asked again = no model call,
+  works offline) and recent turns for "aur kal?" follow-ups; plain figure questions skip the intent call; fixed part
+  of prompts first, `prompt_cache_key`, cached tokens logged and priced; kept connections (shop and online service);
+  speech cached in memory (6 MB); approval checked in the background. Based on arXiv 2601.06007 (cache: fixed content
+  first, dynamic last) and 2611.12122 (fewer calls, smaller context).
+- Transactions: `db.tx` starts `BEGIN IMMEDIATE`; `@atomic` on multi-write routes. 200 sales from 24 tills at once:
+  150 saved, 50 refused for stock, no errors, 4.9 s here.
+- Memory and start: server 59 MB private here after that load; a startup password hash removed (about 0.4 s);
+  free-listening model released after 15 idle minutes.
+- Owner web dashboard: `web_dashboard.py`, `/api/web-dashboard`, online `/cloud/v1/owner/{shop}`, website `/owner`.
+- Online ledger reader: `/api/ledger/pages/{id}/read-online`, model `gpt-4.1-mini` (falls back to `gpt-4o-mini`).
+- Smaller: void records money handed back and voids its returns; damaged returns; return and exchange; product
+  description and customer discount (migration 14); product ranking; cashier sees own expenses.
+- Release needs the website, the online service (`cloud/`) and the desktop app together: an older app does not
+  answer the web dashboard, an older service refuses the picture reader.
+- Checked (scratchpad scripts, all passed, one known false positive in `urdu_check`): permissions, isolation, roles,
+  coded paths, memory (stand-in model), recovery, online reader (local service, stand-in provider), concurrency,
+  money, restore, analytics, schema, ledger and WhatsApp; clicked in Edge: recovery code, passwords, web dashboard
+  at 390 px, coded-path screens, discount, damaged return and exchange, ranking, roles.
+
 ## Next
-1. Install 0.7.0 and try it on a real shop and phone. 2. Real-model check of the schema builder and Roman Urdu data
-answers (needs permission to approve a test shop on the live service). 3. Owner web dashboards after the decision
-above. 4. WhatsApp with a real account.
+1. Owner: say when to commit and release (website, online service and desktop together).
+2. Real-model checks (schema builder, Roman Urdu data answers, cache hit rate, ledger handwriting): need permission
+for a test shop on the live service and more calls. 3. Real shop, real phone, real WhatsApp account.
 
 ## Blocked / deadlines
 - `gpt-4o-mini-tts` stops 2027-01-06, `gpt-4o-mini` 2027-01-14, `gpt-4o-mini-transcribe` 2027-02-26. The OpenAI
@@ -125,6 +145,8 @@ above. 4. WhatsApp with a real account.
 - Android on a real phone: QR scan with the camera, same Wi-Fi, mobile data, speech; result tables on the phone.
 - Windows firewall prompt; installer on another PC; minimum Windows version (1809+ is from component requirements).
 - Installed desktop app and installer with the 2026-11-29 changes; migration 10 on a real shop's database.
+- The web dashboard through the live server; `gpt-4.1-mini` allowed for this OpenAI project; whether the model
+  service accepts `prompt_cache_key` through the proxy (standard parameter, not sent to the real service yet).
 - Core 2 Duo / 2 GB speed (measured here: server 49 MB, app with web view 368 MB, online service 50 MB).
 - Unplugged-network run; printing on paper; platform sign-in on the live server.
 - Real microphone with the current speech setup; spoken Urdu numbers; Punjabi and Pashto speech and wording;
@@ -138,8 +160,7 @@ above. 4. WhatsApp with a real account.
 1. "Money → Sales", the "Data" tab and "Developer Console" are names from the earlier project. Taken as: Sales
    page; Manage, Backup & data; platform AI log.
 2. Public forms cannot be reached from outside once data is local; they need the relay.
-3. "Only below your own rank" leaves no one able to manage the shop's single Owner; a forgotten Owner password
-   has no recovery in the app. Proposed: a recovery code printed at shop creation.
+3. Settled 2026-12-01: Business Owner rank and a recovery code at shop creation.
 4. Existing online shops move to a PC by package download and restore (fresh-PC restore unverified).
 5. Anyone can register a shop computer online (rate limited). It gets nothing until approved.
 6. The assistant may not change money outside a confirmed list; new money screens are show-only for it.

@@ -7,7 +7,7 @@ customers_router = entity_router(
     "customers", "customers",
     search_cols=["name", "phone", "email", "tax_number"],
     writable_cols=["name", "phone", "email", "address", "tax_number",
-                   "balance", "credit_limit"])
+                   "balance", "credit_limit", "discount_percent"])
 suppliers_router = entity_router(
     "suppliers", "suppliers",
     search_cols=["name", "phone", "email"],

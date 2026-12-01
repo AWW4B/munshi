@@ -10,6 +10,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Iterable
+from functools import lru_cache
 
 from . import config, executor, language, observability, retriever, schema_kb, tenant, validator
 
@@ -21,9 +22,15 @@ def _client(api_key: str | None = None, base_url: str | None = None):
     key = config.OPENAI_API_KEY if api_key is None else api_key
     if not key:
         raise RuntimeError("OPENAI_API_KEY is not set. Export it or pass it from the integration.")
+    return _kept_client(key, config.OPENAI_BASE_URL if base_url is None else base_url)
+
+
+@lru_cache(maxsize=4)
+def _kept_client(key: str, base_url: str | None):
+    """Kept between requests so each call reuses the open connection instead of a new TLS handshake."""
     from openai import OpenAI
 
-    return OpenAI(api_key=key, base_url=config.OPENAI_BASE_URL if base_url is None else base_url)
+    return OpenAI(api_key=key, base_url=base_url, timeout=90, max_retries=1)
 
 
 def database_fingerprint(conn, db_path: str) -> tuple:
@@ -61,15 +68,18 @@ def _docs(conn, fingerprint: tuple):
 def llm(messages: list[dict], json_mode: bool = False, temperature: float = 0.0,
         stage: str = "call", track: list | None = None, *, api_key: str | None = None,
         base_url: str | None = None, model: str | None = None,
-        business_id: int | None = None, username: str | None = None) -> str:
+        business_id: int | None = None, username: str | None = None, timeout: float | None = None) -> str:
     """One tracked call using only request-scoped key/model/base URL settings."""
     selected_model = model or config.OPENAI_MODEL
     kwargs = {"model": selected_model, "messages": messages, "temperature": temperature}
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
+    if selected_model.startswith("gpt"):
+        # requests that share a long beginning go to the same provider cache
+        kwargs["extra_body"] = {"prompt_cache_key": f"upos-{stage.split('#')[0]}"}
     t0 = time.time()
     try:
-        res = _client(api_key, base_url).chat.completions.create(**kwargs)
+        res = _client(api_key, base_url).with_options(timeout=timeout or config.LLM_TIMEOUT_S).chat.completions.create(**kwargs)
     except Exception as exc:
         record = observability.log_llm_call(
             stage=stage, model=selected_model, tokens_in=0, tokens_out=0,
@@ -86,6 +96,7 @@ def llm(messages: list[dict], json_mode: bool = False, temperature: float = 0.0,
         tokens_in=getattr(usage, "prompt_tokens", 0) or 0,
         tokens_out=getattr(usage, "completion_tokens", 0) or 0,
         latency_ms=latency_ms, business_id=business_id, username=username,
+        cached_tokens=getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0,
     )
     if track is not None:
         track.append(record)
@@ -112,15 +123,10 @@ def _system_prompt(schema_block: str, biz: dict) -> str:
         "Every exposed table name is already a tenant-scoped TEMP view. Do not add or remove "
         "tenant predicates to bypass it, never use main.<table>, and never query another business."
     )
+    # The unchanging part comes first and what differs per shop and day comes last: providers cache a
+    # request's beginning, which costs less and answers sooner.
     return f"""You are a senior SQLite data analyst for a multi-tenant point-of-sale (POS) system.
 The user may ask in English, Urdu script (اردو) or Roman Urdu. Use the glossary to understand Urdu terms.
-
-EXACT DATES: {_date_block()}
-
-{scope}
-
-APPROVED SCHEMA (these are the ONLY tenant-scoped views/columns that exist — never invent names):
-{schema_block}
 
 URDU / ROMAN-URDU GLOSSARY (term = english meaning):
 {language.glossary_block()}
@@ -136,7 +142,14 @@ RULES:
 8. If the question cannot be answered, reply {{"sql": null, "reason": "why"}} in English.
 
 OUTPUT: JSON only — {{"sql": "<one sqlite SELECT>", "label": "<short title of the result, in English, no numbers>", "money": ["<result column names that are amounts of money, never counts or quantities>"]}}
-or {{"sql": null, "reason": "<why>"}}."""
+or {{"sql": null, "reason": "<why>"}}.
+
+APPROVED SCHEMA (these are the ONLY tenant-scoped views/columns that exist — never invent names):
+{schema_block}
+
+{scope}
+
+EXACT DATES: {_date_block()}"""
 
 
 # The model never words or computes a figure: results are shown by this code.
@@ -186,13 +199,14 @@ def ask(question: str, business_id: int | None = None,
         username: str | None = None, *, db_path: str | None = None,
         api_key: str | None = None, base_url: str | None = None,
         model: str | None = None, allowed_tables: Iterable[str] | None = None,
-        currency: str = "", answer_lang: str = "en") -> dict:
+        currency: str = "", answer_lang: str = "en", plan: dict | None = None) -> dict:
     """Run one isolated request.
 
     Integrations should pass session-derived business_id/username plus their
     current DB path/key.  allowed_tables optionally narrows retrieval and the
     physical authorizer for role permissions; denied system tables cannot be
-    re-enabled by it.
+    re-enabled by it.  plan is the "plan" of an earlier answer to the same
+    question: its query is checked and run again with no model call.
     """
     if not question or not question.strip():
         raise ValueError("Empty question.")
@@ -254,7 +268,7 @@ def ask(question: str, business_id: int | None = None,
 
         cols, rows = [], []
         for attempt in range(2):
-            out = json.loads(llm(
+            out = plan or json.loads(llm(
                 msgs, json_mode=True, stage=f"sql-gen#{attempt + 1}", track=track,
                 api_key=api_key, base_url=base_url, model=model,
                 business_id=business_id, username=username,
@@ -273,7 +287,7 @@ def ask(question: str, business_id: int | None = None,
                 cols, rows = executor.execute(conn, sql, allowed)
                 break
             except Exception as exc:  # one bounded retry with a sanitized SQL error
-                if attempt == 1:
+                if plan or attempt == 1:
                     raise
                 msgs += [
                     {"role": "assistant", "content": json.dumps(out)},
@@ -289,6 +303,7 @@ def ask(question: str, business_id: int | None = None,
             "answer": answer, "sql": sql, "columns": cols, "rows": rows,
             "language": lang, "tables": tables,
             "elapsed_ms": int((time.time() - t0) * 1000), "usage": _usage(track),
+            "plan": {"sql": out["sql"], "label": out.get("label"), "money": out.get("money")},
         }
         _finish_request(question, lang, business_id, result, track, False, t0, username)
         observability.CACHE.put(cache_key, result)

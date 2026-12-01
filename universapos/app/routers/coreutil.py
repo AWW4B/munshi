@@ -45,6 +45,17 @@ def _finite(data, fields):
         data[field] = value
 
 
+def _percent(data: dict) -> None:
+    if "discount_percent" in data:
+        try:
+            value = float(data["discount_percent"] or 0)
+        except (TypeError, ValueError):
+            value = -1
+        if not 0 <= value <= 100:
+            raise HTTPException(400, "A discount is between 0 and 100 percent.")
+        data["discount_percent"] = value
+
+
 def entity_router(table: str, label: str, search_cols, writable_cols,
                   required_cols=("name",)):
     router = APIRouter(prefix=f"/api/{table}", tags=[label])
@@ -135,10 +146,12 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
         data.pop("balance", None)  # ledger-derived; never manually editable
         if role_of(user) == "cashier":
             data.pop("credit_limit", None)  # a manager or the owner sets how much someone may owe
+            data.pop("discount_percent", None)  # and what discount they get
         for col in required_cols:
             if not str(data.get(col) or "").strip():
                 raise HTTPException(400, f"'{col.replace('_', ' ')}' is required.")
         _finite(data, numeric_fields)
+        _percent(data)
         _validate_relations(conn, data, user)
         _validate_unique(conn, data, user)
         cvals = payload.get("custom") or {}
@@ -183,6 +196,10 @@ def entity_router(table: str, label: str, search_cols, writable_cols,
             if col in data and not str(data.get(col) or "").strip():
                 raise HTTPException(400, f"'{col.replace('_', ' ')}' is required.")
         _finite(data, numeric_fields)
+        _percent(data)
+        if role_of(user) == "cashier":
+            data.pop("credit_limit", None)
+            data.pop("discount_percent", None)
         _validate_relations(conn, data, user)
         _validate_unique(conn, data, user, record_id)
         cvals = payload.get("custom") or {}

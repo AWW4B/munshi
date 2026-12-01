@@ -29,6 +29,14 @@ NEEDS_GB = 6  # the model takes about 2 GB of memory while the shop keeps runnin
 _state = {"percent": None, "error": ""}
 _lock = threading.Lock()
 _recognizer = None
+_idle = None
+IDLE_SECONDS = 900  # then the model's memory is given back to the computer
+
+
+def _unload() -> None:
+    global _recognizer
+    with _lock:
+        _recognizer = None
 
 
 def memory_gb() -> float:
@@ -114,7 +122,7 @@ def samples(wav_bytes: bytes):
 
 
 def transcribe(wav_bytes: bytes) -> str:
-    global _recognizer
+    global _recognizer, _idle
     if not installed():
         raise ValueError("Free listening is not downloaded yet. Open Voice in the assistant and press Download.")
     rate, audio = samples(wav_bytes)
@@ -124,6 +132,11 @@ def transcribe(wav_bytes: bytes) -> str:
             _recognizer = sherpa_onnx.OfflineRecognizer.from_whisper(
                 encoder=str(FOLDER / FILES[0]), decoder=str(FOLDER / FILES[1]), tokens=str(FOLDER / FILES[2]),
                 language="ur", task="transcribe", num_threads=max(2, (os.cpu_count() or 4) // 2))
+        if _idle:
+            _idle.cancel()
+        _idle = threading.Timer(IDLE_SECONDS, _unload)
+        _idle.daemon = True
+        _idle.start()
         stream = _recognizer.create_stream()
         stream.accept_waveform(rate, audio[: rate * 30])  # one recording window of the model
         _recognizer.decode_stream(stream)

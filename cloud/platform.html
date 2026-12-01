@@ -38,8 +38,8 @@
 <h1>Platform dashboard</h1>
 <p id="message" role="alert"></p>
 <form id="login" hidden>
-  <label for="username">Username</label><input id="username" autocomplete="username" required>
-  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+  <label for="username">Username</label><input id="username" maxlength="64" autocomplete="username" required>
+  <label for="password">Password</label><input id="password" maxlength="128" type="password" autocomplete="current-password" required>
   <p><button>Sign in</button></p>
 </form>
 <section id="board" hidden>
@@ -60,8 +60,8 @@
     <h2>Platform accounts</h2>
     <ul id="accounts"></ul>
     <form id="create">
-      <label for="new-name">New username</label><input id="new-name" autocomplete="off" required>
-      <label for="new-password">Password (10 or more characters)</label><input id="new-password" type="password" autocomplete="new-password" required>
+      <label for="new-name">New username</label><input id="new-name" maxlength="40" autocomplete="off" required>
+      <label for="new-password">Password (10 or more characters)</label><input id="new-password" maxlength="128" type="password" autocomplete="new-password" required>
       <label for="new-role">Role</label><select id="new-role"></select>
       <p><button>Create account</button></p>
     </form>

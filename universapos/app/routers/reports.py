@@ -97,7 +97,7 @@ def sales_report(from_d: str = "", to_d: str = "", group: str = "day",
 
 # ---------------- Top products ----------------
 @router.get("/sales/by-product")
-def by_product(from_d: str = "", to_d: str = "", limit: int = 50,
+def by_product(from_d: str = "", to_d: str = "", limit: int = 50, sort: str = "revenue",
                user=Depends(staff_only), conn=Depends(get_db)):
     _check_dates(from_d, to_d)
     start, end = _range(from_d, to_d)
@@ -113,7 +113,7 @@ def by_product(from_d: str = "", to_d: str = "", limit: int = 50,
         "AND s.business_id=? AND s.created_at BETWEEN ? AND ? "
         "LEFT JOIN products p ON p.id=si.product_id "
         "GROUP BY si.product_id, si.name_snapshot "
-        "ORDER BY revenue DESC LIMIT ?",
+        f"ORDER BY {sort if sort in ('revenue', 'qty', 'profit') else 'revenue'} DESC LIMIT ?",
         (biz_id(user), start, end, limit)).fetchall()
     return {"items": [dict(r) for r in rows]}
 

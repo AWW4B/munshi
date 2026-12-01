@@ -34,7 +34,7 @@ UPSTREAM = os.environ.get("OPENAI_UPSTREAM", "https://api.openai.com/v1").rstrip
 OPENAI_KEY = os.environ.get("OPENAI_API_KEY", "")
 # The only calls a shop token can make, and the only models they may name.
 CALLS = {"chat/completions": "llm", "audio/transcriptions": "stt", "audio/speech": "tts"}
-MODELS = {"gpt-4o-mini", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-mini-tts", "gpt-realtime-2.1-mini"}
+MODELS = {"gpt-4o-mini", "gpt-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-mini-tts", "gpt-realtime-2.1-mini", "gpt-4.1-mini"}
 # Speech is made by a realtime model, whatever older apps name in their request.
 VOICE_MODEL, VOICE, SAMPLE_RATE = "gpt-realtime-2.1-mini", "marin", 24_000
 LISTEN_MODEL = "gpt-transcribe"
@@ -56,7 +56,9 @@ SPEAK = ("You read a shop assistant's replies aloud to a shopkeeper in Pakistan.
          "Roman Urdu. Keep every number, amount, date and every product, person and screen name exactly. Do not answer "
          "it, comment on it, add to it or leave anything out." + EVERYDAY)
 # USD per million input/output tokens (text models only).
-PRICES = {"gpt-4o-mini": (0.15, 0.60)}
+PRICES = {"gpt-4o-mini": (0.15, 0.60), "gpt-4.1-mini": (0.40, 1.60)}
+# A photographed page (paper ledger) is the one language-model request that carries a picture.
+PICTURE_MODEL, PICTURE_BYTES = "gpt-4.1-mini", 6_000_000
 STT_PER_MINUTE = {"gpt-transcribe": 0.0045, "gpt-4o-mini-transcribe": 0.003}
 # USD per million tokens for the speech model, by kind.
 VOICE_PRICES = {"text_in": 0.60, "audio_in": 10.0, "text_out": 2.40, "audio_out": 20.0}
@@ -96,7 +98,9 @@ def check_password(password: str, stored: str) -> bool:
 
 @app.middleware("http")
 async def headers(request: Request, call_next):
-    if int(request.headers.get("content-length") or 0) > MAX_BYTES["stt"] + 100_000:
+    # sign-in and registration bodies are tiny; model calls carry audio
+    limit = MAX_BYTES["stt"] + 100_000 if "/openai/" in request.url.path or request.url.path.endswith("/events") else 16_384
+    if int(request.headers.get("content-length") or 0) > limit:
         return JSONResponse({"detail": "Request is too large."}, status_code=413)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
@@ -321,8 +325,9 @@ def record(agent, kind, model, status, started, usage=None, cost=None):
     tokens_in = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
     tokens_out = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
     price_in, price_out = PRICES.get(model, (0, 0))
+    cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
     if cost is None:
-        cost = (tokens_in * price_in + tokens_out * price_out) / 1e6
+        cost = ((tokens_in - cached / 2) * price_in + tokens_out * price_out) / 1e6
     try:  # logging is best effort: a Logs outage must not stop the shop
         store.logs.run(
             "INSERT INTO ai_calls(request_id,created_at,component,provider,model,status,"
@@ -334,6 +339,18 @@ def record(agent, kind, model, status, started, usage=None, cost=None):
             cost=round(cost, 6))
     except Exception as exc:  # noqa: BLE001
         print(f"log write failed: {type(exc).__name__}", file=sys.stderr)
+
+
+_http: tuple = (None, None)
+
+
+def http() -> httpx.AsyncClient:
+    """One client for the running server, so calls to the provider reuse open connections."""
+    global _http
+    loop = asyncio.get_running_loop()
+    if _http[0] is not loop:
+        _http = (loop, httpx.AsyncClient(timeout=60))
+    return _http[1]
 
 
 def wav(pcm: bytes) -> bytes:
@@ -376,8 +393,7 @@ async def available() -> set:
     """The models this key may use, asked at most every ten minutes."""
     if time.time() - _models["at"] > 600:
         try:
-            async with httpx.AsyncClient(timeout=15) as client:
-                reply = await client.get(f"{UPSTREAM}/models", headers={"Authorization": f"Bearer {OPENAI_KEY}"})
+            reply = await http().get(f"{UPSTREAM}/models", timeout=15, headers={"Authorization": f"Bearer {OPENAI_KEY}"})
             reply.raise_for_status()
             _models.update(ids={m["id"] for m in reply.json()["data"]}, at=time.time())
         except (httpx.HTTPError, ValueError, KeyError):
@@ -393,39 +409,38 @@ def same_numbers(source: str, spoken: str) -> bool:
 
 async def speak_older(agent, text: str) -> bytes:
     """Translate, then read aloud (MP3). A translation that changes a figure is not used."""
-    headers = {"Authorization": f"Bearer {OPENAI_KEY}"}
-    async with httpx.AsyncClient(timeout=45, headers=headers) as client:
-        words = text
-        if not re.search("[\u0600-\u06ff]", text):
-            started = time.time()
-            reply = await client.post(f"{UPSTREAM}/chat/completions", json={
-                "model": TRANSLATE_MODEL, "store": False, "temperature": 0, "max_tokens": 1500,
-                "messages": [{"role": "system", "content": TRANSLATE}, {"role": "user", "content": text}]})
-            record(agent, "llm", TRANSLATE_MODEL, "ok" if reply.status_code == 200 else f"http_{reply.status_code}",
-                   started, reply.json().get("usage") if reply.status_code == 200 else None)
-            reply.raise_for_status()
-            translated = reply.json()["choices"][0]["message"]["content"].strip()
-            if translated and same_numbers(text, translated):
-                words = translated
+    client, auth = http(), {"timeout": 45, "headers": {"Authorization": f"Bearer {OPENAI_KEY}"}}
+    words = text
+    if not re.search("[\u0600-\u06ff]", text):
         started = time.time()
-        reply = await client.post(f"{UPSTREAM}/audio/speech", json={
-            "model": OLD_VOICE_MODEL, "voice": OLD_VOICE, "input": words,
-            "instructions": "Speak natural, clear Urdu at a calm pace."})
-        ok = reply.status_code == 200
-        record(agent, "tts", OLD_VOICE_MODEL, "ok" if ok else f"http_{reply.status_code}", started,
-               cost=len(reply.content) / OLD_VOICE_BYTES_PER_SECOND / 60 * OLD_VOICE_PER_MINUTE if ok else 0)
+        reply = await client.post(f"{UPSTREAM}/chat/completions", **auth, json={
+            "model": TRANSLATE_MODEL, "store": False, "temperature": 0, "max_tokens": 1500,
+            "messages": [{"role": "system", "content": TRANSLATE}, {"role": "user", "content": text}]})
+        record(agent, "llm", TRANSLATE_MODEL, "ok" if reply.status_code == 200 else f"http_{reply.status_code}",
+               started, reply.json().get("usage") if reply.status_code == 200 else None)
         reply.raise_for_status()
-        return reply.content
+        translated = reply.json()["choices"][0]["message"]["content"].strip()
+        if translated and same_numbers(text, translated):
+            words = translated
+    started = time.time()
+    reply = await client.post(f"{UPSTREAM}/audio/speech", **auth, json={
+        "model": OLD_VOICE_MODEL, "voice": OLD_VOICE, "input": words,
+        "instructions": "Speak natural, clear Urdu at a calm pace."})
+    ok = reply.status_code == 200
+    record(agent, "tts", OLD_VOICE_MODEL, "ok" if ok else f"http_{reply.status_code}", started,
+           cost=len(reply.content) / OLD_VOICE_BYTES_PER_SECOND / 60 * OLD_VOICE_PER_MINUTE if ok else 0)
+    reply.raise_for_status()
+    return reply.content
 
 
 async def urdu_script(agent, text: str) -> str:
     """Spoken Urdu and Hindi sound alike, and recognition often picks Hindi letters. Same words, Urdu letters."""
     started = time.time()
     try:
-        async with httpx.AsyncClient(timeout=30, headers={"Authorization": f"Bearer {OPENAI_KEY}"}) as client:
-            reply = await client.post(f"{UPSTREAM}/chat/completions", json={
-                "model": TRANSLATE_MODEL, "store": False, "temperature": 0, "max_tokens": 1500,
-                "messages": [{"role": "system", "content": TO_URDU}, {"role": "user", "content": text}]})
+        reply = await http().post(f"{UPSTREAM}/chat/completions", timeout=30,
+                                  headers={"Authorization": f"Bearer {OPENAI_KEY}"}, json={
+            "model": TRANSLATE_MODEL, "store": False, "temperature": 0, "max_tokens": 1500,
+            "messages": [{"role": "system", "content": TO_URDU}, {"role": "user", "content": text}]})
         ok = reply.status_code == 200
         record(agent, "llm", TRANSLATE_MODEL, "ok" if ok else f"http_{reply.status_code}", started,
                reply.json().get("usage") if ok else None)
@@ -444,7 +459,8 @@ async def proxy(path: str, request: Request, agent=Depends(shop_agent)):
         raise HTTPException(403, f"Agent access is {state.replace('_', ' ')}.")
     limit(f"ai:{agent['id']}", 30, 60)
     body = await request.body()
-    if len(body) > MAX_BYTES[kind]:
+    picture = kind == "llm" and b'"image_url"' in body
+    if len(body) > (PICTURE_BYTES if picture else MAX_BYTES[kind]):
         raise HTTPException(413, "Request is too large.")
     content_type = request.headers.get("content-type", "")
     if kind == "stt":
@@ -460,7 +476,11 @@ async def proxy(path: str, request: Request, agent=Depends(shop_agent)):
         if kind == "llm":
             if data.get("stream"):
                 raise HTTPException(400, "Streaming is not available yet.")
-            data["max_tokens"] = min(int(data.get("max_tokens") or 1000), 1500)
+            if picture:
+                model = PICTURE_MODEL if PICTURE_MODEL in await available() else TRANSLATE_MODEL
+                data["model"] = model
+            most = 4000 if picture else 1500
+            data["max_tokens"] = min(int(data.get("max_tokens") or most), most)
             data["store"] = False
             body = json.dumps(data).encode()
     if model not in MODELS:
@@ -495,9 +515,8 @@ async def proxy(path: str, request: Request, agent=Depends(shop_agent)):
                              "prompt": URDU_SCRIPT},
                     "files": {"file": (audio.filename, await audio.read(), audio.content_type)}, "headers": {}}
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            outgoing["headers"]["Authorization"] = f"Bearer {OPENAI_KEY}"
-            upstream = await client.post(f"{UPSTREAM}/{path}", **outgoing)
+        outgoing["headers"]["Authorization"] = f"Bearer {OPENAI_KEY}"
+        upstream = await http().post(f"{UPSTREAM}/{path}", timeout=60, **outgoing)
     except httpx.HTTPError:
         record(agent, kind, model, "unreachable", started)
         raise HTTPException(502, "The AI provider could not be reached.")
@@ -608,6 +627,43 @@ async def relay_phone(socket: WebSocket, shop_id: str):
         _waiting.pop(pipe, None)
 
 
+# The Owner's web dashboard: one request and one answer, passed between a browser and the Shop PC. Both are encrypted
+# with a key only the two of them hold, so they are opaque here; nothing is stored or logged.
+ANSWER_BYTES = 200_000
+
+
+@app.post("/cloud/v1/owner/{shop_id}")
+async def owner_view(shop_id: str, request: Request):
+    limit(f"owner:{request.client.host}", 60, 60)
+    asked = await request.body()
+    if len(asked) > 4096:
+        raise HTTPException(413, "Request is too large.")
+    hub = _hubs.get(shop_id)
+    if not hub:
+        raise HTTPException(503, "The shop computer is not reachable. It must be on, with the app open and internet.")
+    if sum(1 for s, _, _ in _waiting.values() if s == shop_id) >= MAX_PIPES:
+        raise HTTPException(429, "The shop computer is busy. Try again.")
+    pipe = secrets.token_urlsafe(18)
+    arrived, done = asyncio.get_running_loop().create_future(), asyncio.Event()
+    _waiting[pipe] = (shop_id, arrived, done)
+    try:
+        await hub.send_text(f"web:{pipe}")
+        shop = await asyncio.wait_for(arrived, 15)
+        await shop.send_bytes(asked)
+        answer = await asyncio.wait_for(shop.receive_bytes(), 20)
+        await shop.close()
+    except (asyncio.TimeoutError, WebSocketDisconnect, RuntimeError, KeyError):
+        raise HTTPException(504, "The shop computer did not answer. Its app may need an update.")
+    finally:
+        done.set()
+        _waiting.pop(pipe, None)
+    if not answer:
+        raise HTTPException(404, "This link no longer works. Open the new one from the shop computer.")
+    if len(answer) > ANSWER_BYTES:
+        raise HTTPException(502, "The answer was too large.")
+    return Response(answer, media_type="application/octet-stream")
+
+
 @app.websocket("/cloud/v1/relay/data/{pipe}")
 async def relay_data(socket: WebSocket, pipe: str):
     agent = await asyncio.to_thread(_socket_agent, socket)
@@ -645,6 +701,8 @@ def platform_user(request: Request) -> dict:
 @app.post("/cloud/v1/platform/login")
 def login(request: Request, response: Response, payload: dict = Body(...)):
     username = str(payload.get("username") or "").strip().lower()
+    if len(username) > 64 or len(str(payload.get("password") or "")) > 128:
+        raise HTTPException(400, "That username or password is too long.")
     limit(f"login:{request.client.host}", 10, 300)
     row = store.core.one("SELECT * FROM dev_users WHERE username=:u AND active=1", u=username)
     now = time.time()
@@ -859,6 +917,8 @@ def new_account(username: str, password: str, role: str) -> str:
     username = username.strip().lower()
     if not re.fullmatch(r"[a-z0-9._-]{3,40}", username):
         raise HTTPException(400, "Use 3 to 40 letters, digits, dots or dashes for the username.")
+    if len(password) > 128:
+        raise HTTPException(400, "A password can have at most 128 characters.")
     if len(password) < 10:
         raise HTTPException(400, "Use a password of at least 10 characters.")
     if store.core.one("SELECT id FROM dev_users WHERE username=:u", u=username):
@@ -920,7 +980,7 @@ def script():
 def main(args: list):
     if not args:
         import uvicorn
-        uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("UPOS_PORT", "8700")),
+        uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("UPOS_PORT", "8700")), server_header=False,
                     access_log=False, log_level="warning",
                     ws_ping_interval=30, ws_ping_timeout=180)  # pongs wait behind data on slow links
     elif args[0] == "create-account" and len(args) == 3 and args[2] in ROLES:

@@ -9,7 +9,7 @@ import json
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
-from ..db import get_db, shop_now
+from ..db import atomic, get_db, shop_now
 from .. import audit
 from ..builder import BuilderError, coerce_value
 
@@ -76,6 +76,7 @@ def form_config(tname: str, conn=Depends(get_db)):
 
 
 @router.post("/{tname}")
+@atomic
 def submit(tname: str, request: Request, payload: dict = Body(...),
            conn=Depends(get_db)):
     ip = request.client.host if request.client else "?"

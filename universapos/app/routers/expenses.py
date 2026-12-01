@@ -1,9 +1,9 @@
 """Expenses and Users (owner-managed)."""
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from ..db import get_db, shop_now
+from ..db import atomic, get_db, shop_now
 from .. import audit
-from ..security import RANK, hash_password, role_of
+from ..security import RANK, hash_password, rank_of, role_of, too_long
 from ..routers.deps import current_user, owner_only, biz_id
 from ..services.operations import begin_idempotent, finish_idempotent, request_key, savepoint
 from ..services import cash
@@ -17,6 +17,9 @@ def list_expenses(page: int = 1, page_size: int = 25, category: str = "",
                   user=Depends(current_user), conn=Depends(get_db)):
     page, page_size = max(page, 1), min(max(page_size, 1), 200)
     where, params = ["e.business_id=?"], [biz_id(user)]
+    if role_of(user) == "cashier":  # a cashier sees what they entered, not the shop's expenses
+        where.append("e.user_id=?")
+        params.append(user["id"])
     if category.strip():
         where.append("e.category LIKE ?")
         params.append(f"%{category.strip()}%")
@@ -111,7 +114,7 @@ users_router = APIRouter(prefix="/api/users", tags=["users"],
 
 
 def _below(user, role_name):
-    if RANK.get(role_name, 0) >= RANK.get(role_of(user), 0):
+    if RANK.get(role_name, 0) >= RANK.get(rank_of(user), 0):
         raise HTTPException(403, "You can only manage roles below your own.")
 
 
@@ -129,16 +132,19 @@ def list_users(user=Depends(current_user), conn=Depends(get_db)):
             "SELECT id, name FROM roles WHERE name<>'superadmin' ORDER BY id"
         ).fetchall()
     items = [dict(r) for r in rows]
-    mine = RANK.get(role_of(user), 0)
+    mine = RANK.get(rank_of(user), 0)
     return {"items": items, "users": items,
             "roles": [dict(r) for r in roles if RANK.get(r["name"], 0) < mine]}
 
 
 @users_router.post("")
+@atomic
 def create_user(payload: dict = Body(...), user=Depends(current_user),
                 conn=Depends(get_db)):
     username = (payload.get("username") or "").strip()
     password = payload.get("password") or ""
+    if why := too_long(username, password, payload.get("display_name")):
+        raise HTTPException(400, why)
     if not username:
         raise HTTPException(400, "Username is required.")
     if len(password) < 8:
@@ -165,6 +171,7 @@ def create_user(payload: dict = Body(...), user=Depends(current_user),
 
 
 @users_router.put("/{user_id}")
+@atomic
 def update_user(user_id: int, payload: dict = Body(...),
                 user=Depends(current_user), conn=Depends(get_db)):
     biz = biz_id(user)
@@ -182,6 +189,8 @@ def update_user(user_id: int, payload: dict = Body(...),
             payload.get("role") not in (None, "", target["role_name"])
             or ("is_active" in payload and not payload["is_active"])):
         raise HTTPException(400, "You cannot change your own role or switch yourself off.")
+    if why := too_long("", str(payload.get("password") or ""), payload.get("display_name")):
+        raise HTTPException(400, why)
     if payload.get("password"):
         if len(payload["password"]) < 8:
             raise HTTPException(400, "Password must be at least 8 characters.")

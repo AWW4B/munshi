@@ -10,7 +10,7 @@ import json
 
 from .. import audit
 from ..audit import log as audit_log
-from ..db import connect, shop_now
+from ..db import tx, connect, shop_now
 from .deps import current_user, super_only
 
 router = APIRouter(prefix="/api/super", tags=["super"],
@@ -77,32 +77,31 @@ def create_business(payload: dict = Body(...), user=Depends(current_user)):
         raise HTTPException(400, "Owner password must be at least 8 characters.")
     conn = connect()
     try:
-        if conn.execute("SELECT 1 FROM businesses WHERE name=? COLLATE NOCASE",
-                        (name,)).fetchone():
-            raise HTTPException(400, "A shop with that name already exists.")
-        from ..security import hash_password
-        owner_role = conn.execute(
-            "SELECT id FROM roles WHERE name='owner'").fetchone()
-        cur = conn.execute(
-            "INSERT INTO businesses(name, is_active, created_at) VALUES(?,1,?)",
-            (name, shop_now()))
-        bid = cur.lastrowid
-        try:
-            ucur = conn.execute(
-                "INSERT INTO users(username, password_hash, display_name, "
-                "role_id, is_active, business_id, created_at) "
-                "VALUES(?,?,?,?,1,?,?)",
-                (owner_username, hash_password(owner_password), display_name,
-                 owner_role["id"], bid, shop_now()))
-        except Exception:
-            raise HTTPException(400, "That username is already used in "
-                                     "another shop — pick another.")
-        conn.commit()
-        audit_log(conn, user["id"], "create", "business", bid, {"name": name})
-        audit_log(conn, user["id"], "create", "user", ucur.lastrowid,
-                  {"username": owner_username, "role": "owner",
-                   "business_id": bid})
-        conn.commit()
+        with tx(conn):
+            if conn.execute("SELECT 1 FROM businesses WHERE name=? COLLATE NOCASE",
+                            (name,)).fetchone():
+                raise HTTPException(400, "A shop with that name already exists.")
+            from ..security import hash_password
+            owner_role = conn.execute(
+                "SELECT id FROM roles WHERE name='business_owner'").fetchone()
+            cur = conn.execute(
+                "INSERT INTO businesses(name, is_active, created_at) VALUES(?,1,?)",
+                (name, shop_now()))
+            bid = cur.lastrowid
+            try:
+                ucur = conn.execute(
+                    "INSERT INTO users(username, password_hash, display_name, "
+                    "role_id, is_active, business_id, created_at) "
+                    "VALUES(?,?,?,?,1,?,?)",
+                    (owner_username, hash_password(owner_password), display_name,
+                     owner_role["id"], bid, shop_now()))
+            except Exception:
+                raise HTTPException(400, "That username is already used in "
+                                         "another shop — pick another.")
+            audit_log(conn, user["id"], "create", "business", bid, {"name": name})
+            audit_log(conn, user["id"], "create", "user", ucur.lastrowid,
+                      {"username": owner_username, "role": "business_owner",
+                       "business_id": bid})
         return {"ok": True, "id": bid}
     finally:
         conn.close()
@@ -115,23 +114,22 @@ def set_active(business_id: int, payload: dict = Body(...),
     active = 1 if payload.get("active") else 0
     conn = connect()
     try:
-        row = conn.execute("SELECT id, name FROM businesses WHERE id=?",
-                           (business_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "Business not found.")
-        if business_id == 1 and not active:
-            raise HTTPException(400, "The platform business cannot be "
-                                     "deactivated.")
-        conn.execute("UPDATE businesses SET is_active=? WHERE id=?",
-                     (active, business_id))
-        if not active:
-            conn.execute(
-                "DELETE FROM sessions WHERE user_id IN "
-                "(SELECT id FROM users WHERE business_id=?)", (business_id,))
-        conn.commit()
-        audit_log(conn, user["id"], "update", "business", business_id,
-                  {"name": row["name"], "is_active": bool(active)})
-        conn.commit()
+        with tx(conn):
+            row = conn.execute("SELECT id, name FROM businesses WHERE id=?",
+                               (business_id,)).fetchone()
+            if not row:
+                raise HTTPException(404, "Business not found.")
+            if business_id == 1 and not active:
+                raise HTTPException(400, "The platform business cannot be "
+                                         "deactivated.")
+            conn.execute("UPDATE businesses SET is_active=? WHERE id=?",
+                         (active, business_id))
+            if not active:
+                conn.execute(
+                    "DELETE FROM sessions WHERE user_id IN "
+                    "(SELECT id FROM users WHERE business_id=?)", (business_id,))
+            audit_log(conn, user["id"], "update", "business", business_id,
+                      {"name": row["name"], "is_active": bool(active)})
         return {"ok": True, "is_active": bool(active)}
     finally:
         conn.close()
@@ -153,7 +151,7 @@ def business_detail(business_id: int, user=Depends(current_user)):
         owner = conn.execute(
             "SELECT u.username, u.display_name FROM users u "
             "JOIN roles r ON r.id=u.role_id "
-            "WHERE u.business_id=? AND r.name='owner' "
+            "WHERE u.business_id=? AND r.name IN ('business_owner','owner') "
             "ORDER BY u.id LIMIT 1", (business_id,)).fetchone()
         users = [dict(u) for u in conn.execute(
             "SELECT u.id, u.username, u.display_name, "

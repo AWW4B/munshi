@@ -10,10 +10,11 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse
 
 from .. import audit
-from ..db import DATA_DIR, get_db, shop_now
+from ..db import DATA_DIR, get_db, shop_now, tx
 from ..services import ledger_read, udhaar
 from ..services.money import db_number, money, number
 from ..services.operations import savepoint
+from . import ai
 from .deps import biz_id, owner_only
 
 router = APIRouter(prefix="/api/ledger", tags=["ledger"])
@@ -124,6 +125,36 @@ def image(page_id: int, user=Depends(owner_only), conn=Depends(get_db)):
     if not path.is_file():
         raise HTTPException(404, "The picture is missing from this computer.")
     return FileResponse(path)
+
+
+@router.post("/pages/{page_id}/read-online", dependencies=[Depends(_computer_only)])
+def read_online(page_id: int, user=Depends(owner_only), conn=Depends(get_db)):
+    """The paid reader. The Owner asks for it page by page: only then does that picture leave this computer, to the
+    online AI service, which stores nothing. Entries already imported stay; the others are replaced by new drafts."""
+    ai._may_use(conn, user)
+    page = _page(conn, user, page_id)
+    path = FOLDER / page["path"]
+    if not path.is_file():
+        raise HTTPException(404, "The picture is missing from this computer.")
+    pipeline, _cfg, key, base_url = ai._require_ai(conn, user)
+    try:
+        messages = ledger_read.online_messages(path)
+        reply = pipeline.llm(messages, json_mode=True, stage="ledger", api_key=key, base_url=base_url,
+                             model=ledger_read.ONLINE_MODEL, business_id=biz_id(user), username=user["username"], timeout=90)
+        drafts = ledger_read.online_entries(reply)
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc))
+    except Exception:  # noqa: BLE001 - network or provider failure
+        raise HTTPException(502, "The online reader could not be reached. The picture and your entries are unchanged.")
+    if not drafts:
+        raise HTTPException(502, "The online reader found no entries. Your entries are unchanged.")
+    with tx(conn):  # read the rows again: the wait above was long
+        kept = [r for r in json.loads(_page(conn, user, page_id)["rows"]) if r.get("imported")]
+        conn.execute("UPDATE ledger_pages SET rows=?, engine=?, message='' WHERE id=?",
+                     (json.dumps(kept + drafts, ensure_ascii=False), "online", page_id))
+        audit.log(conn, user["id"], "update", "ledger page", page_id, {"read": "online", "entries": len(drafts)},
+                  business_id=biz_id(user))
+    return _view(conn, user, _page(conn, user, page_id))
 
 
 def _clean(row: dict) -> dict:

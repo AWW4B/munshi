@@ -5,6 +5,7 @@ import { useToast } from "../../context/ToastContext";
 import { useSettings } from "../../context/SettingsContext";
 import { Spinner, ErrorBanner, EmptyState } from "../../components/ui/Feedback";
 import { Button } from "../../components/ui/Button";
+import { WebDashboardCard } from "./WebDashboardCard";
 
 /**
  * Owner-only business management (cloud / multi-tenant only).
@@ -112,6 +113,7 @@ export default function BusinessPage() {
         </div>
         <Button loading={adding} onClick={addBusiness}>+ Add business</Button>
       </div>
+      <WebDashboardCard />
     </>
   );
 }

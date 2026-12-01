@@ -2,7 +2,7 @@
 archive lists (tables) and fields."""
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from ..db import get_db
+from ..db import atomic, get_db
 from .. import builder, schema_ai
 from . import ai
 from ..builder import BuilderError, table_dict
@@ -159,6 +159,7 @@ def convert_preview(table_id: int, field_id: int, payload: dict = Body(...),
 
 
 @router.patch("/fields/{field_id}")
+@atomic
 def update_field(field_id: int, payload: dict = Body(...),
                  user=Depends(current_user), conn=Depends(get_db)):
     f = conn.execute("SELECT * FROM bb_fields WHERE id=?",

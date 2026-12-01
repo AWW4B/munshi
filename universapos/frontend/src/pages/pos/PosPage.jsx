@@ -51,7 +51,7 @@ export default function PosPage() {
 
   const products = productsQuery.data?.items ?? [];
   const categories = categoriesQuery.data?.items ?? [];
-  const customers = customersQuery.data?.items ?? [];
+  const customers = useMemo(() => customersQuery.data?.items ?? [], [customersQuery.data]);
   const saleFields = saleFieldsQuery.data?.fields ?? [];
   const held = heldQuery.data?.items ?? [];
 
@@ -97,14 +97,17 @@ export default function PosPage() {
   const totals = useMemo(() => {
     const bases = cart.map((line) => Math.max(0, line.qty * line.price - (line.discount || 0)));
     const subtotal = bases.reduce((sum, base) => sum + base, 0);
-    const discount = Math.min(Number(draft.discount) || 0, subtotal);
+    // the customer's own discount is the least that applies
+    const percent = Number(customers.find((c) => String(c.id) === draft.customerId)?.discount_percent) || 0;
+    const standing = Math.round(subtotal * percent + Number.EPSILON) / 100;
+    const discount = Math.min(Math.max(Number(draft.discount) || 0, standing), subtotal);
     const tax = cart.reduce((sum, line, i) => {
       const net = subtotal ? bases[i] - (discount * bases[i]) / subtotal : 0;
       return sum + (net * line.taxPercent) / 100;
     }, 0);
     const rounded = (value) => Math.round(value * 100) / 100;
-    return { subtotal: rounded(subtotal), discount, tax: rounded(tax), due: rounded(subtotal - discount + tax) };
-  }, [cart, draft.discount]);
+    return { subtotal: rounded(subtotal), discount, standing, percent, tax: rounded(tax), due: rounded(subtotal - discount + tax) };
+  }, [cart, draft.discount, draft.customerId, customers]);
 
   const clear = () => {
     setCart([]);

@@ -198,13 +198,22 @@ function SalesTab({ params, money }) {
 }
 
 function ProductsTab({ params, money }) {
+  const [sort, setSort] = useState("revenue");
   const { data, loading, error, refetch } = useResource(
-    () => endpoints.reportByProduct(params), [params]);
+    () => endpoints.reportByProduct({ ...params, sort }), [params, sort]);
   if (loading) return <Spinner />;
   if (error) return <ErrorBanner error={error} onRetry={refetch} />;
   if (!data.items.length) return <EmptyState message="No product sales in this period." />;
   return (
     <div className="card">
+      <div className="field-group">
+        <label htmlFor="product-sort">Rank by</label>
+        <select id="product-sort" value={sort} onChange={(event) => setSort(event.target.value)}>
+          <option value="revenue">Revenue</option>
+          <option value="qty">Quantity sold</option>
+          <option value="profit">Profit</option>
+        </select>
+      </div>
       <table className="data-table">
         <thead>
           <tr><th>Product</th><th>Qty sold</th><th>Revenue</th><th>Cost</th><th>Profit</th></tr>

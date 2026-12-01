@@ -4,37 +4,15 @@ The idempotency table is deliberately created here rather than in db.py. It is
 additive and independent of the core schema, so existing installations need no
 core migration to safely retry checkout, payment, return and purchase requests.
 """
-from contextlib import contextmanager
 import hashlib
-import itertools
 import json
 
 from fastapi import HTTPException
 
-from ..db import shop_now
+from ..db import shop_now, tx
 
-_savepoint_ids = itertools.count(1)
-
-
-@contextmanager
-def savepoint(conn):
-    """A nest-safe SAVEPOINT that always releases after a rollback.
-
-    SQLite connections use autocommit; SAVEPOINT starts the transaction and
-    releasing the outermost savepoint commits it. Audits and idempotency
-    responses must therefore be written before leaving this context.
-    """
-    name = f"pos_tx_{next(_savepoint_ids)}"
-    conn.execute(f"SAVEPOINT {name}")
-    try:
-        yield
-        conn.execute(f"RELEASE {name}")
-    except Exception:
-        try:
-            conn.execute(f"ROLLBACK TO {name}")
-        finally:
-            conn.execute(f"RELEASE {name}")
-        raise
+# one transaction rule for the whole app (see db.tx)
+savepoint = tx
 
 
 def request_key(payload, header_key=""):

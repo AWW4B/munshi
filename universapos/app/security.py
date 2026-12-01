@@ -18,7 +18,8 @@ from .db import connect, utcnow
 SESSION_DAYS = 7
 COOKIE_NAME = "munshi_session"
 # Higher outranks lower. People may only create, change or switch off ranks below their own.
-RANK = {"cashier": 1, "manager": 2, "owner": 3, "superadmin": 4}
+# business_owner is the shop's first account; it does everything an owner does and also manages the owners.
+RANK = {"cashier": 1, "manager": 2, "owner": 3, "business_owner": 4, "superadmin": 5}
 
 
 def _session_key(token: str) -> str:
@@ -30,7 +31,26 @@ def _session_key(token: str) -> str:
 PBKDF2_ITERATIONS = 600_000
 
 
+# Longer than any person types, short enough that nobody can make the server hash megabytes.
+MAX_USERNAME = 64
+MAX_PASSWORD = 128
+_MAX_CHECKED = 1024  # passwords set before the limit still work up to this length
+
+
+def too_long(username: str = "", password: str = "", *names) -> str:
+    """Why these values are refused for length, or "" when they are fine."""
+    if len(str(username)) > MAX_USERNAME:
+        return f"A username can have at most {MAX_USERNAME} characters."
+    if len(str(password)) > MAX_PASSWORD:
+        return f"A password can have at most {MAX_PASSWORD} characters."
+    if any(len(str(n or "")) > 120 for n in names):
+        return "A name can have at most 120 characters."
+    return ""
+
+
 def hash_password(password: str) -> str:
+    if len(password) > _MAX_CHECKED:
+        raise ValueError("Password is too long.")
     salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode(), bytes.fromhex(salt), PBKDF2_ITERATIONS
@@ -39,6 +59,8 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored: str) -> bool:
+    if not isinstance(password, str) or len(password) > _MAX_CHECKED:
+        return False
     try:
         parts = stored.split("$")
         if len(parts) == 3:            # legacy format (fixed 200k iterations)
@@ -203,6 +225,13 @@ def get_current_user(request):
 
 
 def role_of(user) -> str:
+    """What this person may do. A Business Owner has every Owner permission, so both answer "owner";
+    use rank_of() where the difference matters (managing staff)."""
+    name = rank_of(user)
+    return "owner" if name == "business_owner" else name
+
+
+def rank_of(user) -> str:
     conn = connect()
     try:
         row = conn.execute("SELECT name FROM roles WHERE id=?", (user["role_id"],)).fetchone()

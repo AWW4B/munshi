@@ -10,8 +10,8 @@ import zipfile
 from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
 
-from ..db import get_db, get_setting, set_setting, shop_now, DATA_DIR, FILES_DIR, BACKEND, connect
-from ..app_map import screen
+from ..db import atomic, get_db, get_setting, set_setting, shop_now, DATA_DIR, FILES_DIR, BACKEND, connect
+from ..app_map import ABOUT, screen
 from .. import agent_tools, roman
 from ..security import role_of
 from .. import audit
@@ -62,7 +62,7 @@ def screen_help(path: str, user=Depends(current_user), conn=Depends(get_db)):
         return {"screen": None}
     style = agent_tools.reply_style(conn, user)
     say = (lambda text: text) if style == "en" else roman.tr
-    return {"style": style, "screen": {"name": found["name"], "what": say(found["what"]),
+    return {"style": style, "screen": {"name": found["name"], "what": say(found["what"]), "about": say(ABOUT[found["path"]]),
                                        "controls": {label: say(meaning) for label, meaning in found["controls"].items()}}}
 
 
@@ -83,6 +83,7 @@ def setup_status(user=Depends(current_user), conn=Depends(get_db)):
 
 
 @router.post("/demo-data")
+@atomic
 def load_demo_data(user=Depends(owner_only), conn=Depends(get_db)):
     """Seed a realistic sample: products, customers, sales, an expense.
     Refuses when the business already has products."""

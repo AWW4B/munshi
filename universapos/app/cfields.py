@@ -7,7 +7,7 @@ can only add fields, and every field is a column on the extension table.
 import json
 
 from . import audit
-from .db import shop_now, table_exists
+from .db import atomic, shop_now, table_exists
 from .builder import (BuilderError, FTYPE_SQL, NUMERIC_TYPES, _check_settings,
                       sanitize_identifier, coerce_value, field_dict,
                       schema_change)
@@ -37,6 +37,7 @@ def cfields_for(conn, core_table: str, include_archived=False):
     return conn.execute(q + " ORDER BY display_order, id", (core_table,)).fetchall()
 
 
+@atomic
 def add_cfield(conn, user_id, core_table, spec):
     if spec.get("ftype") not in FTYPE_SQL:
         raise BuilderError("Unknown field type")
@@ -78,6 +79,7 @@ def cfield_dict(f) -> dict:
     }
 
 
+@atomic
 def archive_cfield(conn, user_id, cfield_id):
     f = conn.execute("SELECT * FROM cfields WHERE id=?", (cfield_id,)).fetchone()
     if not f:
@@ -118,6 +120,7 @@ def merge_cfields(conn, core_table: str, rows: list) -> list:
     return rows
 
 
+@atomic
 def save_cfield_values(conn, core_table: str, record_id: int, values: dict,
                        user_id=None):
     """values maps custom-field DISPLAY name -> raw value (from API payloads)."""

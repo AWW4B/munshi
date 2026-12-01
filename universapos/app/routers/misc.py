@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import FileResponse
 
-from ..db import get_db, get_setting, shop_now, BACKUP_DIR, set_setting
+from ..db import atomic, get_db, get_setting, shop_now, BACKUP_DIR, set_setting
 from .. import audit, cloud
 from ..services import dashboard as dashboard_cards
 from ..security import role_of
@@ -34,6 +34,7 @@ def list_businesses(user=Depends(owner_only), conn=Depends(get_db)):
 
 
 @router.post("/api/businesses")
+@atomic
 def create_business(payload: dict = Body(...), user=Depends(super_only),
                     conn=Depends(get_db)):
     name = (payload.get("name") or "").strip()
@@ -51,6 +52,7 @@ def create_business(payload: dict = Body(...), user=Depends(super_only),
 
 
 @router.put("/api/businesses/{business_id}")
+@atomic
 def rename_business(business_id: int, payload: dict = Body(...),
                     user=Depends(owner_only), conn=Depends(get_db)):
     """Owner renames their own business; the shop name follows the rename."""
@@ -105,6 +107,7 @@ def get_settings(user=Depends(current_user), conn=Depends(get_db)):
 
 
 @router.put("/api/settings")
+@atomic
 def put_settings(payload: dict = Body(...), user=Depends(owner_only),
                  conn=Depends(get_db)):
     is_platform = role_of(user) == "superadmin"

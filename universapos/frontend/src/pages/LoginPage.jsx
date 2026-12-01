@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Button } from "../components/ui/Button";
+import { RecoverForm } from "../components/RecoverForm";
 import { Spinner } from "../components/ui/Feedback";
 import { LOCAL_SHOP, SITE } from "../lib/site";
 import { api } from "../api/client";
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [shopId, setShopId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [forgot, setForgot] = useState(false);
   // 403 + agent_account: the username is an AI-only Agent account, which has
   // no shop and therefore no POS login — explain where it does sign in.
   const [agentAccount, setAgentAccount] = useState(false);
@@ -27,7 +29,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (!LOCAL_SHOP) return;
     api.get("/api/auth/shops").then(
-      (d) => setNoShopYet((d.shops ?? []).every((shop) => shop.id === 1)),
+      (d) => setNoShopYet(d.has_shop === false),
       () => {}, // the sign-in form reports an unreachable server itself
     );
   }, []);
@@ -35,6 +37,7 @@ export default function LoginPage() {
   if (status === "loading") return <Spinner label="Starting…" />;
   if (status === "authenticated") return <Navigate to={redirectTo} replace />;
   if (noShopYet) return <Navigate to="/signup" replace />;
+  if (forgot) return <RecoverForm onClose={() => setForgot(false)} />;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -91,7 +94,7 @@ export default function LoginPage() {
           <div className="field-group">
             <label htmlFor="login-username">Username</label>
             <input
-              id="login-username"
+              id="login-username" maxLength={64}
               autoComplete="username"
               autoFocus
               value={username}
@@ -113,7 +116,7 @@ export default function LoginPage() {
           <div className="field-group">
             <label htmlFor="login-password">Password</label>
             <input
-              id="login-password"
+              id="login-password" maxLength={128}
               type="password"
               autoComplete="current-password"
               value={password}
@@ -124,6 +127,11 @@ export default function LoginPage() {
             Sign in
           </Button>
         </form>
+        {LOCAL_SHOP && (
+          <p className="login-card__hint">
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForgot(true)}>Forgot password?</button>
+          </p>
+        )}
         {!LOCAL_SHOP && (
           <p className="muted login-card__hint">
             New shop? <Link to="/signup">Create your shop</Link>

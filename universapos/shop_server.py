@@ -39,7 +39,7 @@ def main():
     from app.main import app
 
     # No access log: request paths and search terms are shop data.
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("POS_PORT", "8600")),
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("POS_PORT", "8600")), server_header=False,
                 access_log=False, log_level="warning")
 
 

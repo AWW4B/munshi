@@ -37,10 +37,10 @@ export default function UsersPage() {
                 <tr key={user.username}>
                   <td>{user.username}</td>
                   <td>{user.display_name}</td>
-                  <td><span className="tag">{user.role}</span></td>
+                  <td><span className="tag">{user.role.replace("_", " ")}</span></td>
                   <td>{user.is_active ? "Yes" : "No"}</td>
                   <td>
-                    {(["cashier", "manager"].includes(user.role) || user.id === me?.id) && (
+                    {((data?.roles ?? []).some((r) => r.name === user.role) || user.id === me?.id) && (
                       <Button variant="ghost" size="sm" aria-label={`Edit ${user.username}`}
                         onClick={() => setDialog(user)}>
                         Edit
@@ -58,6 +58,7 @@ export default function UsersPage() {
         <UserDialog
           existing={dialog.id ? dialog : null}
           self={dialog.id === me?.id}
+          roles={(data?.roles ?? []).map((r) => r.name)}
           onClose={() => setDialog(null)}
           onSaved={(message) => {
             setDialog(null);
@@ -70,7 +71,7 @@ export default function UsersPage() {
   );
 }
 
-function UserDialog({ existing, self, onClose, onSaved }) {
+function UserDialog({ existing, roles, self, onClose, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState({
     username: existing?.username ?? "",
@@ -114,19 +115,18 @@ function UserDialog({ existing, self, onClose, onSaved }) {
       {!existing && (
         <div className="field-group">
           <label htmlFor="user-name">Username</label>
-          <input id="user-name" value={form.username} onChange={set("username")} />
+          <input id="user-name" maxLength={64} value={form.username} onChange={set("username")} />
         </div>
       )}
       <div className="field-group">
         <label htmlFor="user-display">Display name</label>
-        <input id="user-display" value={form.displayName} onChange={set("displayName")} />
+        <input id="user-display" maxLength={120} value={form.displayName} onChange={set("displayName")} />
       </div>
       <div className="field-group">
         <label htmlFor="user-role">Role</label>
         <select id="user-role" value={form.role} onChange={set("role")} disabled={self}>
-          {self && !["cashier", "manager"].includes(form.role) && <option>{form.role}</option>}
-          <option>cashier</option>
-          <option>manager</option>
+          {[...(self && !roles.includes(form.role) ? [form.role] : []), ...[...roles].sort((a, b) => (a === "cashier" ? -1 : b === "cashier" ? 1 : a.localeCompare(b)))]
+            .map((name) => <option key={name} value={name}>{name.replace("_", " ")}</option>)}
         </select>
       </div>
       {existing && (
@@ -140,7 +140,7 @@ function UserDialog({ existing, self, onClose, onSaved }) {
       )}
       <div className="field-group">
         <label htmlFor="user-password">{existing ? "New password (leave empty to keep)" : "Password"}</label>
-        <input id="user-password" type="password" autoComplete="new-password"
+        <input id="user-password" maxLength={128} type="password" autoComplete="new-password"
           value={form.password} onChange={set("password")} />
       </div>
       {self && <p className="muted">You cannot change your own role or switch yourself off.</p>}
