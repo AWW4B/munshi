@@ -1,17 +1,38 @@
 {
- "version": "0.7.1",
+ "version": "0.8.0",
  "date": "2026-12-01",
  "files": {
   "UniversalPOS-setup.exe": {
-   "mb": 31.8,
-   "sha256": "b62a49dc0344cc81efdb05f6997e8411dbacaa0a9ec9b9641786626946feb2be"
+   "mb": 31.9,
+   "sha256": "37d3185a86b480826b4f78d777b2747a8c1882127b245547d5a763b4f7ac0501"
   },
   "UniversalPOS.apk": {
    "mb": 3.8,
-   "sha256": "ced3cda5ac76b3e4a79ec1ccbb8724e204064c3a471829d8cabb611061a7bcd7"
+   "sha256": "5d92a3330b11dc6ed61d435a700dd07084dd1d6d628a6798f51d0966501ca28b"
   }
  },
  "history": [
+  {
+   "version": "0.8.0",
+   "date": "2026-12-01",
+   "notes": [
+    "The assistant explains every screen and common word (udhaar, shift, void, backup and more) in everyday language, and says what each job will change.",
+    "Returns: mark damaged goods so they do not go back into stock, or choose Return and exchange.",
+    "Voiding a sale records the money handed back, so the drawer count is right.",
+    "A customer can have a standing discount, applied on every sale to them. Products can have a description.",
+    "Product report: rank by revenue, quantity sold or profit. A cashier sees only the expenses they entered.",
+    "Owner web dashboard: turn it on under Manage, Business, and open your private link to see today's figures from anywhere. The shop computer must be on and online; the figures travel encrypted.",
+    "Paper ledger: Read online drafts the entries from a handwritten page with the paid online reader, only when you ask; you still check every line.",
+    "A new shop shows a recovery code: if the Business Owner forgets the password, the code sets a new one. An existing shop makes one under My password.",
+    "Everyone can change their own password (My password, bottom of the menu).",
+    "The shop's first account is now the Business Owner. It can add other Shop Owners; Shop Owners add managers and cashiers.",
+    "Sign-in no longer shows shop names or account details to someone who does not know the password.",
+    "Very long names and passwords, and oversized requests, are refused.",
+    "Several tills selling at the same moment no longer risk a \"database is locked\" error, and a change is saved completely or not at all.",
+    "The app starts a little faster, and free listening gives its memory back when unused.",
+    "The assistant answers sooner and costs less: a question asked before is answered without calling the online model (also offline), short follow-ups such as \"aur kal?\" work, and repeated speech is not made again."
+   ]
+  },
   {
    "version": "0.7.1",
    "date": "2026-12-01",
@@ -85,7 +106,25 @@
      "screen": "Today",
      "what": "Owner: sales, profit, drawer cash, debts, shop status; staff: own shift and sales",
      "who": "everyone",
-     "tasks": []
+     "tasks": [
+      {
+       "title": "Make a new recovery code",
+       "steps": [
+        "Press My password at the bottom of the menu.",
+        "Type your current password.",
+        "Press New recovery code."
+       ]
+      },
+      {
+       "title": "Change your own password",
+       "steps": [
+        "Press My password at the bottom of the menu.",
+        "Type your current password.",
+        "Type the new password.",
+        "Press Change password."
+       ]
+      }
+     ]
     },
     {
      "screen": "Assistant",
@@ -186,11 +225,28 @@
      "who": "everyone",
      "tasks": [
       {
+       "title": "Exchange goods",
+       "steps": [
+        "Open the sale.",
+        "Press Return items and enter what came back.",
+        "Press Return and exchange, then sell what they take instead."
+       ]
+      },
+      {
        "title": "Cancel (void) a sale",
        "steps": [
         "Find the receipt.",
         "Click the sale.",
         "Press Void sale and confirm. Stock goes back."
+       ]
+      },
+      {
+       "title": "Take back damaged goods",
+       "steps": [
+        "Click the sale.",
+        "Press Return items and type how many came back.",
+        "Tick that the goods are damaged.",
+        "Press Record return and confirm."
        ]
       },
       {
@@ -388,6 +444,15 @@
        ]
       },
       {
+       "title": "Give a customer their own discount",
+       "steps": [
+        "Search the customer.",
+        "Press Edit.",
+        "Type Discount % on every sale.",
+        "Press Save."
+       ]
+      },
+      {
        "title": "Receive udhaar money",
        "steps": [
         "Search the customer.",
@@ -412,10 +477,19 @@
      "who": "owner only",
      "tasks": [
       {
+       "title": "Read a ledger photo with the online reader",
+       "steps": [
+        "Press Check beside the page.",
+        "Press Read online, then Send and read.",
+        "Compare every line with the picture before importing."
+       ]
+      },
+      {
        "title": "Import an old paper ledger",
        "steps": [
         "Add a clear photo of a page.",
         "Press Check, correct every line against the picture.",
+        "Read online sends the picture to the paid reader if you want drafts.",
         "Tick the lines you checked and press Import ticked entries."
        ]
       }
@@ -516,6 +590,13 @@
        "title": "See who owes money",
        "steps": [
         "Press Outstanding."
+       ]
+      },
+      {
+       "title": "See your best selling products",
+       "steps": [
+        "Press Top products.",
+        "Under Rank by choose revenue, quantity or profit."
        ]
       },
       {
@@ -655,7 +736,15 @@
      "screen": "Business",
      "what": "shop name; businesses",
      "who": "owner only",
-     "tasks": []
+     "tasks": [
+      {
+       "title": "See my shop on the web",
+       "steps": [
+        "Press Turn on web dashboard.",
+        "Open the link or scan the code on your phone. Keep it private."
+       ]
+      }
+     ]
     },
     {
      "screen": "Backup & data",

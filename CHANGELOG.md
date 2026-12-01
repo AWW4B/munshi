@@ -3,6 +3,8 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+
+## 0.8.0 - 2026-12-01
 - The assistant explains every screen and common word (udhaar, shift, void, backup and more) in everyday language, and says what each job will change.
 - Returns: mark damaged goods so they do not go back into stock, or choose Return and exchange.
 - Voiding a sale records the money handed back, so the drawer count is right.
