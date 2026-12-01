@@ -101,7 +101,7 @@ function Shop({ onDone }) {
     event.preventDefault();
     const entry = {
       shop_name: value("shop_name").trim(), currency: value("currency", "Rs.").trim(),
-      default_tax_percent: value("default_tax_percent", "0"), receipt_footer: value("receipt_footer"),
+      default_tax_percent: value("default_tax_percent", "0"),
     };
     const tax = Number(entry.default_tax_percent);
     if (!entry.shop_name || !entry.currency) return toast.error("Enter the shop name and the currency.");
@@ -118,7 +118,6 @@ function Shop({ onDone }) {
       {field("shop_name", "Shop name (printed on receipts)", "")}
       {field("currency", "Currency", "Rs.")}
       {field("default_tax_percent", "Usual tax % (0 if none)", "0", { type: "number", min: 0, max: 100 })}
-      {field("receipt_footer", "Line at the bottom of receipts (optional)", "")}
       <Button type="submit">Save and continue</Button>
     </form>
   );

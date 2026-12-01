@@ -19,6 +19,8 @@ Each release takes the lines under "Unreleased" (see `tools/release.py`). Write 
 - One chat for each person, kept for good on the shop computer, also shown on the phone. Older messages are one press away ("Earlier messages"). The assistant is told a short summary of what is older plus the last 20 messages, so it follows what you said before without sending the whole chat.
 - After 200 messages the older part of the chat is compressed into a log on this computer and the last 20 carry on; you do not notice. Under Voice you choose who writes the summary: the online model (default), a small free model you can download to this computer (about 1.1 GB; needs a newer processor), or simple rules.
 - Inter, the typeface, now comes inside the app: no download, and it works offline.
+- Signing out asks first, so an accidental press does not log you out. The first-shop form no longer has an optional name, and the setup guide no longer asks for a receipt footer.
+- Website: one Sign in. Choose Shop owner, Platform team or Server admin, then give the ID and password. The Support page has a form that sends a message to the platform team. The docs explain what is new, how to use your voice, and every feature with pictures. Pictures open large and sharp, and can be zoomed and moved. A dark look follows your device or the moon button.
 
 ## 0.8.0 - 2026-12-01
 - The assistant explains every screen and common word (udhaar, shift, void, backup and more) in everyday language, and says what each job will change.

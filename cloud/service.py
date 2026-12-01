@@ -786,6 +786,30 @@ def computers() -> list:
              "last_seen": r["last_seen"]} for r in rows]
 
 
+# A message from the Support page: kept as lines in a file the platform team reads. Not a database table.
+SUPPORT_FILE = os.path.join(os.environ.get("STATE_DIRECTORY") or os.environ.get("UPOS_DEV_DIR") or os.path.dirname(os.path.abspath(__file__)), "support.jsonl")
+
+
+@app.post("/cloud/v1/support")
+def support_message(request: Request, payload: dict = Body(...)):
+    _json_only(request)
+    limit(f"support:{request.client.host}", 5, 3600)
+    name, contact, message = (str(payload.get(k) or "").strip()[:n] for k, n in (("name", 80), ("contact", 120), ("message", 2000)))
+    if not contact or not message:
+        raise HTTPException(400, "Write how we can reach you, and your message.")
+    with open(SUPPORT_FILE, "a", encoding="utf-8") as out:
+        out.write(json.dumps({"at": time.time(), "name": name, "contact": contact, "message": message}) + "\n")
+    return {"ok": True}
+
+
+def support_messages() -> list:
+    try:
+        with open(SUPPORT_FILE, encoding="utf-8") as src:
+            return [json.loads(line) for line in src.readlines()[-20:]][::-1]
+    except (OSError, ValueError):
+        return []
+
+
 @app.get("/cloud/v1/platform/dashboard")
 def dashboard(user=Depends(platform_user)):
     """Each platform role gets only its own sections."""
@@ -805,6 +829,8 @@ def dashboard(user=Depends(platform_user)):
                              "cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 6)}
                             for label, rows in (("24 hours", day), ("7 days", week))]
         result["requests"] = week[:100]
+    if role != "dev_viewer":
+        result["messages"] = support_messages()
     result["latency"] = latency(week)
     result["errors"] = [{k: r[k] for k in ("shop_id", "created_at", "component", "model", "status", "total_ms")}
                         for r in week if r["status"] != "ok"][:100]

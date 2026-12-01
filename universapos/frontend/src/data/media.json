@@ -1,62 +1,98 @@
 {
  "home": {
-  "src": "/media/home.dadb4365.webp",
-  "w": 1200,
-  "h": 750,
-  "kb": 34
+  "src": "/media/home.ff0e28bc.webp",
+  "w": 1500,
+  "h": 938,
+  "kb": 47
+ },
+ "home-big": {
+  "src": "/media/home-big.e194f1f8.webp",
+  "w": 2560,
+  "h": 1600,
+  "kb": 114
  },
  "sell": {
-  "src": "/media/sell.48ca9eb7.webp",
-  "w": 1000,
-  "h": 625,
-  "kb": 20
+  "src": "/media/sell.9f675c13.webp",
+  "w": 1500,
+  "h": 938,
+  "kb": 37
+ },
+ "sell-big": {
+  "src": "/media/sell-big.240d1260.webp",
+  "w": 2560,
+  "h": 1600,
+  "kb": 85
  },
  "stock": {
-  "src": "/media/stock.64b44684.webp",
-  "w": 1000,
-  "h": 625,
-  "kb": 18
+  "src": "/media/stock.6ed546bb.webp",
+  "w": 1500,
+  "h": 938,
+  "kb": 35
+ },
+ "stock-big": {
+  "src": "/media/stock-big.eeb48342.webp",
+  "w": 2560,
+  "h": 1600,
+  "kb": 87
  },
  "buying": {
-  "src": "/media/buying.68181683.webp",
-  "w": 1000,
-  "h": 625,
-  "kb": 18
+  "src": "/media/buying.4cc8f74b.webp",
+  "w": 1500,
+  "h": 938,
+  "kb": 33
+ },
+ "buying-big": {
+  "src": "/media/buying-big.60021d68.webp",
+  "w": 2560,
+  "h": 1600,
+  "kb": 81
  },
  "customers": {
-  "src": "/media/customers.3b583536.webp",
-  "w": 1000,
-  "h": 625,
-  "kb": 16
+  "src": "/media/customers.9ecdd2e4.webp",
+  "w": 1500,
+  "h": 938,
+  "kb": 30
  },
- "reports": {
-  "src": "/media/reports.0325f625.webp",
-  "w": 1000,
-  "h": 625,
-  "kb": 24
- },
- "lists": {
-  "src": "/media/lists.1ca52038.webp",
-  "w": 1000,
-  "h": 625,
-  "kb": 15
- },
- "phone": {
-  "src": "/media/phone.328ecb58.webp",
-  "w": 520,
-  "h": 1040,
-  "kb": 29
- },
- "clip": {
-  "src": "/media/clip.48560eab.webp",
-  "w": 880,
-  "h": 550,
+ "customers-big": {
+  "src": "/media/customers-big.f7eec488.webp",
+  "w": 2560,
+  "h": 1600,
   "kb": 75
  },
- "clip-still": {
-  "src": "/media/clip-still.359a3db1.webp",
-  "w": 880,
-  "h": 550,
-  "kb": 20
+ "reports": {
+  "src": "/media/reports.c8fcf69d.webp",
+  "w": 1500,
+  "h": 938,
+  "kb": 46
+ },
+ "reports-big": {
+  "src": "/media/reports-big.db8edac9.webp",
+  "w": 2560,
+  "h": 1600,
+  "kb": 112
+ },
+ "lists": {
+  "src": "/media/lists.8465f0c4.webp",
+  "w": 1500,
+  "h": 938,
+  "kb": 29
+ },
+ "lists-big": {
+  "src": "/media/lists-big.e7f3e46f.webp",
+  "w": 2560,
+  "h": 1600,
+  "kb": 70
+ },
+ "phone": {
+  "src": "/media/phone.196d1e98.webp",
+  "w": 520,
+  "h": 1040,
+  "kb": 31
+ },
+ "phone-big": {
+  "src": "/media/phone-big.62f587c5.webp",
+  "w": 780,
+  "h": 1560,
+  "kb": 63
  }
 }

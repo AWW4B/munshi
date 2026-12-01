@@ -217,3 +217,9 @@ for a test shop on the live service and more calls. 3. Real WhatsApp account.
 - Test builds only: desktop installed on this PC (0.8.0 build of the redesign), APK at `mobile-app/android/app/build/outputs/apk/release/app-release.apk`.
 - Not verified: installed desktop app and APK clicked by hand, real phone, Qwen small model download, online summary (no real model calls).
 - Server backup before deploy: `~/before-web-redesign.tar.gz` on the VM.
+
+## Website second pass (2026-12-02, after owner feedback)
+- One `/signin` (SignInPage): role buttons (Shop owner, Platform team, Server admin) then ID and password. Shop owner = shop ID + private-link key kept in this browser (the web dashboard has no password by design); Platform team posts to `/cloud/v1/platform/login` then opens `/cloud/platform`; Server admin uses the app login to `/admin`.
+- Support form posts to `/cloud/v1/support`; messages are lines in `support.jsonl` in the service's StateDirectory (`/var/lib/upos-cloud`, added to `deploy/upos-cloud.service`) because the app cannot create tables. They show as items in the platform page's "needs you". Needs a cloud-install run to take effect.
+- Home: voice scene (VoiceDemo, coded animation, not a video), pinned Everywhere scene (computer, phone, web), dark scenes open from an inset card (`data-reveal`), `.rise` fades, light/dark theme toggle (localStorage `upos_site_theme`). Pictures are recaptured at 2x: normal 1500 px and `-big` 2560 px (loaded only when opened). The "web" picture in the pinned scene is the Reports screen in a browser frame, not the real owner dashboard.
+- Desktop: sign out asks first; signup lost the optional name; the dead "Already have a shop? Download the app" link is gone on desktop.
