@@ -301,17 +301,35 @@ async def _pipe(url: str, headers: dict, pipe: str):
         logger.warning("Relay connection ended: %s", type(exc).__name__)
 
 
+def _relay_key() -> str:
+    """The computer's online key. A shop that paired a phone while offline registers here once the internet is back,
+    so that phone can later reach it from other networks."""
+    conn = connect()
+    try:
+        init(conn)
+        waiting = conn.execute("SELECT DISTINCT business_id FROM paired_devices WHERE revoked_at IS NULL").fetchall()
+        for row in waiting:
+            if not cloud.token(conn, row["business_id"]):
+                try:
+                    cloud.ensure_registered(conn, row["business_id"])
+                except (cloud.Offline, cloud.Refused):
+                    break  # tried again on the next round
+        return cloud.any_token(conn)
+    finally:
+        conn.close()
+
+
 async def _relay():
     """Keep a connection to the relay, so a phone elsewhere can ask to be let in."""
     import websockets
     url = cloud.URL.replace("https://", "wss://").replace("http://", "ws://") + "/v1/relay"
     wait, pipes = 2, set()
     while True:
-        conn = connect()
         try:
-            key = cloud.any_token(conn)
-        finally:
-            conn.close()
+            key = await asyncio.to_thread(_relay_key)
+        except Exception as exc:  # noqa: BLE001 - never let this stop the relay loop
+            logger.warning("Could not prepare the relay: %s", type(exc).__name__)
+            key = ""
         if key:
             headers = {"Authorization": f"Bearer {key}"}
             try:

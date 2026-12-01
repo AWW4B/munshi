@@ -1,17 +1,24 @@
 {
- "version": "0.7.0",
+ "version": "0.7.1",
  "date": "2026-12-01",
  "files": {
   "UniversalPOS-setup.exe": {
    "mb": 31.8,
-   "sha256": "02036e41c040766c9d069d026ade0895563bc1ab5848d1ba855d2e1dce416684"
+   "sha256": "b62a49dc0344cc81efdb05f6997e8411dbacaa0a9ec9b9641786626946feb2be"
   },
   "UniversalPOS.apk": {
    "mb": 3.8,
-   "sha256": "33f15a2ea27d1007fbfa974c7db5ff8cbc197877667da2ba5d62c3ca57631467"
+   "sha256": "ced3cda5ac76b3e4a79ec1ccbb8724e204064c3a471829d8cabb611061a7bcd7"
   }
  },
  "history": [
+  {
+   "version": "0.7.1",
+   "date": "2026-12-01",
+   "notes": [
+    "A phone paired while the computer was offline can later connect from other networks."
+   ]
+  },
   {
    "version": "0.7.0",
    "date": "2026-12-01",

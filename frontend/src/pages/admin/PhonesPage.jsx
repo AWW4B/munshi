@@ -58,6 +58,11 @@ export default function PhonesPage() {
         <Button onClick={open} loading={opening}>Show pairing code</Button>
       </div>
       <p className="muted">
+        On the shop Wi-Fi a phone connects without internet. From mobile data or another network, both need internet: after
+        pairing without it, open the phone app once on the shop Wi-Fi while this computer is online. If Windows asks about
+        the network, allow Universal POS System on private networks.
+      </p>
+      <p className="muted">
         Whoever holds a paired phone can do what the chosen user can do. This computer must be on for the
         phone to work. If Windows asks about network access, allow it for private networks.
       </p>

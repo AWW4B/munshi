@@ -5,7 +5,7 @@ Keep it in step with the screens: ``python -m app.check_map`` fails the build wh
 entry, button or version here no longer matches the app.
 """
 
-APP_VERSION = "0.7.0"  # raise only after reviewing this file for the new version
+APP_VERSION = "0.7.1"  # raise only after reviewing this file for the new version
 
 ALL = ("cashier", "manager", "owner", "superadmin")
 STAFF = ALL[1:]
