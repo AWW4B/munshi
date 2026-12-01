@@ -14,7 +14,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Installer: `bash universapos/build-server.sh`, then `cd desktop-app && npx tauri build` (stop the running app first).
   New version: raise it in `desktop-app/src-tauri/tauri.conf.json` and `app_map.APP_VERSION`.
 - Modules: commit on `main`, then `python tools/modules.py sync`; never `git merge` a module branch.
-- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.7.0; older versions keep notes, not files). Website https://munshipos.duckdns.org
+- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.7.1; older versions keep notes, not files). Website https://munshipos.duckdns.org
 - Server: `ssh -i "C:\Users\allai\Documents\ssh-key-2026-11-17.key" ubuntu@137.23.39.255`; services `universapos`
   (website), `upos-cloud` (:8700), `caddy`; scripts and runbook in `deploy/`.
 
@@ -101,7 +101,7 @@ and services verified). Server backup `~/before-0.7.0.tar.gz`.
 backup, export, restart kept data (server 74 MB, app 37 MB). APK 0.7.0 installed and opened on the Android 17
 emulator (first screen only). Not tested: upgrade over a real shop, phone pairing with 0.7.0, a real phone.
 
-## Phone connection (2026-12-01, not committed or released)
+## Phone connection (2026-12-01, released in 0.7.1; this PC still has 0.7.0 installed)
 Fix: a computer that paired a phone while offline now registers with the online service by itself later
 (`phones._relay_key`). Emulator, debug APK, local online service: same network offline (pair, reopen), automatic
 registration, other network through relay, relay down message, back offline: all passed. Real phone, real Wi-Fi,
