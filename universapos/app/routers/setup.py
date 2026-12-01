@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 
 from ..db import atomic, get_db, get_setting, set_setting, shop_now, DATA_DIR, FILES_DIR, BACKEND, connect
 from ..app_map import ABOUT, screen
-from .. import agent_tools, roman
+from .. import agent_tools, demo_data, roman
 from ..security import role_of
 from .. import audit
 from ..routers.deps import current_user, owner_only, backup_admin, biz_id
@@ -85,86 +85,16 @@ def setup_status(user=Depends(current_user), conn=Depends(get_db)):
 @router.post("/demo-data")
 @atomic
 def load_demo_data(user=Depends(owner_only), conn=Depends(get_db)):
-    """Seed a realistic sample: products, customers, sales, an expense.
+    """Seed a full sample shop: products, customers, suppliers, 45 days of sales, buying, expenses.
     Refuses when the business already has products."""
     biz = biz_id(user)
     if conn.execute("SELECT COUNT(*) c FROM products WHERE business_id=?",
                     (biz,)).fetchone()["c"]:
         raise HTTPException(400, "This business already has products. "
                                  "Demo data is only loaded into an empty one.")
-    demo_products = [
-        ("Basmati Rice 5kg", "GRC-001", 1450, 1650, 40, 5),
-        ("Sunflower Oil 3L", "GRC-002", 980, 1120, 35, 5),
-        ("Green Tea 250g", "BEV-010", 420, 560, 60, 10),
-        ("Notebook A4", "STA-101", 90, 140, 120, 20),
-        ("Ballpoint Pen", "STA-102", 15, 30, 300, 50),
-    ]
-    pids = []
-    for name, sku, cost, price, qty, minq in demo_products:
-        cur = conn.execute(
-            "INSERT INTO products(name, sku, cost_price, sale_price, "
-            "stock_qty, min_stock, business_id, created_at) "
-            "VALUES(?,?,?,?,?,?,?,?)",
-            (name, sku, cost, price, qty, minq, biz, shop_now()))
-        pids.append(cur.lastrowid)
-    cust_ids = []
-    for name, phone in [("Ahmed Traders", "0300-1112223"),
-                        ("Fatima Stores", "0301-4445556")]:
-        cur = conn.execute(
-            "INSERT INTO customers(name, phone, business_id, created_at) "
-            "VALUES(?,?,?,?)", (name, phone, biz, shop_now()))
-        cust_ids.append(cur.lastrowid)
-    # a handful of completed sales spread over the last 5 days
-    import random
-    random.seed(7)
-    now = dt.datetime.now()
-    n_sales = 0
-    for day in range(5, 0, -1):
-        for _ in range(random.randint(1, 3)):
-            when = (now - dt.timedelta(days=day,
-                                       hours=random.randint(0, 6))).strftime(
-                "%Y-%m-%d %H:%M:%S")
-            pid = random.choice(pids)
-            prod = conn.execute("SELECT * FROM products WHERE id=?",
-                                (pid,)).fetchone()
-            qty = random.randint(1, 4)
-            line = round(prod["sale_price"] * qty, 2)
-            n = conn.execute(
-                "SELECT value FROM counters WHERE name='receipt'").fetchone()
-            n = (n["value"] + 1) if n else 1
-            conn.execute(
-                "INSERT INTO counters(name,value) VALUES('receipt',?) "
-                "ON CONFLICT(name) DO UPDATE SET value=excluded.value", (n,))
-            cur = conn.execute(
-                "INSERT INTO sales(receipt_no, customer_id, user_id, "
-                "business_id, subtotal, discount, tax, total, paid, "
-                "change_due, status, created_at) "
-                "VALUES(?,?,?,?,?,0,0,?,?,?,'completed',?)",
-                (f"INV-{n:06d}", random.choice(cust_ids), user["id"], biz,
-                 line, line, line, 0, when))
-            sid = cur.lastrowid
-            conn.execute(
-                "INSERT INTO sale_items(sale_id, product_id, name_snapshot, "
-                "qty, unit_price, discount, tax, total) "
-                "VALUES(?,?,?,?,?,?,0,?)",
-                (sid, pid, prod["name"], qty, prod["sale_price"], 0, line))
-            conn.execute(
-                "INSERT INTO payments(sale_id, method, amount, reference, "
-                "created_at) VALUES(?,'cash',?,'',?)", (sid, line, when))
-            conn.execute(
-                "INSERT INTO stock_movements(product_id, qty, reason, "
-                "ref_table, ref_id, user_id, created_at) "
-                "VALUES(?,?,?,?,?,?,?)",
-                (pid, -qty, "sale", "sales", sid, user["id"], when))
-            n_sales += 1
-    conn.execute(
-        "INSERT INTO expenses(business_id, category, amount, note, created_at)"
-        " VALUES(?,?,?,?,?)",
-        (biz, "Utilities", 3500, "Demo electricity bill", shop_now()))
-    audit.log(conn, user["id"], "demo_data", "business", biz,
-              {"products": len(demo_products), "sales": n_sales})
-    return {"ok": True, "products": len(demo_products), "sales": n_sales,
-            "customers": len(cust_ids)}
+    result = demo_data.load(conn, user, biz)
+    audit.log(conn, user["id"], "demo_data", "business", biz, result)
+    return {"ok": True, **result}
 
 # PART2
 
