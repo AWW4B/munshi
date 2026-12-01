@@ -96,7 +96,16 @@ English choice clicked in Edge. Unverified: real-model data answers in Roman Urd
 ## Release tool (2026-12-01)
 `tools/release.py`; `CHANGELOG.md`; website Download and Docs read `frontend/src/data/site.json` (guide generated from
 the app map). Checked: self-check, `plan`, site data and both pages. First real run released 0.7.0 on 2026-12-01 (live pages, download checksums
-and services verified). Server backup `~/before-0.7.0.tar.gz`. The 0.7.0 installer and APK were not installed or run.
+and services verified). Server backup `~/before-0.7.0.tar.gz`. 
+0.7.0 installed 2026-12-01 on this PC: new shop, wizard, sale, purchase average cost, drawer, all 29 screens,
+backup, export, restart kept data (server 74 MB, app 37 MB). APK 0.7.0 installed and opened on the Android 17
+emulator (first screen only). Not tested: upgrade over a real shop, phone pairing with 0.7.0, a real phone.
+
+## Phone connection (2026-12-01, not committed or released)
+Fix: a computer that paired a phone while offline now registers with the online service by itself later
+(`phones._relay_key`). Emulator, debug APK, local online service: same network offline (pair, reopen), automatic
+registration, other network through relay, relay down message, back offline: all passed. Real phone, real Wi-Fi,
+mobile data and the Windows firewall are untested.
 
 ## Next
 1. Install 0.7.0 and try it on a real shop and phone. 2. Real-model check of the schema builder and Roman Urdu data

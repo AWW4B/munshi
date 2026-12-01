@@ -3,6 +3,7 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+- A phone paired while the computer was offline can later connect from other networks.
 
 ## 0.7.0 - 2026-12-01
 - Analytics for the owner: restock advice, sales forecast and margins, worked out on the shop computer.

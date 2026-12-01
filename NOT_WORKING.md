@@ -12,6 +12,9 @@ Source of the asks: `TASKS.md`. Remove a line when it works in the running app. 
 - Speech recognition and the model are not streamed, so speech does not start within the first sentence.
 - Phone pairing cannot be revoked from the web (owners have no web account).
 - A typed pairing code works only on the same network; away from it the QR code is needed.
+- A phone paired while the computer was offline works away from the shop only after it has connected once on the
+  shop Wi-Fi with the computer online. Other networks always need internet on both sides.
+- The installer adds no Windows firewall rule: the Windows prompt must be allowed for same-Wi-Fi connection.
 - No direct peer-to-peer path: the network address, otherwise the relay.
 - No free (offline) speaking voice (the only Urdu one needs a GPL engine; declined).
 
