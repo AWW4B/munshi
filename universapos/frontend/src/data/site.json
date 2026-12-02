@@ -1,17 +1,27 @@
 {
- "version": "0.9.0",
+ "version": "1.0.0",
  "date": "2026-12-02",
  "files": {
-  "UniversalPOS-setup.exe": {
+  "TezKhata-setup.exe": {
    "mb": 32.1,
-   "sha256": "ef9efc644d6ff6885b413bff070a1422ba9258fc994fc80b055c9c64a1088bad"
+   "sha256": "e936d48e0c0a0793b9e96c902c2fa2f7fd040b7e7dd49c0dedb0ff12c15f2b19"
   },
-  "UniversalPOS.apk": {
+  "TezKhata.apk": {
    "mb": 3.9,
-   "sha256": "8bf53cb508962d51e3ffe81faa7224365d2895a5560aabed1856cff0a9148ea6"
+   "sha256": "bc63bbf03155d5ebc8f9fd2b29c940b2dc957f545c64b4c407738b94406efc90"
   }
  },
  "history": [
+  {
+   "version": "1.0.0",
+   "date": "2026-12-02",
+   "notes": [
+    "New name and logo: the product is now **Tez Khata**, in the app, on the phone and on the website. The logo is see-through, so it suits light and dark backgrounds; on the website it lifts a little when you point at it.",
+    "New address: tezkhata.duckdns.org. The old address keeps working for apps installed before.",
+    "The downloads are now TezKhata-setup.exe and TezKhata.apk. The Windows app installs under its new name; your shop's records stay where they are, so remove the old app once the new one opens your shop.",
+    "Saying \"Sella Rice ka stock 500 minus kardo\" now works; the sample shop has figures that look like a real shop."
+   ]
+  },
   {
    "version": "0.9.0",
    "date": "2026-12-02",
