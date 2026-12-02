@@ -5,4 +5,4 @@
 - **Domain:** Business & Retail
 - **Team members:** Awwab Ahmad,Abdul Rehman,Rana Raza,Huzaifa. 
 - **Live website:** https://tezkhata.duckdns.org/
-- **Downloads:** GitHub `(https://github.com/AWW4B/munshi)` (Windows installer, Android test app)
+- **Downloads:** GitHub `(https://github.com/AWW4B/munshi)` for source code or download app from website listed above (Windows installer, Android test app)
