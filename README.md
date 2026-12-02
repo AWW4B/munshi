@@ -1,4 +1,4 @@
-# Universal POS System: desktop app (Shop PC)
+# Tez Khata: desktop app (Shop PC)
 
 The POS screens from `../universapos/frontend` (`vite build --mode desktop`) in a Tauri window,
 plus the shop server. The app starts the server on this computer, so selling works with no

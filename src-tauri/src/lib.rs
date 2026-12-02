@@ -73,7 +73,7 @@ fn is_app_url(url: &Url) -> bool {
 pub fn run() {
   let remote = std::env::var("POS_SERVER").ok().or_else(|| option_env!("POS_SERVER").map(str::to_owned));
   // Website pages (agent download) open in the system browser.
-  let site = option_env!("POS_SITE").unwrap_or("https://munshipos.duckdns.org");
+  let site = option_env!("POS_SITE").unwrap_or("https://tezkhata.duckdns.org");
 
   tauri::Builder::default()
     // Two copies would run two servers over one database: focus the first instead.
@@ -117,7 +117,7 @@ pub fn run() {
       let opener = app.handle().clone();
       let popups = AtomicUsize::new(0);
       WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol("pos://localhost/".parse()?))
-        .title("Universal POS System")
+        .title("Tez Khata")
         .inner_size(1280.0, 800.0)
         .min_inner_size(800.0, 600.0)
         .initialization_script(format!("window.__POS_SITE__ = {}; window.__POS_LOCAL__ = {};",
@@ -138,7 +138,7 @@ pub fn run() {
             // Building a window inside this callback deadlocks WebView2.
             std::thread::spawn(move || {
               if let Err(e) = WebviewWindowBuilder::new(&app, label, WebviewUrl::CustomProtocol(url))
-                .title("Universal POS System: file").build() { eprintln!("could not open file: {e}"); }
+                .title("Tez Khata: file").build() { eprintln!("could not open file: {e}"); }
             });
           }
           NewWindowResponse::Deny
@@ -147,7 +147,7 @@ pub fn run() {
       Ok(())
     })
     .run(tauri::generate_context!())
-    .expect("error while running UniversaPOS");
+    .expect("error while running Tez Khata");
 }
 
 #[cfg(test)]
