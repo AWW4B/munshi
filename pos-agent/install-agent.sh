@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# UniversaPOS AI Agent - one-line installer for Linux and macOS.
+# Tez Khata AI Agent - one-line installer for Linux and macOS.
 #
 #   curl -fsSL <platform>/install/agent.sh | bash
 #
-# Asks for the username and password of your AI-only UniversaPOS account,
+# Asks for the username and password of your AI-only Tez Khata account,
 # downloads the agent into ~/.universapos-agent, creates a private Python
 # environment, saves the sign-in to ~/.pos_agent/config.json (mode 0600) and
 # starts the agent on http://127.0.0.1:8765, where you connect your database.
@@ -46,12 +46,12 @@ ask_secret() { # ask_secret VAR "prompt"
     eval "$_var=\$_val"
 }
 
-say "UniversaPOS AI Agent - installer"
+say "Tez Khata AI Agent - installer"
 say "==============================="
 say "Platform: $PLATFORM"
 
 if [ -z "$PLATFORM" ] || [ "$PLATFORM" = "__PLATFORM_URL__" ]; then
-    ask PLATFORM "UniversaPOS platform URL" "http://127.0.0.1:8600"
+    ask PLATFORM "Tez Khata platform URL" "http://127.0.0.1:8600"
 fi
 PLATFORM="${PLATFORM%/}"
 case "$PLATFORM" in
@@ -107,7 +107,7 @@ fi
 say "   Using $("$PY" -V 2>&1)"
 
 # ---------- 2. sign in ----------
-step "2. Signing in to UniversaPOS as $USERNAME ..."
+step "2. Signing in to Tez Khata as $USERNAME ..."
 TOKEN=$(PLATFORM="$PLATFORM" UA_USER="$USERNAME" UA_PASS="$PASSWORD" "$PY" - <<'PY'
 import json, os, sys, urllib.error, urllib.request
 

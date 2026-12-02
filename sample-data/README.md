@@ -1,6 +1,6 @@
 # Demo shop
 
-`UniversalPOS-demo-shop.zip`: a made-up shop, "Ali General Store". 53 products in 8 groups, 24 customers (some owe money), 8 suppliers, about 310 sales over 45 days, buying, expenses and other income.
+`TezKhata-demo-shop.zip`: a made-up shop, "Ali General Store". 53 products in 8 groups, 24 customers (some owe money), 8 suppliers, about 310 sales over 45 days, buying, expenses and other income.
 
 Sign in after importing: username `demo`, password `demo-1234`. These are test values only.
 

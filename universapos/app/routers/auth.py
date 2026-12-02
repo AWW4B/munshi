@@ -271,7 +271,7 @@ def signup(request: Request, response: Response, payload: dict = Body(...)):
     Local single-shop installations deliberately have no public signup.
     """
     if not os.environ.get("POS_LOCAL") and not os.environ.get("POS_WEB_SIGNUP"):
-        raise HTTPException(403, "Shops are created in the Universal POS System desktop app.")
+        raise HTTPException(403, "Shops are created in the Tez Khata desktop app.")
     business_name = (payload.get("business_name") or "").strip()
     username = (payload.get("username") or "").strip()
     display_name = (payload.get("display_name") or "").strip() or username

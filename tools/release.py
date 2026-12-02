@@ -1,4 +1,4 @@
-"""Release a version of Universal POS System: code, apps, downloads, website and notes, in one run.
+"""Release a version of Tez Khata: code, apps, downloads, website and notes, in one run.
 
     python tools/release.py plan 0.7.0          show every step; change nothing
     python tools/release.py 0.7.0 --yes         release it
@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOWNLOADS = "AWW4B/universal-pos-downloads"
-SITE = os.environ.get("UPOS_SITE", "https://munshipos.duckdns.org")
+SITE = os.environ.get("UPOS_SITE", "https://tezkhata.duckdns.org")
 SERVER = os.environ.get("UPOS_SERVER", "ubuntu@137.23.39.255")
 KEY = os.environ.get("UPOS_SSH_KEY", str(Path.home() / "Documents" / "ssh-key-2026-11-17.key"))
 ANDROID_HOME = os.environ.get("ANDROID_HOME", "X:/IDES/Andriod temp")
@@ -42,7 +42,7 @@ SITE_DATA = ROOT / "universapos/frontend/src/data/site.json"
 BUNDLE = ROOT / "desktop-app/src-tauri/target/release/bundle/nsis"
 APK = ROOT / "mobile-app/android/app/build/outputs/apk/release/app-release.apk"
 OUT = Path(tempfile.gettempdir()) / "upos-release"
-FILES = ("UniversalPOS-setup.exe", "UniversalPOS.apk")
+FILES = ("TezKhata-setup.exe", "TezKhata.apk")
 
 DRY = False
 
@@ -176,7 +176,7 @@ def step_build(version: str):
     android = ROOT / "mobile-app/android"
     run(android / ("gradlew.bat" if os.name == "nt" else "gradlew"), "assembleRelease", "-q", cwd=android,
         env={"ANDROID_HOME": ANDROID_HOME, "JAVA_HOME": JAVA_HOME})
-    installer = BUNDLE / f"Universal POS System_{version}_x64-setup.exe"
+    installer = BUNDLE / f"Tez Khata_{version}_x64-setup.exe"
     if DRY:
         return
     OUT.mkdir(exist_ok=True)
@@ -221,7 +221,7 @@ def step_commit(version: str):
     git = tool("git")
     run(git, "add", "CHANGELOG.md", TAURI, APP_MAP, GRADLE, SITE_DATA)
     if DRY or subprocess.run([git, "diff", "--cached", "--quiet"], cwd=ROOT).returncode:
-        run(git, "commit", "-q", "-m", f"Universal POS System {version}")
+        run(git, "commit", "-q", "-m", f"Tez Khata {version}")
     run(sys.executable, "tools/modules.py", "sync")
     run(git, "push", "origin", "main", *MODULES)
 
@@ -229,8 +229,8 @@ def step_commit(version: str):
 def notes_for(version: str) -> str:
     entry = next((e for e in history(read(CHANGELOG)) if e["version"] == version), {"notes": []})
     return (f"**New in {version}:**\n" + "".join(f"- {n}\n" for n in entry["notes"])
-            + "\n**Windows computer:** `UniversalPOS-setup.exe` (Windows 10 version 1809 or later, or Windows 11, 64-bit).\n"
-            "**Android phone:** `UniversalPOS.apk` (Android 7 or newer).\n\nBack up your shop before updating.\n")
+            + "\n**Windows computer:** `TezKhata-setup.exe` (Windows 10 version 1809 or later, or Windows 11, 64-bit).\n"
+            "**Android phone:** `TezKhata.apk` (Android 7 or newer).\n\nBack up your shop before updating.\n")
 
 
 def step_publish(version: str):
@@ -244,7 +244,7 @@ def step_publish(version: str):
         notes.write_text(notes_for(version), encoding="utf-8")
     # a hidden draft first, one file at a time with retries (slow lines time out), published only when complete
     if DRY or subprocess.run([gh, "release", "view", tag, "-R", DOWNLOADS], capture_output=True).returncode:
-        run(gh, "release", "create", tag, "-R", DOWNLOADS, "--draft", "--title", f"Universal POS System {version}",
+        run(gh, "release", "create", tag, "-R", DOWNLOADS, "--draft", "--title", f"Tez Khata {version}",
             "--notes-file", notes)
     for asset in assets:
         for attempt in range(1, 6):

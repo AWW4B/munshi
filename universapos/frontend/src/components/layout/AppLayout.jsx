@@ -9,6 +9,7 @@ import { useResource, useDebouncedValue } from "../../hooks/useResource";
 import { GlobalSearchResults } from "./GlobalSearchResults";
 import { endpoints } from "../../api/endpoints";
 import { Icon } from "../ui/Icon";
+import { Brand } from "../Brand";
 import { PageContainer } from "../ui/Layout";
 import { AssistantDock } from "../assistant/AssistantDock";
 import { AccountDialog } from "../AccountDialog";
@@ -213,6 +214,7 @@ export function AppLayout() {
       )}
       {!setup && (
         <aside id="shop-nav" className={`sidebar${navOpen ? " sidebar--open" : ""}`}>
+          <NavLink to="/dashboard" className="sidebar__logo brand-btn" aria-label="Tez Khata home"><Brand height={24} /></NavLink>
           <div className="brand" title={shop}>
             <span className="brand__name">{shop}</span>
             <span className="brand__short" aria-hidden="true">{shop.slice(0, 1).toUpperCase()}</span>

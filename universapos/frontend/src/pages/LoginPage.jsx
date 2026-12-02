@@ -1,3 +1,4 @@
+import { Brand } from "../components/Brand";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -65,7 +66,7 @@ export default function LoginPage() {
   return (
     <div className="login-screen">
       <div className="login-card">
-        <div className="login-card__brand">Universal <em>POS</em> System</div>
+        <div className="login-card__brand"><Brand height={36} /></div>
         <p className="muted">Sign in to your shop</p>
         {agentAccount && (
           <div className="login-note" role="status">

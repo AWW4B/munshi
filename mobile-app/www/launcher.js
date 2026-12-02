@@ -10,7 +10,7 @@ let retry = null;
 const PROBLEMS = {
   phone_offline: ["This phone is offline.", "Turn on Wi-Fi or mobile data. It connects again by itself."],
   offline: ["Offline: the shop computer cannot be reached.", "Check that this phone has internet or is on the shop Wi-Fi, and that the computer is on."],
-  hub_offline: ["The shop computer is off or offline.", "Turn it on and open Universal POS System there. It needs internet when you are away from the shop."],
+  hub_offline: ["The shop computer is off or offline.", "Turn it on and open Tez Khata there. It needs internet when you are away from the shop."],
   relay_unavailable: ["Relay unavailable.", "The service that connects you from outside the shop is not answering. Check this phone's internet. On the shop Wi-Fi it works without it."],
   expired: ["Access has expired or is paused.", "The user this phone acts as was switched off. Ask the shop owner."],
 };
@@ -66,7 +66,7 @@ $("scan").addEventListener("click", async () => {
   try { ({ text } = await ShopLink.scan()); } catch (e) { if (e.message !== "cancelled") say(e.message, "error"); return; }
   let payload;
   try { payload = JSON.parse(text); } catch { payload = null; }
-  if (!payload || !payload.h || !payload.f || !payload.c) return say("That is not a Universal POS code. Scan the one shown on the computer under Phones.", "error");
+  if (!payload || !payload.h || !payload.f || !payload.c) return say("That is not a Tez Khata code. Scan the one shown on the computer under Phones.", "error");
   await pair(payload);
 });
 
@@ -86,7 +86,7 @@ $("disconnect").addEventListener("click", async () => {
 });
 
 (async () => {
-  if (!ShopLink) { show("none"); $("scan").disabled = true; return say("Open this page in the Universal POS app on the phone."); }
+  if (!ShopLink) { show("none"); $("scan").disabled = true; return say("Open this page in the Tez Khata app on the phone."); }
   const info = await ShopLink.info();
   const lost = location.hash === "#offline";
   if (lost) history.replaceState(null, "", location.pathname);

@@ -157,7 +157,7 @@ def signup(body: SignupBody, request: Request):
         return {"ok": True, "agent_id": agent_id, "token": token,
                 "username": username, "name": name,
                 "note": "Keep this token safe — it is shown once. Your AI "
-                        "account is now visible in the UniversaPOS admin console."}
+                        "account is now visible in the Tez Khata admin console."}
     finally:
         conn.close()
 

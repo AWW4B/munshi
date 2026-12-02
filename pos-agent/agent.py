@@ -1,11 +1,11 @@
-"""UniversaPOS AI Agent: connect any POS database (SQLite, MySQL, PostgreSQL —
+"""Tez Khata AI Agent: connect any POS database (SQLite, MySQL, PostgreSQL —
 local or cloud), build a local read-only index, and ask questions in plain
 English, Urdu or Roman Urdu.
 
 AI source (user's choice):
-  - "platform": sign in / sign up to UniversaPOS — SQL generation and answer
+  - "platform": sign in / sign up to Tez Khata — SQL generation and answer
     narration run on the platform's key and every call is recorded in the
-    UniversaPOS admin console. Database credentials and result rows NEVER
+    Tez Khata admin console. Database credentials and result rows NEVER
     leave this machine.
   - "local": use your own OpenAI key (or the optional central gateway);
     nothing touches the platform.
@@ -107,15 +107,15 @@ def ship_log(message, level="info"):
         except Exception: pass
     threading.Thread(target=_post, daemon=True).start()
 
-# ---------------- platform (UniversaPOS) integration -----------------------
+# ---------------- platform (Tez Khata) integration -----------------------
 def platform_base(override=None) -> str:
     base = (override or os.getenv("PLATFORM_URL") or cfg().get("platform_url") or "").strip()
     if not base:
-        raise HTTPException(400, "No UniversaPOS platform URL configured. Sign in first.")
+        raise HTTPException(400, "No Tez Khata platform URL configured. Sign in first.")
     return base.rstrip("/")
 
 def platform(path, payload=None, token=None, timeout=35, base=None):
-    """Call the UniversaPOS platform API. Raises HTTPException with the
+    """Call the Tez Khata platform API. Raises HTTPException with the
     platform's own detail message on failure."""
     headers = {"Content-Type": "application/json"}
     tok = token or os.getenv("AGENT_TOKEN") or cfg().get("agent_token")
@@ -137,7 +137,7 @@ def platform(path, payload=None, token=None, timeout=35, base=None):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(502, f"Cannot reach UniversaPOS ({platform_base(base)}): {e}")
+        raise HTTPException(502, f"Cannot reach Tez Khata ({platform_base(base)}): {e}")
 
 def ai_mode() -> str:
     return cfg().get("ai_mode") or ("platform" if (os.getenv("AGENT_TOKEN") or cfg().get("agent_token")) else "local")
@@ -147,7 +147,7 @@ def signed_in() -> bool:
 
 def client():
     key = os.getenv("OPENAI_API_KEY") or cfg().get("openai_key")
-    if not key: raise HTTPException(400, "OpenAI API key not set (and no UniversaPOS platform sign-in)")
+    if not key: raise HTTPException(400, "OpenAI API key not set (and no Tez Khata platform sign-in)")
     return OpenAI(api_key=key)
 
 def llm_chat(messages, json_mode=False, temperature=0):
@@ -383,7 +383,7 @@ def ask(q):
     allowed, ctx = context(q); eng = make_engine(RAG.d["url"], allowed); dialect = eng.dialect.name
     mode = ai_mode()
     if mode == "platform" and not signed_in():
-        raise HTTPException(400, "Sign in to UniversaPOS to use platform AI (or switch to local AI).")
+        raise HTTPException(400, "Sign in to Tez Khata to use platform AI (or switch to local AI).")
     msgs = [{"role": "system", "content": f"You write {dialect} SQL for a point-of-sale database. Use only tables/columns given; "
              f"respect the business definitions and use exact values from MATCHING VALUES. One read-only SELECT, LIMIT 200 unless aggregating. "
              f'Reply JSON: {{"sql": "...", "reason": ""}} or {{"sql": null, "reason": "why it cannot be answered"}}.\n\n{ctx}'},
@@ -445,7 +445,7 @@ def home(): return FileResponse(Path(__file__).parent / "index.html")
 
 @app.post("/api/auth/signup")
 def auth_signup(b: AuthBody):
-    """Create an AI-only account on UniversaPOS and store the returned token."""
+    """Create an AI-only account on Tez Khata and store the returned token."""
     base = (b.platform_url or os.getenv("PLATFORM_URL") or cfg().get("platform_url") or "http://127.0.0.1:8600").strip().rstrip("/")
     res = platform("/api/agent/signup",
                    {"name": (b.name or b.username).strip(), "username": b.username.strip(),
@@ -469,14 +469,14 @@ def auth_logout():
 
 @app.post("/api/ai-source")
 def set_ai_source(b: ModeBody):
-    """Choose where AI runs: 'platform' (UniversaPOS key, usage visible to
+    """Choose where AI runs: 'platform' (Tez Khata key, usage visible to
     the platform admin) or 'local' (own OpenAI key, nothing shared)."""
     if b.mode not in ("platform", "local"):
         raise HTTPException(400, "Unknown AI source.")
     if b.mode == "platform" and not signed_in():
-        raise HTTPException(400, "Sign in to UniversaPOS first.")
+        raise HTTPException(400, "Sign in to Tez Khata first.")
     if b.mode == "local" and not (os.getenv("OPENAI_API_KEY") or cfg().get("openai_key")):
-        raise HTTPException(400, "Add your own OpenAI API key first, or sign in to UniversaPOS.")
+        raise HTTPException(400, "Add your own OpenAI API key first, or sign in to Tez Khata.")
     save_cfg(ai_mode=b.mode)
     return {"ok": True, "ai_mode": b.mode}
 

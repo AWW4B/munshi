@@ -82,7 +82,7 @@ export function AdminLayout() {
           <span className="brand__mark" aria-hidden="true">P</span>
           <span className="brand__name">
             Platform Console
-            <small>Universal POS System</small>
+            <small>Tez Khata</small>
           </span>
         </div>
         <nav aria-label="Platform console">
@@ -117,7 +117,7 @@ export function AdminLayout() {
             onClick={toggleNav}>
             <Icon name="menu" size={18} />
           </button>
-          <span className="topbar__title">Universal POS System &mdash; Platform Console</span>
+          <span className="topbar__title">Tez Khata &mdash; Platform Console</span>
           <div className="topbar__spacer" />
           <span className="console-chip">{user?.role}</span>
         </header>

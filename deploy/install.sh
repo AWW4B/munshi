@@ -3,7 +3,7 @@
 # Run from the folder the archive was unpacked into. Safe to run again.
 # It never touches /opt/munshi, /etc/munshi or the munshi service.
 set -euo pipefail
-HOST="${POS_HOST:-munshipos.duckdns.org}"
+HOST="${POS_HOST:-tezkhata.duckdns.org}"
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 APP=/opt/universapos
 DATA=/var/lib/universapos

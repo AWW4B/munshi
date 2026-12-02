@@ -1,6 +1,6 @@
-# UniversaPOS on the Oracle VM
+# Tez Khata on the Oracle VM
 
-Live: **https://munshipos.duckdns.org** · VM `ubuntu@137.23.39.255` (shared with Munshi)
+Live: **https://tezkhata.duckdns.org** (the old address munshipos.duckdns.org keeps working) · VM `ubuntu@137.23.39.255` (shared with Munshi)
 
 | What | Where on the VM |
 |---|---|
@@ -15,7 +15,7 @@ It uses no Oracle database. Nothing below touches Munshi.
 ## Online service for the desktop app
 
 `upos-cloud` (127.0.0.1:8700, code in `/opt/upos-cloud`, settings and Oracle wallets in `/etc/upos-cloud`, copied
-once from the Munshi settings). Public under `/cloud/`; approval page `https://munshipos.duckdns.org/cloud/platform`.
+once from the Munshi settings). Public under `/cloud/`; approval page `https://tezkhata.duckdns.org/cloud/platform`.
 It uses the two Oracle databases' existing tables and keeps no shop data or text.
 
 Create your platform account once (it asks for a password; PowerShell on the PC):
@@ -114,8 +114,8 @@ sudo systemctl start universapos
 ## Desktop installer and website text
 
 The Download buttons point at the newest release of the public repository
-[AWW4B/universal-pos-downloads](https://github.com/AWW4B/universal-pos-downloads) (files `UniversalPOS-setup.exe`
-and `UniversalPOS.apk`). For a new version, build both and publish a release with those two file names; the website
+[AWW4B/universal-pos-downloads](https://github.com/AWW4B/universal-pos-downloads) (files `TezKhata-setup.exe`
+and `TezKhata.apk`). For a new version, build both and publish a release with those two file names; the website
 needs no change.
 Set `VITE_SUPPORT_EMAIL` before `npm run build` to show a support contact.
 

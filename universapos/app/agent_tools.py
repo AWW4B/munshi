@@ -245,7 +245,7 @@ _ADD = r"add|receive|increase|plus|jama|barha\w*|شامل|جمع|بڑھا\w*"
 _REMOVE = r"remove|reduce|deduct|decrease|subtract|minus|nikalo?|kam|نکال\w*|کم"
 _STOCK_WORD = re.compile(r"\b(?:stock|inventory)\b|اسٹاک|سٹاک", re.IGNORECASE)
 _FILLER = re.compile(r"\b(?:please|the|to|in|into|from|of|units?|stock|inventory|mein|me|main|se|karo|kar|do|karein|karen|"
-                     r"also|then|my)\b|اسٹاک|سٹاک|میں|سے|کریں|کرو", re.IGNORECASE)
+                     r"also|then|my|ka|ki|ke|kardo|kardein|kijiye|dijiye|dein)\b|اسٹاک|سٹاک|میں|سے|کریں|کرو", re.IGNORECASE)
 
 
 def stock_changes(said: str):

@@ -87,7 +87,7 @@ def validate_sqlite_database(path, require_schema=False):
                 tables = {row[0] for row in conn.execute(
                     "SELECT name FROM sqlite_master WHERE type='table'")}
                 if not {"users", "products"}.issubset(tables):
-                    raise ValueError("Not a UniversaPOS database")
+                    raise ValueError("Not a Tez Khata database")
         finally:
             conn.close()
     except ValueError:
@@ -144,7 +144,7 @@ def create_backup(conn, kind="manual", note="", *, db_path=DB_PATH,
 
     if BACKEND != "sqlite":
         final.write_text(
-            f"UniversaPOS runs on {BACKEND}. Use the server's native backup "
+            f"Tez Khata runs on {BACKEND}. Use the server's native backup "
             f"tool. Requested kind={kind} note={note} at {shop_now()}\n",
             encoding="utf-8")
     elif final.exists() and kind == "daily":

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>UniversaPOS — AI Agent</title>
+<title>Tez Khata — AI Agent</title>
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--line:#e4e7ec;--ink:#101828;--muted:#667085;
 --brand:#0d9488;--brand-dark:#0b7c73;--tint:#e6f6f4;--navy:#10233f;--danger:#b42318;--amber:#b54708;--r:12px}
@@ -78,7 +78,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:0 0 30px}
 </style></head><body>
 <header>
   <div class="brandmark">U</div>
-  <div class="brand"><b>UniversaPOS</b></div>
+  <div class="brand"><b>Tez Khata</b></div>
   <span class="tag">AI Agent</span>
   <div class="hspace"></div>
   <span id="chip-ai" class="chip">AI: —</span>
@@ -161,7 +161,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:0 0 30px}
 <!-- ============ 2. AI account & source ============ -->
 <div class="card" id="ai-card">
   <h2>AI engine</h2>
-  <p class="sub">Choose where the AI runs. With <b>UniversaPOS AI</b> you don't need your own
+  <p class="sub">Choose where the AI runs. With <b>Tez Khata AI</b> you don't need your own
   API key — sign in or create an AI account and usage is recorded in the platform admin console.
   With <b>Local AI</b> you use your own OpenAI key and nothing is shared.</p>
 
@@ -171,7 +171,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:0 0 30px}
       <button class="tab" data-atab="up" onclick="showAuthTab('up')">Create AI account</button>
     </div>
     <div class="grid2">
-      <div><label>UniversaPOS platform URL</label><input id="a-url" value="http://127.0.0.1:8600"></div>
+      <div><label>Tez Khata platform URL</label><input id="a-url" value="http://127.0.0.1:8600"></div>
       <div><label>Username</label><input id="a-username" autocomplete="username"></div>
       <div><label>Password</label><input id="a-password" type="password" autocomplete="current-password"></div>
       <div id="a-name-wrap" class="hidden"><label>Shop / business name</label><input id="a-name" placeholder="Khan Store"></div>
@@ -194,8 +194,8 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:0 0 30px}
   <div style="margin-top:16px">
     <label class="radio on" id="mode-platform">
       <input type="radio" name="aimode" value="platform" checked onchange="pickMode('platform')">
-      <span><b>UniversaPOS AI</b> <span class="cnt">(recommended)</span>
-      <div class="d">Uses the platform key. Every question is logged in the UniversaPOS admin
+      <span><b>Tez Khata AI</b> <span class="cnt">(recommended)</span>
+      <div class="d">Uses the platform key. Every question is logged in the Tez Khata admin
       console (question, SQL, tokens, cost). Your data stays on this machine.</div></span></label>
     <label class="radio" id="mode-local">
       <input type="radio" name="aimode" value="local" onchange="pickMode('local')">
@@ -246,7 +246,7 @@ footer{color:var(--muted);font-size:12.5px;text-align:center;padding:0 0 30px}
   <p class="note">First run downloads the local ONNX embedding model (~90 MB).</p>
 </details>
 
-<footer>UniversaPOS AI Agent · read-only access · your data never leaves this machine</footer>
+<footer>Tez Khata AI Agent · read-only access · your data never leaves this machine</footer>
 <script>
 const $=id=>document.getElementById(id);
 let timer, STATUS=null;
@@ -327,8 +327,8 @@ function renderChips(s){
  if(s.ready){db.textContent=s.db.length>34?s.db.slice(0,32)+'…':s.db;db.className='chip ok'}
  else{db.textContent='Not connected';db.className='chip'}
  const ai=$('chip-ai'),a=s.auth||{};
- if(s.ai_mode==='platform'&&a.signed_in){ai.textContent='AI: UniversaPOS ('+a.username+')';ai.className='chip ok'}
- else if(s.ai_mode==='platform'){ai.textContent='AI: UniversaPOS (not signed in)';ai.className='chip warn'}
+ if(s.ai_mode==='platform'&&a.signed_in){ai.textContent='AI: Tez Khata ('+a.username+')';ai.className='chip ok'}
+ else if(s.ai_mode==='platform'){ai.textContent='AI: Tez Khata (not signed in)';ai.className='chip warn'}
  else{ai.textContent='AI: local key';ai.className=s.has_local_key?'chip ok':'chip warn'}
  $('servers').textContent=(s.servers&&s.servers.length)?s.servers.join(', '):'none detected'}
 function renderAuth(s){

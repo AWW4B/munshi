@@ -116,7 +116,7 @@ export default function HomePage() {
                 <img src={media.phone.src} width={media.phone.w} height={media.phone.h} alt="The phone's Today screen: sales, money, what needs you, and the assistant" loading="lazy" decoding="async" />
               </figure>
               <figure className="pin__web" data-i="2">
-                <div className="frame"><i /><i /><i /><b>munshipos.duckdns.org</b></div>
+                <div className="frame"><i /><i /><i /><b>tezkhata.duckdns.org</b></div>
                 <img src={media.reports.src} width={media.reports.w} height={media.reports.h} alt="Reports in a web browser" loading="lazy" decoding="async" />
               </figure>
             </div>

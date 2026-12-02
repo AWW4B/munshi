@@ -19,7 +19,7 @@ def create_backup(conn, kind="manual", note="") -> str:
         filename = f"backup-{stamp}-{kind}.note"
         BACKUP_DIR.mkdir(parents=True, exist_ok=True)
         (BACKUP_DIR / filename).write_text(
-            f"UniversaPOS runs on {BACKEND}. Take backups with the server's "
+            f"Tez Khata runs on {BACKEND}. Take backups with the server's "
             f"native tool ({'mysqldump' if BACKEND == 'mysql' else 'pg_dump'}). "
             f"Requested backup: kind={kind} note={note} at {shop_now()}\n")
         conn.execute(

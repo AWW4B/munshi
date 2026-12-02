@@ -115,7 +115,7 @@ function AgentSignupPageBody() {
                   <path d="M3 12h18" />
                 </I>
               </span>
-              <h1 className="agi-title">Universal POS System · AI Agent</h1>
+              <h1 className="agi-title">Tez Khata · AI Agent</h1>
             </div>
             <p className="agi-lede">
               {done ? (

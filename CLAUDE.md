@@ -1,4 +1,4 @@
-# Universal POS System
+# Tez Khata
 
 One branch per module, plus `main` with everything. A module branch holds only that folder, at its root.
 
