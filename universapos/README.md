@@ -297,7 +297,6 @@ validation problems into clean HTTP 400s.
 universapos/
 ├── run.py                  # start the whole app: python run.py → :8600
 ├── requirements.txt        # fastapi, uvicorn, python-multipart
-├── FEATURE_AUDIT.md        # detailed feature status & test log
 ├── data/                   # created at runtime (db, files, backups)
 ├── app/
 │   ├── main.py             # FastAPI app, startup, SPA serving

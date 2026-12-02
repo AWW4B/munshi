@@ -44,7 +44,7 @@ ACTIONS = {
 }
 TOOLS = ("help", "open_screen", "guide", "query", "balance", "explain", *ACTIONS)
 
-_GREETING = re.compile(r"(hi|hello|hey|salam|salaam|assalam ?o ?alaikum|aoa|السلام علیکم|سلام|ست سری اکال)")
+_GREETING = re.compile(r"(hi|hello|hey|hallo|salam|salaam|assalam ?o ?alaikum|aoa|السلام علیکم|سلام|ہیلو|ہائے|ہلو|ست سری اکال)")
 _HELP = re.compile(r"(help|what can you do|madad|kya kar sakte ho|مدد|آپ کیا کر سکتے ہیں|مرسته)")
 _YES = re.compile(r"(yes|y|confirm|ok|okay|haan|han|ji haan|ji|جی|ہاں|جی ہاں|ہاں جی|هو|سمه ده|ਹਾਂ)")
 _NO = re.compile(r"(no|n|cancel|stop|nahi|nahin|mat karo|نہیں|منسوخ|نہ|نه|لغوه|ਨਹੀਂ)")
@@ -55,6 +55,10 @@ _RS = r"(?:(?:rs|pkr|rupees?|rupay|روپے|روپئے|روپۍ)\.? ?)?"
 
 def _p(tool, pattern, **fixed):
     return tool, pattern, fixed
+
+
+_UNIT = r"(?:kilo|kg|kgs|packets?|pieces?|pcs|dozen|dibbe|dibba|units?)"
+_NEW_SALE = r"(?:(?:new|naya|nayi) sale (?:add |ek )?(?:kro|karo|kar do|likho|karein)[ ,،]*)?"
 
 
 _COMMANDS = (
@@ -80,8 +84,19 @@ _COMMANDS = (
     _p("create_list", r"(?:create|make|add)(?: a)?(?: new)? list(?: called| named)? (?P<name>.+?)(?: with(?: the)?(?: fields)? (?P<fields>.+))?"),
     _p("create_sale", r"(?:sell|make a sale of|new sale of) (?P<lines>.+?)(?: to (?P<customer>.+?))?(?P<udhaar> on (?:udhaar|credit))?"),
     _p("create_sale", r"(?P<lines>\d.+?) (?:becho|bech do|sale karo)(?: (?P<customer>.+?) ko)?(?P<udhaar> udhaar(?: par| pe)?)?"),
+    # "sella rice bechna h 10 kilo ali ko", "new sale add kro, ali ne cake rusk khareda"
+    _p("create_sale", rf"{_NEW_SALE}(?P<lines>.+?) (?:bechna|bechni|bechny|bechein|bechain|bech do|bechdo|becho|bech)(?: hai| h| hain)?"
+                      rf"(?: (?P<qty2>\d+(?:\.\d+)?)(?: {_UNIT})?)?(?: (?P<customer>.+?) (?:ko|k liye|ke liye))?(?P<udhaar> (?:udhaar|udhar)(?: par| pe| mein)?)?"),
+    _p("create_sale", rf"{_NEW_SALE}(?P<customer>.+?) (?:ne|nay) (?P<lines>.+?) (?:khare+d\w*|kharida|kharidi|liya|lia|le liya)(?: li| lia| liya)?(?: hai| h)?(?P<udhaar> (?:udhaar|udhar)(?: par| pe)?)?"),
 )
 _LINE = re.compile(r"(?P<qty>\d+(?:\.\d+)?) (?:x |units? of )?(?P<product>.+)")
+
+
+def _sale_line(part: str):
+    """One sold line: "2 rice", "rice 2 kilo" or just "cake rusk" (one)."""
+    return (_LINE.fullmatch(part)
+            or re.fullmatch(rf"(?P<product>.+?) (?P<qty>\d+(?:\.\d+)?)(?: {_UNIT})?", part)
+            or re.fullmatch(r"(?P<product>[^\d]+)", part))
 
 # "what does Ali owe": read from the ledger on this computer, no model needed
 _BALANCE = (
@@ -101,6 +116,42 @@ _ABOUT_THEM = ("his", "her", "their", "him", "them", "uska", "uski", "us", "اس
 ACTION_HINT = re.compile(
     r"\b(add|record|enter|create|new|remove|reduce|receive|received|bought|spent|paid|sell|sold|set|likho|karo|kar do|daal|darj|banao|becho)\b"
     r"|درج|شامل|لکھ|کرو|کریں|ویچ|ਜੋੜ|ਲਿਖ|ਵੇਚ|زیات|ولیکه|کړه|وپلوره")
+
+# Numbers said in words: the model may copy these as digits (it may not invent a number the person did not say)
+_SAID_NUMBERS = {
+    "ek": 1, "aik": 1, "ایک": 1, "do": 2, "دو": 2, "teen": 3, "تین": 3, "char": 4, "chaar": 4, "چار": 4, "panch": 5, "paanch": 5, "پانچ": 5,
+    "chay": 6, "chhe": 6, "che": 6, "چھ": 6, "saat": 7, "سات": 7, "aath": 8, "آٹھ": 8, "nau": 9, "نو": 9, "das": 10, "dus": 10, "دس": 10,
+    "bees": 20, "بیس": 20, "tees": 30, "تیس": 30, "chalis": 40, "چالیس": 40, "pachas": 50, "پچاس": 50, "sau": 100, "سو": 100,
+    "hazaar": 1000, "hazar": 1000, "ہزار": 1000, "lakh": 100000, "لاکھ": 100000, "adha": 0.5, "aadha": 0.5, "آدھا": 0.5, "dedh": 1.5, "derh": 1.5, "ڈیڑھ": 1.5,
+}
+_SCALES = {"sau": 100, "سو": 100, "hazaar": 1000, "hazar": 1000, "ہزار": 1000, "lakh": 100000, "لاکھ": 100000}
+
+
+def spoken_values(text: str) -> set:
+    """Every number a person could mean in these words: "panch sau" is 500, "پانچ سو پچاس" is 550."""
+    values, total, current, seen = set(), 0.0, 0.0, False
+
+    def close():
+        nonlocal total, current, seen
+        if seen:
+            values.add(total + current)
+        total, current, seen = 0.0, 0.0, False
+    for word in re.findall(r"[\w\u0600-\u06ff]+", text.lower()):
+        if word in _SCALES:
+            if word in ("sau", "سو"):
+                current = max(current, 1) * 100
+            else:
+                total, current = total + max(current, 1) * _SCALES[word], 0.0
+            seen = True
+        elif word in _SAID_NUMBERS:
+            current += _SAID_NUMBERS[word]
+            values.add(_SAID_NUMBERS[word])
+            seen = True
+        else:
+            close()
+    close()
+    return values
+
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 TTL = 300
@@ -242,10 +293,13 @@ def parse(text: str):
         args = {**{k: v.strip(" ,،") for k, v in match.groupdict().items() if v}, **fixed}
         if tool == "create_sale":
             parts = [p for p in re.split(r"\s*(?:,|،| and | aur | اور | تے )\s*", args["lines"]) if p]
-            lines = [_LINE.fullmatch(p) for p in parts]
+            lines = [_sale_line(p) for p in parts]
             if not all(lines):
                 continue
-            args["lines"] = [m.groupdict() for m in lines]
+            args["lines"] = [{"qty": "1", **{k: v for k, v in m.groupdict().items() if v}} for m in lines]
+            if args.get("qty2") and len(lines) == 1 and not _LINE.fullmatch(parts[0]) and not re.search(r"\d", parts[0]):
+                args["lines"][0]["qty"] = args["qty2"]
+            args.pop("qty2", None)
             args["udhaar"] = bool(args.get("udhaar"))
         if tool == "create_list" and args.get("fields"):
             args["fields"] = [f for f in re.split(r"\s*(?:,|،| and )\s*", args["fields"]) if f]
@@ -493,9 +547,7 @@ def prepare(tool: str, args: dict, user, conn, lang: str) -> dict:
             items, show["lines"] = [], []
             for line in lines[:20]:
                 row = record("product", line, "product")
-                qty = _number(line.get("qty"))
-                if qty is None:
-                    return {"tool": "help", "answer": words["ask_qty"]}
+                qty = _number(line.get("qty")) or 1
                 if qty > (row["stock_qty"] or 0):
                     return {"tool": "help", "answer": f"Only {_show(row['stock_qty'] or 0)} of {row['name']} are in stock."}
                 if any(i["product_id"] == row["id"] for i in items):
@@ -661,9 +713,15 @@ def _model_guide(chosen: dict, text: str, role: str):
     return None
 
 
+def _product_names(conn, business: int, limit: int = 120) -> list:
+    return [r["name"] for r in conn.execute(
+        "SELECT name FROM products WHERE is_archived=0 AND business_id=? ORDER BY name LIMIT ?", (business, limit)).fetchall()]
+
+
 def model_command(text: str, llm, user, conn, context: str = ""):
     """Let the model name a tool for other phrasings or languages. It decides nothing else:
     numbers must appear in the request, and the same checks and confirmation follow."""
+    names = _product_names(conn, biz_id(user))
     prompt = (
         "A shopkeeper typed or said a request in English, Urdu, Roman Urdu, Punjabi or Pashto. Reply with JSON only: "
         '{"tool": one of ' + ", ".join(f'"{t}"' for t in ACTIONS) + ', "query", '
@@ -673,14 +731,20 @@ def model_command(text: str, llm, user, conn, context: str = ""):
         "add_product: name, sale_price, cost_price, stock_qty. set_price: product, sale_price. "
         "record_purchase (goods bought for the shop): product, qty, cost_price, supplier. "
         "create_sale (goods sold to a buyer): lines (list of {product, qty}), customer, udhaar (true if unpaid). "
-        "create_list: name, fields (list). Product and customer values are the words used in the request. "
-        'Copy values from the request; never invent or calculate one. Use "query" only for questions about the figures '
+        "create_list: name, fields (list). "
+        "Product and customer values are the words used in the request; when the request is in Urdu script, write the name in English "
+        "letters as it would be spelled in a shop"
+        + (", choosing the closest of the shop's products: " + "; ".join(names) if names else "") + ". "
+        "A quantity with a unit such as 10 kilo is the number 10. A request to sell or to make a sale is create_sale even when the product "
+        "or customer is missing: put what is said. Making a staff, cashier or manager account, or changing a role or a password, is "
+        'never "query" and never create_*: it is "guide" with the matching task. "Hello" or thanks is "help". '
+        'Copy numbers from the request; never invent or calculate one. Use "query" only for questions about the figures '
         'in the shop\'s records. Questions about using the app (how, where, which button, or a change to users, passwords, '
         'phones, backups, settings or access): "guide" with args {"task": one of '
         + ", ".join(f"{t['key']} = {t['title']}" for t in TASKS)
         + '} or "screen" with args {"path": one of ' + ", ".join(f"{s['path']} = {s['name']}" for s in SCREENS)
         + '}. Asking what a word means or how something works: "meaning" with args {"word": one of ' + ", ".join(CONCEPTS)
-        + '}. Anything unrelated to this shop or app: "unknown".')
+        + '}. Only if the request is clearly not about this shop or app: "unknown".')
     try:
         asked = text if not context or len(text.split()) > 8 else f"{text}\n\n(The conversation so far, for words such as \"that\":\n{context})"
         chosen = json.loads(llm([{"role": "system", "content": prompt}, {"role": "user", "content": asked}]))
@@ -693,6 +757,7 @@ def model_command(text: str, llm, user, conn, context: str = ""):
     if tool not in ACTIONS or not isinstance(args, dict):
         return None
     typed = {float(t) for t in re.findall(r"\d+(?:\.\d+)?", _clean(text.replace(",", " ")))}
+    typed |= spoken_values(text)
 
     def checked(values: dict, keys) -> dict:
         kept = {k: v for k, v in values.items() if k in keys}
@@ -704,11 +769,25 @@ def model_command(text: str, llm, user, conn, context: str = ""):
 
     said = _clean(text.replace(",", " ")).lower()
 
+    arabic = bool(re.search("[\u0600-\u06ff]", text))
+    kinds = {"product": "products", "customer": "customers", "supplier": "suppliers"}
+    business = biz_id(user)
+
     def copied(values: dict) -> dict:
-        """Names must be the request's own words: the model may not translate or invent."""
-        return {k: v for k, v in values.items()
-                if k not in ("category", "product", "customer", "supplier", "name")
-                or (isinstance(v, str) and v.strip() and v.strip().lower() in said)}
+        """A name must be the request's own words, a record this shop really has, or (for Urdu script) an English
+        spelling of those words. The model may not invent one: records are looked up again, and the person confirms."""
+        kept = {}
+        for key, value in values.items():
+            if key not in ("category", "product", "customer", "supplier", "name"):
+                kept[key] = value
+                continue
+            word = value.strip() if isinstance(value, str) else ""
+            if not word:
+                continue
+            if word.lower() in said or arabic \
+                    or (key in kinds and _find(conn, business, kinds[key], word)):
+                kept[key] = word
+        return kept
 
     args = checked(args, ("amount", "category", "product", "qty", "sign", "name", "phone", "customer",
                           "sale_price", "cost_price", "stock_qty", "supplier", "lines", "udhaar", "fields", "changes"))

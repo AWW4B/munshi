@@ -5,11 +5,17 @@ import { SitePage } from "../../components/site/SiteParts";
 
 // The same keys the owner dashboard reads (see OwnerPage): [{ shop, key }], kept in this browser only.
 const SAVED = "upos_owner_shops";
-const KEY = /^[A-Za-z0-9_-]{43}$/;
-const LINK = /([A-Za-z0-9_-]{4,80})\.([A-Za-z0-9_-]{43})$/;
+
+/** The same key the shop computer makes from the same username and password (see web_dashboard.derive_key). */
+async function ownerKey(username, password) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 200000,
+    salt: new TextEncoder().encode("upos-owner-web:" + username.trim().toLowerCase()) }, base, 256);
+  return btoa(String.fromCharCode(...new Uint8Array(bits))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 
 const ROLES = [
-  { id: "owner", name: "Shop owner", first: "Shop ID", second: "Access key" },
+  { id: "owner", name: "Shop owner", first: "Username", second: "Password" },
   { id: "platform", name: "Platform team", first: "Username", second: "Password" },
   { id: "admin", name: "Server admin", first: "Username", second: "Password" },
 ];
@@ -32,11 +38,15 @@ export default function SignInPage() {
     setBusy(true);
     try {
       if (role.id === "owner") {
-        // a pasted private link holds both parts
-        const pasted = LINK.exec(form.id.trim()) ?? LINK.exec(form.secret.trim());
-        const shop = pasted ? pasted[1] : form.id.trim();
-        const key = pasted ? pasted[2] : form.secret.trim();
-        if (!shop || !KEY.test(key)) throw new Error("Check the shop ID and the access key. Paste your private link into either box.");
+        // the username and password you made in the app; the shop is found online, the key is worked out here
+        const response = await fetch("/cloud/v1/accounts/login", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: form.id.trim(), password: form.secret }),
+        });
+        if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail || "Wrong username or password.");
+        const { shop_id: shop } = await response.json();
+        if (!shop) throw new Error("Turn on the web dashboard in the app first: Settings, then Business.");
+        const key = await ownerKey(form.id, form.secret);
         let kept = [];
         try { kept = JSON.parse(localStorage.getItem(SAVED)) ?? []; } catch { /* nothing kept yet */ }
         try { localStorage.setItem(SAVED, JSON.stringify([...kept.filter((s) => s.shop !== shop), { shop, key }])); } catch { /* private window */ }
@@ -78,9 +88,9 @@ export default function SignInPage() {
             <p className="login__who">{role.name}</p>
             {error && <p className="alert" role="alert">{error}</p>}
             <div className="field"><label htmlFor="in-id">{role.first}</label>
-              <input id="in-id" autoFocus required maxLength={200} autoComplete={role.id === "owner" ? "off" : "username"} value={form.id} onChange={set("id")} /></div>
+              <input id="in-id" autoFocus required maxLength={200} autoComplete="username" value={form.id} onChange={set("id")} /></div>
             <div className="field"><label htmlFor="in-secret">{role.second}</label>
-              <input id="in-secret" required maxLength={200} type="password" autoComplete={role.id === "owner" ? "off" : "current-password"} value={form.secret} onChange={set("secret")} /></div>
+              <input id="in-secret" required maxLength={200} type="password" autoComplete="current-password" value={form.secret} onChange={set("secret")} /></div>
             <button type="submit" className="s-btn s-btn--big" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
             <button type="button" className="login__back" onClick={() => { setRole(null); setError(""); setForm({ id: "", secret: "" }); }}>Not {role.name.toLowerCase()}?</button>
           </form>

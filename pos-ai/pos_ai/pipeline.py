@@ -134,7 +134,7 @@ URDU / ROMAN-URDU GLOSSARY (term = english meaning):
 RULES:
 1. ONE read-only SELECT statement, SQLite syntax (date functions: date(), strftime()). Stored times are local: write date('now','localtime'), never date('now').
 2. Use ONLY unqualified view names and columns listed above. If missing, return {{"sql": null}}.
-3. Resolve IDs to human-readable names with LEFT JOIN where those views are listed.
+3. Never return an id column to the user. Resolve IDs to human-readable names (product name, customer name) with JOIN / LEFT JOIN, and put the name first. A ranking of products shows product names, not product ids.
 4. Wrap money/decimal output in ROUND(col, 2), including inside aggregates.
 5. Summary questions → aggregates; ranking questions → ORDER BY DESC + LIMIT; lists → LIMIT 200.
 6. "sales"/فروخت = sales.total; "stock"/اسٹاک = products.stock_qty; outstanding = customer balance.
@@ -162,6 +162,12 @@ def describe(cols, rows, lang: str, label, money, sql: str, currency: str = "") 
     """Turn query results into text deterministically."""
     if not rows or all(v is None for v in rows[0]):
         return NO_DATA.get(lang, NO_DATA["en"])
+    # an id means nothing to a shopkeeper: show names, and keep an id only when it is all there is
+    keep = [i for i, c in enumerate(cols) if not re.search(r"(^|_)id$", c, re.I)]
+    if keep and len(keep) < len(cols):
+        cols = [cols[i] for i in keep]
+        rows = [[(r.values() if isinstance(r, dict) else r) for r in [row]][0] for row in rows]
+        rows = [[list(values)[i] for i in keep] for values in rows]
     named = money if isinstance(money, list) else []
     amounts = {c for c in cols if c in named and not _NOT_MONEY.search(c)
                and not re.search(rf"count\s*\([^()]*\)\s*(?:as\s+)?{re.escape(c)}\b", sql or "", re.I)}
@@ -180,7 +186,11 @@ def describe(cols, rows, lang: str, label, money, sql: str, currency: str = "") 
     lines = [f"{title}:"] if title else []
     for row in rows[:10]:
         values = row.values() if isinstance(row, dict) else row
-        lines.append("• " + ", ".join(f"{c.replace('_', ' ')}: {show(c, v)}" for c, v in zip(cols, values)))
+        pairs = list(zip(cols, values))
+        if len(pairs) > 1 and isinstance(pairs[0][1], str):  # "• Basmati Rice: total sales Rs. 1,650"
+            lines.append(f"• {pairs[0][1]}: " + ", ".join(f"{c.replace('_', ' ')} {show(c, v)}" for c, v in pairs[1:]))
+        else:
+            lines.append("• " + ", ".join(f"{c.replace('_', ' ')}: {show(c, v)}" for c, v in pairs))
     if len(rows) > 10:
         lines.append(f"… ({len(rows)})")
     return "\n".join(lines)

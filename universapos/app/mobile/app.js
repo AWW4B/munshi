@@ -151,15 +151,25 @@ function show(reply) {
   message.scrollIntoView({ block: "end" });
 }
 
+// what the assistant is doing right now, so the person never wonders: listening, writing it down, thinking
+function voice(text, mode = "") {
+  const bar = $("voice");
+  bar.hidden = !text;
+  bar.textContent = text || "";
+  bar.dataset.mode = mode;
+}
+
 async function ask(text) {
   say(text, "me");
   $("send").disabled = true;
+  voice("Soch raha hoon…", "work");
   try {
     show(await post("/api/ai/ask", { question: text }));
   } catch (error) {
     say(error.message, "error");
   } finally {
     $("send").disabled = false;
+    voice("");
   }
 }
 
@@ -233,6 +243,7 @@ $("mic").onclick = async () => {
     recorder.onstop = async () => {
       stream.getTracks().forEach((track) => track.stop());
       $("mic").setAttribute("aria-pressed", "false");
+      voice("Aap ki baat likh raha hoon…", "work");
       try {
         const recorded = new Blob(chunks, { type: recorder.mimeType });
         const { listen } = await call("/api/ai/status");
@@ -248,11 +259,16 @@ $("mic").onclick = async () => {
         } else ask(text);
       } catch (error) {
         say(error.message, "error");
+      } finally {
+        if ($("voice").dataset.mode === "work" && !$("send").disabled) voice("");
       }
     };
     recorder.start();
     $("mic").setAttribute("aria-pressed", "true");
+    voice("Sun raha hoon… bol kar mic dobara dabayein", "rec");
+    navigator.vibrate?.(30);
   } catch {
+    voice("");
     say("The microphone is not available.", "error");
   }
 };

@@ -83,7 +83,7 @@ SCREENS = (
       {"Show pairing code": "QR code for a phone", "Remove": "phone loses access", "Check again": "refresh",
        "Close": "end the code"}, "phones|mobile|phone|موبائل|فون"),
     S("/business", "Settings", "Business", OWNER, "shop name; businesses",
-      {"Turn on web dashboard": "see your figures on the website", "Copy link": "copy your private link", "New link": "older links stop working", "Turn off web dashboard": "stop all links"}, "business|web dashboard"),
+      {"Turn on web dashboard": "see your figures on the website", "Turn off web dashboard": "stop showing your figures on the website"}, "business|web dashboard"),
     S("/backups", "Settings", "Backup & data", OWNER, "backups, restore, move to another computer",
       {"Back up now": "save a copy now", "Restore": "replace data with this copy", "Download package (.zip)": "whole shop in one file", "Restore package…": "load such a file", "Load demo data": "sample data, empty shop only", "Sales": "export as a spreadsheet", "Products and stock": "export", "Expenses": "export"}, "backups|backup|backup and data|data|بیک اپ"),
     S("/builder", "Settings", "Lists", OWNER, "your own lists and fields",
@@ -192,8 +192,9 @@ TASKS = (
       [("Request access", "Press Request access, then wait for approval.")], True, OWNER),
     T("web_dashboard", "See my shop on the web", "/business",
       r"web dashboard|owner dashboard|(shop|figures|sales).*(web|online|website)|ghar se.*(dukan|sale)|(web|online) par.*(dukan|sale)",
-      [("Turn on web dashboard", "Press Turn on web dashboard."),
-       ("", "Open the link or scan the code on your phone. Keep it private.")], True, OWNER),
+      [("css:#web-password", "Type your password."),
+       ("Turn on web dashboard", "Press Turn on web dashboard."),
+       ("", "On the website press Sign in, choose Shop owner, and use the same username and password.")], True, OWNER),
     T("exchange", "Exchange goods", "/sales", r"exchange|tabdeel|badal kar|maal badal",
       [("", "Open the sale."),
        ("Return items", "Press Return items and enter what came back."),
@@ -222,7 +223,7 @@ TASKS = (
        ("css:#user-role", "Choose the role, or untick Can sign in to switch them off."),
        ("Save", "Press Save.")], True, OWNER),
     T("user_add", "Add a staff sign-in", "/users",
-      r"(add|create|new|make|register).*\b(user|account|staff|cashier|manager|employee)\b|(naya|nayi) (cashier|manager|user)|نیا (کیشئر|مینیجر|صارف)",
+      r"(add|create|new|make|register).*\b(user|account|staff|cashier|manager|employee)\b|(naya|nayi) (cashier|manager|user)|نیا (کیشئر|مینیجر|صارف|اسٹاف)|(اسٹاف|سٹاف|کیشئر|مینیجر).*(ایڈ|شامل|بنا)|(ایڈ|شامل).*(اسٹاف|سٹاف|کیشئر|مینیجر)",
       [("Add user", "Press Add user."),
        ("css:#user-name", "Type a username."),
        ("css:#user-role", "Choose the role."),
@@ -446,7 +447,7 @@ ABOUT = {
     '/phones':
         'Connect an Android phone to the shop. Show the code here and scan it with the phone. Remove a phone at once if it is lost.',
     '/business':
-        "The web dashboard gives you a private link that shows today's figures on your phone from anywhere, while the shop computer is on and online.",
+        "The web dashboard shows today's figures on the website. You sign in there with the same username and password as in the app, while the shop computer is on and online.",
     '/backups':
         'Safe copies of all your shop data. Make a backup and keep one on a USB or another place. This page also moves the shop to a new computer and exports records to a spreadsheet.',
     '/builder':
@@ -502,7 +503,7 @@ CONCEPTS = {
     'business_owner': ('business owner|shop owner|owner|roles|role',
         'The Business Owner is the first account and can do everything, including adding other owners. A Shop Owner runs the shop and adds staff. A Manager handles stock, returns and reports. A Cashier sells.'),
     'web_dashboard': ('web dashboard|owner dashboard|dashboard link',
-        "The web dashboard shows your shop's figures on another phone or computer through a private link. Turn it on under Settings, Business. Anyone with the link can see them, so make a New link if it leaks."),
+        "The web dashboard shows your shop's figures on another phone or computer. Turn it on under Settings, Business with your password, then sign in on the website as Shop owner with the same username and password. Nothing can be changed from there."),
     'offline': ('offline|internet|without internet',
         "Selling, stock, udhaar, reports and backups work without internet. The helper's harder questions, online reading, WhatsApp, the web dashboard and phones away from the shop need internet."),
     'assistant': ('assistant|helper|ai',

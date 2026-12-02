@@ -18,7 +18,7 @@ from app.routers import inventory, reports, sales
 
 class SalesIntegrityTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir="/tmp/opencode")
+        self.temp = tempfile.TemporaryDirectory()
         self.path = str(Path(self.temp.name) / "integrity.db")
         self.conn = sqlite3.connect(self.path, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
