@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import media from "../../data/media.json";
+import { Brand } from "../Brand";
 import "../../styles/site.css";
 
 const THEME = "upos_site_theme";
@@ -66,7 +67,7 @@ export function SiteHeader({ overHero = false }) {
   return (
     <header className={state}>
       <div className="wrap sh__row">
-        <Link to="/" className="sh__logo" aria-label="Universal POS System home">Universal POS</Link>
+        <Link to="/" className="sh__logo brand-btn" aria-label="Tez Khata home"><Brand height={30} /></Link>
         <button type="button" className="sh__menu-btn" aria-expanded={open} aria-controls="site-nav" onClick={() => setOpen((o) => !o)}>
           {open ? "Close" : "Menu"}
         </button>
@@ -92,7 +93,7 @@ export function SiteFooter() {
   return (
     <footer className="foot" data-tone="dark">
       <div className="wrap">
-        <p>Universal POS System</p>
+        <Brand height={28} onDark />
         <nav aria-label="More">
           <Link to="/download">Download</Link>
           <Link to="/guides">Docs</Link>

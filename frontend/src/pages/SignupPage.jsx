@@ -1,3 +1,4 @@
+import { Brand } from "../components/Brand";
 import { useState } from "react";
 import { api } from "../api/client";
 import { Link } from "react-router-dom";
@@ -31,7 +32,7 @@ export default function SignupPage() {
     return (
       <div className="login-screen">
         <div className="login-card">
-          <div className="login-card__brand">Universal <em>POS</em> System</div>
+          <div className="login-card__brand"><Brand height={36} /></div>
           {/* a full load makes the app read the new session */}
           <RecoveryCode code={code} onDone={() => window.location.assign("/dashboard")} />
         </div>
@@ -42,7 +43,7 @@ export default function SignupPage() {
   return (
     <div className="login-screen">
       <div className="login-card">
-        <div className="login-card__brand">Universal <em>POS</em> System</div>
+        <div className="login-card__brand"><Brand height={36} /></div>
         <p className="muted">Create your shop. It takes less than a minute.</p>
         {error && (
           <div className="error-banner" role="alert">

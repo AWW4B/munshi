@@ -1,3 +1,4 @@
+import { Brand } from "./Brand";
 import { useState } from "react";
 import { api } from "../api/client";
 import { Button } from "./ui/Button";
@@ -27,7 +28,7 @@ export function RecoverForm({ onClose }) {
   return (
     <div className="login-screen">
       <div className="login-card">
-        <div className="login-card__brand">Universal <em>POS</em> System</div>
+        <div className="login-card__brand"><Brand height={36} /></div>
         {fresh ? (
           <>
             <p><b>Your password is changed.</b> The old code no longer works.</p>

@@ -17,12 +17,12 @@ export default function DownloadPage() {
       <Shot name="home" alt="The Windows app: Home" expandable={false} />
       <h2 style={{ margin: 0 }}>Windows computer</h2>
       <p>Your shop lives here, and it works without internet.</p>
-      <a className={`s-btn s-btn--big${phoneFirst ? " s-btn--second" : ""}`} href={`${FILES}UniversalPOS-setup.exe`}>Download for Windows</a>
-      <Check name="UniversalPOS-setup.exe" />
+      <a className={`s-btn s-btn--big${phoneFirst ? " s-btn--second" : ""}`} href={`${FILES}TezKhata-setup.exe`}>Download for Windows</a>
+      <Check name="TezKhata-setup.exe" />
       <ol>
         <li>Run the downloaded file.</li>
         <li>If Windows says "Windows protected your PC", press <strong>More info</strong>, then <strong>Run anyway</strong>. The installer is not signed yet.</li>
-        <li>Open Universal POS System and create your shop there. No website account is needed.</li>
+        <li>Open Tez Khata and create your shop there. No website account is needed.</li>
         <li>For the assistant, open it in the app and press Request access.</li>
         <li>Updating? Run the newer installer. Your shop's data stays on the computer.</li>
       </ol>
@@ -33,8 +33,8 @@ export default function DownloadPage() {
       <img className="phone-shot" src={media.phone.src} width={media.phone.w} height={media.phone.h} alt="The phone app: Today" />
       <h2 style={{ margin: 0 }}>Android phone <span className="tag">Test version</span></h2>
       <p>Today's figures and the assistant. Your shop computer must be on.</p>
-      <a className={`s-btn s-btn--big${phoneFirst ? "" : " s-btn--second"}`} href={`${FILES}UniversalPOS.apk`}>Download for Android</a>
-      <Check name="UniversalPOS.apk" />
+      <a className={`s-btn s-btn--big${phoneFirst ? "" : " s-btn--second"}`} href={`${FILES}TezKhata.apk`}>Download for Android</a>
+      <Check name="TezKhata.apk" />
       <ol>
         <li>Open the downloaded file on the phone and allow installing it when Android asks.</li>
         <li>On the computer open Settings, then Phones, choose who will use the phone and press Show pairing code.</li>

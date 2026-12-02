@@ -27,7 +27,7 @@ CUSTOMERS = ["Ahmed Traders", "Fatima Stores", "Bilal Ahmed", "Sana Malik", "Usm
              "Nadia Farooq", "Imran Shah", "Saima Bibi", "Tariq Mehmood", "Rabia Noor", "Faisal Iqbal", "Mariam Yousaf", "Hassan Butt", "Sadia Aslam",
              "Junaid Anwar", "Komal Rashid", "Asif Mirza", "Shazia Perveen", "Waqar Younis", "Noman Saeed"]
 SUPPLIERS = ["Metro Wholesale", "Al-Fatah Distributors", "City Foods", "Karachi Traders", "Punjab Dairy Supply", "Star Stationers", "CleanCo Household", "Fresh Bakers"]
-EXPENSES = [("Rent", 45000), ("Electricity", 12500), ("Salaries", 60000), ("Transport", 3500), ("Shop supplies", 2200), ("Internet", 3000), ("Repairs", 4500), ("Tea and snacks", 800)]
+EXPENSES = [("Rent", 20000), ("Electricity", 8000), ("Salaries", 24000), ("Transport", 2500), ("Shop supplies", 1800), ("Internet", 2500), ("Repairs", 3000), ("Tea and snacks", 600)]
 
 
 def load(conn, user, biz):
@@ -52,8 +52,8 @@ def load(conn, user, biz):
     for n in range(0, len(ids), 8):
         chunk = ids[n:n + 8]
         made = inventory.create_purchase(
-            {"supplier_id": suppliers[(n // 8) % len(suppliers)], "items": [{"product_id": p, "qty": rng.randint(70, 120), "cost_price": c} for p, _, c in chunk],
-             "paid": 0 if n % 16 == 8 else round(sum(c * 95 for _, _, c in chunk) * 0.3)}, user, conn, "")
+            {"supplier_id": suppliers[(n // 8) % len(suppliers)], "items": [{"product_id": p, "qty": rng.randint(28, 48), "cost_price": c} for p, _, c in chunk],
+             "paid": 0 if n % 16 == 8 else round(sum(c * 38 for _, _, c in chunk) * 0.75)}, user, conn, "")
         when = (now - dt.timedelta(days=46 - n // 8)).strftime("%Y-%m-%d %H:%M:%S")
         back("purchases", "id=?", (made.get("id"),), when) if made.get("id") else None
     trade.open_shift({"opening_float": 5000}, user, conn)

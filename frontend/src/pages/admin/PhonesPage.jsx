@@ -71,7 +71,7 @@ export default function PhonesPage() {
           <li>Keep this computer on, with the app open.</li>
           <li>On the shop Wi-Fi a phone connects without internet. From mobile data or another network, both need internet.</li>
           <li>After pairing without internet, open the phone app once on the shop Wi-Fi while this computer is online.</li>
-          <li>If Windows asks about network access, allow Universal POS System on private networks.</li>
+          <li>If Windows asks about network access, allow Tez Khata on private networks.</li>
         </ul>
       </details>
       {data.items.some((phone) => !phone.revoked_at) && (
@@ -133,7 +133,7 @@ function PairingDialog({ pairing, onClose }) {
         <p role="status"><strong>Paired:</strong> {state.device.label}</p>
       ) : state.state === "waiting" ? (
         <>
-          <p>In the Universal POS app on the phone, press <strong>Scan the code on the computer</strong>.</p>
+          <p>In the Tez Khata app on the phone, press <strong>Scan the code on the computer</strong>.</p>
           {/* the SVG is generated on this computer by the shop server */}
           <div className="pair-qr" dangerouslySetInnerHTML={{ __html: pairing.qr }} />
           <p role="status">Valid for {state.expires_in} seconds. It works once.</p>
