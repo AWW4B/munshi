@@ -6,7 +6,7 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 APP=/opt/upos-cloud
 ETC=/etc/upos-cloud
-HOST="${POS_HOST:-munshipos.duckdns.org}"
+HOST="${POS_HOST:-tezkhata.duckdns.org}"
 [ "$(id -u)" = 0 ] || { echo "Run with sudo."; exit 1; }
 [ -f "$SRC/cloud/service.py" ] || { echo "Archive is incomplete."; exit 1; }
 
