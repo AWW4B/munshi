@@ -14,7 +14,7 @@ Source of truth for the work: `TASKS.md` (never edit). Not working: `NOT_WORKING
 - Installer: `bash universapos/build-server.sh`, then `cd desktop-app && npx tauri build` (stop the running app first).
   New version: raise it in `desktop-app/src-tauri/tauri.conf.json` and `app_map.APP_VERSION`.
 - Modules: commit on `main`, then `python tools/modules.py sync`; never `git merge` a module branch.
-- Releases: public repository `AWW4B/universal-pos-downloads` (latest v0.8.0; older versions keep notes, not files). Website https://munshipos.duckdns.org
+- Releases: public repository `AWW4B/universal-pos-downloads` (latest v1.0.0; older versions keep notes, not files). Website https://tezkhata.duckdns.org (the old munshipos address was switched off after 1.0.0)
 - Server: `ssh -i "C:\Users\allai\Documents\ssh-key-2026-11-17.key" ubuntu@137.23.39.255`; services `universapos`
   (website), `upos-cloud` (:8700), `caddy`; scripts and runbook in `deploy/`.
 
@@ -232,3 +232,5 @@ for a test shop on the live service and more calls. 3. Real WhatsApp account.
 - Web dashboard: key = PBKDF2(password, username) made on the shop computer (turn-on asks the password) and in the browser at sign-in; no link or QR. `accounts.push` also sends the shop id. Redeploy the online service for it to work live.
 - Cleanup: dead CSS removed (global.css -10 KB), stale Roman Urdu entries removed (43), `FEATURE_AUDIT.md` and `TESTING_LOG.md` (2026-11-22, pre-redesign) deleted, test temp paths fixed. UNVERIFIED: the prompt changes with the real model (no real calls made); the 7 old pytest tests fail for reasons that predate this work (Linux paths, schema setup, credit rule); click-through 66/70 (4 steps clash with the bigger demo data, e.g. two suppliers called Metro).
 
+## Tez Khata 1.0.0 (2026-12-02)
+- Renamed from Universal POS System; logo in `frontend/src/assets/brand`, `brand/`, app icons made from its T. Only `tezkhata.duckdns.org` is served (`deploy/web-address.sh`); apps older than 1.0 cannot reach the online service. Downloads are `TezKhata-setup.exe` and `TezKhata.apk`. The unfinished hero video is on branch `wip/hero-video` of the other checkout.

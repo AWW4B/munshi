@@ -6,7 +6,7 @@ Each release takes the lines under "Unreleased" (see `tools/release.py`). Write 
 
 ## 1.0.0 - 2026-12-02
 - New name and logo: the product is now **Tez Khata**, in the app, on the phone and on the website. The logo is see-through, so it suits light and dark backgrounds; on the website it lifts a little when you point at it.
-- New address: tezkhata.duckdns.org. The old address keeps working for apps installed before.
+- New address: tezkhata.duckdns.org. The old address no longer works, so apps older than 1.0 cannot reach the online service; install this version.
 - The downloads are now TezKhata-setup.exe and TezKhata.apk. The Windows app installs under its new name; your shop's records stay where they are, so remove the old app once the new one opens your shop.
 - Saying "Sella Rice ka stock 500 minus kardo" now works; the sample shop has figures that look like a real shop.
 

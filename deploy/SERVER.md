@@ -1,6 +1,6 @@
 # Tez Khata on the Oracle VM
 
-Live: **https://tezkhata.duckdns.org** (the old address munshipos.duckdns.org keeps working) · VM `ubuntu@137.23.39.255` (shared with Munshi)
+Live: **https://tezkhata.duckdns.org** (only this address is served) · VM `ubuntu@137.23.39.255` (shared with Munshi)
 
 | What | Where on the VM |
 |---|---|
