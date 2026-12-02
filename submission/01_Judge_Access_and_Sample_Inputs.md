@@ -5,9 +5,9 @@ Munshi is a voice-first AI agent for a POS. Judges should test the **agent**, no
 ## How to get in
 
 Shops are created and run in the **Windows desktop app**. The website (https://munshipos.duckdns.org) is the download and help site; it does not hold a shop.
-
-
-
+download app from https://tezkhata.duckdns.org/ then login using
+username:judge
+password:PfOVH7senO2k9V
 - The assistant also needs the platform team's approval for the demo business and the online model key to be set on the server. Both are done by the team, not by the judge.
 - No demo username or password has been created. A shop is made on first launch of the app with a name, username and password the person chooses, so no shared credential is needed. Do not share a real shop's login. A test shop must not be registered on the live service without the owner's say-so.
 
