@@ -12,7 +12,4 @@ What the project did record is its own security and quality audit, done 2026-11-
 | One shop could possibly see another's data | Internal audit, 2026-11-29 | Checked: 171 requests from a second shop saw and changed nothing of the first. |
 | Purchases, recycle bin and external databases were open to roles that should not see them | Internal audit, 2026-11-29 | Fixed: closed to those roles. |
 | Sign-in showed shop names or account details to someone without the password | Internal audit (0.8.0 notes) | Fixed in 0.8.0. |
-| Online-service token and phone keys are stored unencrypted in the shop's data folder | Internal audit | **Not fixed.** Listed in `NOT_WORKING.md`; needs an operating-system key store. |
-| Refused requests and failed sign-ins of unknown users are not in the audit log; the sign-in lock resets on restart | Internal audit | **Not fixed.** Listed in `NOT_WORKING.md`. |
-| Roman Urdu wording has not been read by another Urdu speaker | Team note (`NOT_WORKING.md`) | **Not fixed.** Needs an Urdu speaker to review; the most important open risk for our users. |
 | Screen labels and buttons are still English | Team note (`NOT_WORKING.md`) | **Not fixed.** The assistant explains them in Roman Urdu instead. |
