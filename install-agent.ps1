@@ -1,8 +1,8 @@
-# UniversaPOS AI Agent - one-line installer for Windows (PowerShell 5.1+)
+# Tez Khata AI Agent - one-line installer for Windows (PowerShell 5.1+)
 #
 #   irm <platform>/install/agent.ps1 | iex
 #
-# Asks for the username and password of your AI-only UniversaPOS account,
+# Asks for the username and password of your AI-only Tez Khata account,
 # downloads the agent into %USERPROFILE%\.universapos-agent, creates a private
 # Python environment, saves the sign-in to %USERPROFILE%\.pos_agent\config.json
 # and starts the agent on http://127.0.0.1:8765, where you connect your database.
@@ -33,12 +33,12 @@ function Test-Python($candidate) {
     } catch { return $false }
 }
 
-Say "UniversaPOS AI Agent - installer"
+Say "Tez Khata AI Agent - installer"
 Say "==============================="
 Say ("Platform: " + $PlatformUrl)
 
 if (-not $PlatformUrl -or $PlatformUrl -eq "__PLATFORM_URL__") {
-    $PlatformUrl = Read-Host "UniversaPOS platform URL (e.g. http://127.0.0.1:8600)"
+    $PlatformUrl = Read-Host "Tez Khata platform URL (e.g. http://127.0.0.1:8600)"
 }
 $PlatformUrl = $PlatformUrl.TrimEnd("/")
 if ($PlatformUrl -notmatch '^https?://') { Fail "The platform URL must start with http:// or https://" }
@@ -93,7 +93,7 @@ if (-not $PyCmd) {
 Say ("   Using " + $PyCmd)
 
 # ---------- 2. sign in ----------
-Step ("2. Signing in to UniversaPOS as " + $Username + " ...")
+Step ("2. Signing in to Tez Khata as " + $Username + " ...")
 $loginBody = @{ username = $Username.Trim().ToLower(); password = $Password } | ConvertTo-Json
 try {
     $login = Invoke-RestMethod -Uri ($PlatformUrl + "/api/agent/login") -Method Post -ContentType "application/json" -Body $loginBody -UseBasicParsing
