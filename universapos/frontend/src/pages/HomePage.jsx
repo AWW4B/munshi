@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Shot, SiteFooter, SiteHeader, useScrollEffects, usePrefetch } from "../components/site/SiteParts";
+import { HeroVideo, Shot, SiteFooter, SiteHeader, useScrollEffects, usePrefetch } from "../components/site/SiteParts";
 import { VoiceDemo } from "../components/site/VoiceDemo";
 import media from "../data/media.json";
 import { DOES } from "../data/features";
@@ -60,7 +60,7 @@ export default function HomePage() {
             </div>
           </div>
           <div className="rise" style={{ "--d": "120ms" }}>
-            <Shot name="home" alt="Home: today's sales against a usual day, drawer cash, who owes you, profit for 30 days and what needs you" eager />
+            <HeroVideo alt="A shopkeeper types Sella Rice ka stock 500 add kardo to the assistant; it asks to confirm, then opens Stock and adds 500 by itself" />
           </div>
         </div>
       </section>

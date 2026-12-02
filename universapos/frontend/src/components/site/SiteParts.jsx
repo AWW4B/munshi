@@ -169,6 +169,37 @@ export function Shot({ name, alt, eager = false, expandable = true }) {
 }
 
 /**
+ * A short recording of the real app, in place of a still picture: it plays on its own, silent and looping, only while it is on
+ * screen. Anyone who asked for less motion, or is saving data, gets the still frame.
+ */
+export function HeroVideo({ alt }) {
+  const clip = media.hero;
+  const video = useRef(null);
+  const [moving, setMoving] = useState(false);
+  useEffect(() => {
+    const quiet = window.matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData;
+    setMoving(!quiet);
+  }, []);
+  useEffect(() => {
+    if (!moving || !video.current || !("IntersectionObserver" in window)) return undefined;
+    const watch = new IntersectionObserver(([entry]) => { entry.isIntersecting ? video.current?.play().catch(() => {}) : video.current?.pause(); }, { threshold: 0.25 });
+    watch.observe(video.current);
+    return () => watch.disconnect();
+  }, [moving]);
+  return (
+    <figure className="shot shot--video">
+      {moving ? (
+        <video ref={video} autoPlay muted loop playsInline preload="auto" poster={clip.poster} width={clip.w} height={clip.h} aria-label={alt}>
+          <source src={clip.mp4} type="video/mp4" />
+        </video>
+      ) : (
+        <img src={clip.poster} width={clip.w} height={clip.h} alt={alt} />
+      )}
+    </figure>
+  );
+}
+
+/**
  * Motion tied to scrolling, for the home page. [data-reveal] grows from an inset card to the full width as it arrives;
  * [data-pin="3"] is a tall section whose inside stays on screen while a step number (data-step) follows the scroll;
  * .rise fades up once. Nothing moves for people who asked for less motion.

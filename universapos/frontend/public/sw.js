@@ -22,7 +22,8 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || NEVER.test(url.pathname)) return;
+  // a video is fetched in pieces by the browser, which keeps it by itself
+  if (url.origin !== self.location.origin || NEVER.test(url.pathname) || /\.(mp4|webm)$/.test(url.pathname)) return;
 
   if (STATIC.test(url.pathname)) {
     // the file name carries its content, so a kept copy is always the right one
