@@ -94,5 +94,11 @@
   "w": 780,
   "h": 1560,
   "kb": 63
+ },
+ "hero": {
+  "w": 1280,
+  "h": 788,
+  "mp4": "/media/hero.c8fb5642.mp4",
+  "poster": "/media/hero.e6025ad6.jpg"
  }
 }
