@@ -1,11 +1,13 @@
 """The Owner's figures on the web, read only, without the online service being able to read them.
 
-The shop computer makes a secret key and shows it as a link: https://…/owner#<shop id>.<key>. A browser never sends
-the part after # to any server, so only the Owner's browser and this computer hold the key. Requests and answers are
-AES-256-GCM encrypted with it; the service in between forwards bytes it cannot open and stores none of them.
-Turning the dashboard off, or making a new link, makes every older link useless.
+The key is made from the Business Owner's own username and password (PBKDF2), on this computer when the dashboard is
+turned on and in the browser when the Owner signs in on the website. So the Owner signs in with the same username and
+password as in the app, and the key itself never travels. Requests and answers are AES-256-GCM encrypted with it; the
+service in between forwards bytes it cannot open and stores none of them. Turning the dashboard off, or changing the
+password, makes the old key useless.
 """
 import base64
+import hashlib
 import json
 import os
 import time
@@ -31,16 +33,27 @@ def enabled_businesses(conn) -> list:
     return [int(r["key"].split(":")[1]) for r in rows]
 
 
-def link(conn, business_id: int) -> str:
-    """The Owner's link, or "" while the dashboard is off or the computer has never been online."""
-    key = get_setting(conn, _setting(business_id), "")
-    shop = get_setting(conn, f"tenant:{business_id}:cloud_shop_id", "")
-    return f"{cloud.URL.removesuffix('/cloud')}/owner#{shop}.{key}" if key and shop else ""
+def derive_key(username: str, password: str) -> str:
+    """The same 43 characters the website works out in the browser from the same username and password."""
+    raw = hashlib.pbkdf2_hmac("sha256", password.encode(), b"upos-owner-web:" + username.strip().lower().encode(), 200_000, 32)
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def turn_on(conn, business_id: int) -> None:
-    """A new key every time. The caller has registered the computer online."""
-    set_setting(conn, _setting(business_id), base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("="))
+def whose(conn, business_id: int) -> str:
+    """The username that signs in on the website, or "" while the dashboard is off."""
+    return get_setting(conn, _setting(business_id), "") and get_setting(conn, f"tenant:{business_id}:web_dashboard_user", "")
+
+
+def turn_on(conn, business_id: int, username: str, password: str) -> None:
+    """The caller has checked the password and registered the computer online."""
+    set_setting(conn, _setting(business_id), derive_key(username, password))
+    set_setting(conn, f"tenant:{business_id}:web_dashboard_user", username)
+
+
+def rekey(conn, business_id: int, username: str, password: str) -> None:
+    """The person whose password opens the dashboard changed it: the key follows."""
+    if get_setting(conn, _setting(business_id), "") and get_setting(conn, f"tenant:{business_id}:web_dashboard_user", "").lower() == username.lower():
+        turn_on(conn, business_id, username, password)
 
 
 def turn_off(conn, business_id: int) -> None:

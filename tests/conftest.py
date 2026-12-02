@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-_DEFAULT_TEST_DIR = tempfile.mkdtemp(prefix="universapos-tests-", dir="/tmp/opencode")
+_DEFAULT_TEST_DIR = tempfile.mkdtemp(prefix="universapos-tests-")
 os.environ["POS_DATA_DIR"] = _DEFAULT_TEST_DIR
 os.environ["POS_INITIAL_ADMIN_PASSWORD"] = "test-admin-password"
 os.environ["AI_ENABLED"] = "false"

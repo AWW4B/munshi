@@ -6,7 +6,8 @@ import segno
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from .. import audit, cloud, pathcodes, phones, web_dashboard
+from .. import accounts, audit, cloud, pathcodes, phones, web_dashboard
+from ..security import role_of, verify_password
 from ..db import atomic, get_db, get_setting, shop_now
 from ..security import role_of
 from ..services import dashboard as dashboard_cards
@@ -122,8 +123,8 @@ def claim(request: Request, payload: dict = Body(...)):
 
 
 def _dashboard(conn, business: int) -> dict:
-    link = web_dashboard.link(conn, business)
-    return {"on": bool(link), "link": link, "qr": segno.make(link, error="m").svg_data_uri(scale=4) if link else "",
+    who = web_dashboard.whose(conn, business)
+    return {"on": bool(who), "username": who, "address": cloud.URL.removesuffix("/cloud") + "/signin",
             "connected": bool(phones.relay_state.get("connected"))}
 
 
@@ -134,17 +135,23 @@ def dashboard_state(user=Depends(owner_only), conn=Depends(get_db)):
 
 
 @router.post("/api/web-dashboard")
-def dashboard_on(user=Depends(owner_only), conn=Depends(get_db)):
-    """Turn it on, or make a new link (older links stop working)."""
+def dashboard_on(payload: dict = Body(...), user=Depends(owner_only), conn=Depends(get_db)):
+    """Turn it on. The Business Owner signs in on the website with the same username and password, so the password is asked."""
     _local_only()
     business = biz_id(user)
+    if role_of(user) != "owner" or not conn.execute(
+            "SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND r.name='business_owner'", (user["id"],)).fetchone():
+        raise HTTPException(403, "Only the Business Owner can turn on the web dashboard.")
+    if not verify_password(str(payload.get("password") or ""), user["password_hash"]):
+        raise HTTPException(400, "That password is not right.")
     try:
         cloud.ensure_registered(conn, business)
     except (cloud.Offline, cloud.Refused):
         raise HTTPException(503, "The internet is needed to turn on the web dashboard. Try again when connected.")
-    web_dashboard.turn_on(conn, business)
+    web_dashboard.turn_on(conn, business, user["username"], str(payload["password"]))
     audit.log(conn, user["id"], "update", "web dashboard", None, {"on": True}, business_id=business)
     conn.commit()
+    accounts.push(user["id"])  # the website must know which shop this username belongs to
     phones.start_relay()
     return _dashboard(conn, business)
 

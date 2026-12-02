@@ -2,8 +2,7 @@
 
 Status of the security measures requested for production, as implemented in
 this codebase. Everything except the explicitly deferred items below is
-**implemented and tested**. AI-related controls are excluded by decision
-(no AI feature exists).
+**implemented and tested**. AI-related controls are described in `PERMISSIONS.md` and the root `STATE.md`.
 
 ## 1. Frontend security — implemented
 

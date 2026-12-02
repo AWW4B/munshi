@@ -83,6 +83,27 @@ export function AppLayout() {
   const [navOpen, setNavOpen] = useState(false);
   const [account, setAccount] = useState(false);
   const [assistant, setAssistant] = useState({ open: false, listen: 0, starter: "" });
+  // Keyboard only: Ctrl+K opens the assistant ready to type, Ctrl+M speaks, Esc closes it
+  useEffect(() => {
+    const onKey = (event) => {
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setAssistant((a) => ({ open: true, listen: a.listen, starter: "" }));
+        document.querySelector(".ai-input")?.focus();
+      } else if (mod && event.key.toLowerCase() === "m") {
+        event.preventDefault();
+        setAssistant((a) => {
+          if (a.open) window.dispatchEvent(new Event("upos:mic"));
+          return a.open ? a : { open: true, listen: a.listen + 1, starter: "" };
+        });
+      } else if (event.key === "Escape" && !document.querySelector("dialog[open], [role=dialog]")) {
+        setAssistant((a) => (a.open ? { open: false, listen: 0, starter: "" } : a));
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const narrow = useMediaQuery("(max-width: 900px)");
   const [collapsed, setCollapsed] = useState(
     () => typeof window !== "undefined"

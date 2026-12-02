@@ -54,6 +54,7 @@ export default function AiAssistantPage({ docked = false, autoListen = false, st
   const [speakingIdx, setSpeakingIdx] = useState(null);
   const scrollRef = useRef(null);
   const recorderRef = useRef(null);
+  const inputRef = useRef(null);
   const audioRef = useRef(null);
   const speechRef = useRef(0);
 
@@ -292,6 +293,15 @@ export default function AiAssistantPage({ docked = false, autoListen = false, st
   const ready = Boolean(status?.enabled && status?.key_set);
   const canListen = status?.can_listen ?? ready;
 
+  // The keyboard is enough: the box is ready to type in, and comes back after every answer
+  useEffect(() => { if (!busy && !recording) inputRef.current?.focus(); }, [busy, recording, status]);
+  // Ctrl+M anywhere in the app starts or stops listening
+  useEffect(() => {
+    const toggle = () => toggleMic();
+    window.addEventListener("upos:mic", toggle);
+    return () => window.removeEventListener("upos:mic", toggle);
+  });
+
   // The floating microphone button opens the panel already listening.
   const listened = useRef(false);
   useEffect(() => {
@@ -456,12 +466,19 @@ export default function AiAssistantPage({ docked = false, autoListen = false, st
           ))}
         </div>}
 
+        {(recording || transcribing || busy) && (
+          <p className={"ai-state" + (recording ? " ai-state--rec" : "")} role="status" aria-live="assertive">
+            {recording ? "Sun raha hoon… bol kar Ctrl+M ya ■ dabayein"
+              : transcribing ? "Aap ki baat likh raha hoon…" : "Soch raha hoon…"}
+          </p>
+        )}
         <form className="ai-form" onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <textarea
             className="ai-input"
+            ref={inputRef}
             value={q}
             placeholder={ready
-              ? "Ask here... / یہاں پوچھیں...  (Enter to send)"
+              ? "Ask here, or press Ctrl+M and speak"
               : "Type a command, for example: open stock"}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
@@ -471,7 +488,7 @@ export default function AiAssistantPage({ docked = false, autoListen = false, st
             rows={1}
           />
           <button type="button" className={"ai-mic" + (recording ? " ai-mic--rec" : "")}
-            title="Voice question (Urdu/English)" aria-label="Ask by voice"
+            title="Speak (Ctrl+M)" aria-label="Ask by voice"
             onClick={toggleMic} disabled={!canListen || busy || transcribing}>
             {transcribing ? "..." : recording ? "\u25A0" : "\uD83C\uDFA7"}
           </button>

@@ -26,12 +26,13 @@ def push(user_id: int) -> None:
                 if not row or row["rank"] != "business_owner":
                     return
                 last = get_setting(conn, _marker(row["business_id"]), "") or ""
-                if last == row["password_hash"]:
+                shop = cloud.shop_id(row["business_id"])
+                if last == f"{row['password_hash']}|{shop}":
                     return
                 cloud._call("/v1/accounts/register", body={
-                    "username": row["username"], "hash": row["password_hash"], "previous_hash": last,
-                    "business_name": row["business"], "display_name": row["display_name"]})
-                set_setting(conn, _marker(row["business_id"]), row["password_hash"])
+                    "username": row["username"], "hash": row["password_hash"], "previous_hash": last.split("|")[0],
+                    "business_name": row["business"], "display_name": row["display_name"], "shop_id": shop})
+                set_setting(conn, _marker(row["business_id"]), f"{row['password_hash']}|{shop}")
                 conn.commit()
             finally:
                 conn.close()

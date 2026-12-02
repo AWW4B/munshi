@@ -319,24 +319,18 @@ TEXT = {
         'Supplier ko paise dein',
     'Search the supplier.':
         'Supplier dhoondein.',
-    'Press Ledger.':
-        'Ledger dabayein.',
     'Type the amount.':
         'Raqam likhein.',
     'Press Pay supplier.':
         'Pay supplier dabayein.',
     'Return goods to a supplier':
         'Supplier ko maal wapas karein',
-    'Open the purchase.':
-        'Khareedari kholein.',
     'Type how many are going back.':
         'Likhein kitne wapas ja rahe hain.',
     'Press Return to supplier.':
         'Return to supplier dabayein.',
     'Cancel a purchase order':
         'Purchase order cancel karein',
-    'Press Cancel order beside it and confirm.':
-        'Us ke saath Cancel order dabayein aur confirm karein.',
     'Put cash in or take it out of the drawer':
         'Galle mein paise daalein ya nikalein',
     'Type why.':
@@ -355,12 +349,8 @@ TEXT = {
         'Open shift dabayein.',
     'Reverse other income':
         'Doosri aamdani ulti karein',
-    'Press Reverse beside the entry and confirm.':
-        'Entry ke saath Reverse dabayein aur confirm karein.',
     'Record other income':
         'Doosri aamdani likhein',
-    'Press + Add income.':
-        '+ Add income dabayein.',
     'Type where it came from.':
         'Likhein paisa kahan se aaya.',
     'Press Save.':
@@ -385,8 +375,6 @@ TEXT = {
         'Business mein ek dukan jorein',
     'Main shop: press Add another shop to get a code.':
         'Bari dukan: code lene ke liye Add another shop dabayein.',
-    "On the other shop's computer open Home, Assistant access, type the code, press Join business.":
-        'Doosri dukan ke computer par Home, Assistant access kholein, code likhein aur Join business dabayein.',
     'To stop a shop, press its On · switch off button.':
         'Dukan band karne ke liye us ka On · switch off button dabayein.',
     'Ask for assistant approval':
@@ -395,8 +383,6 @@ TEXT = {
         'Request access dabayein, phir manzoori ka intezar karein.',
     'Change a password':
         'Password badlein',
-    'Press Edit beside the person.':
-        'Bande ke saath Edit dabayein.',
     'Type the new password.':
         'Naya password likhein.',
     'Switch off or change a staff sign-in':
@@ -405,8 +391,6 @@ TEXT = {
         'Role chunein, ya band karne ke liye Can sign in ka tick hatayein.',
     'Add a staff sign-in':
         'Staff ka sign-in banayein',
-    'Press + Add user.':
-        '+ Add user dabayein.',
     'Type a username.':
         'Username likhein.',
     'Choose the role.':
@@ -417,8 +401,6 @@ TEXT = {
         'Create dabayein.',
     'Pair a phone':
         'Phone jorein',
-    'Choose who the phone acts as.':
-        'Chunein ke phone kis ke naam par chalega.',
     'Press Show pairing code.':
         'Show pairing code dabayein.',
     'In the phone app press Scan the code on the computer. The code works once, for 3 minutes.':
@@ -429,20 +411,14 @@ TEXT = {
         'Phone ke saath Remove dabayein, phir confirm karein.',
     'Restore a backup':
         'Backup wapas layein',
-    "Press Restore beside the copy you want and confirm. Today's data is saved first. Then restart the app.":
-        'Jo copy chahiye us ke saath Restore dabayein aur confirm karein. Aaj ka data pehle save hota hai. Phir app dobara chalayein.',
     'Erase data':
         'Data mitayein',
     'The app has no erase button. Make a backup before any big change.':
         'App mein mitane ka button nahi. Koi bari tabdeeli karne se pehle backup banayein.',
     'Export records to a spreadsheet':
         'Record spreadsheet mein nikalein',
-    'Under Export records press the kind you want; the file is saved on this computer.':
-        'Export records mein jo chahiye us par dabayein; file isi computer par save hoti hai.',
     'Take a backup':
         'Backup lein',
-    'Press Create backup now. Use download beside it to keep a copy elsewhere.':
-        'Create backup now dabayein. Copy kahin aur rakhne ke liye us ke saath download dabayein.',
     'Move the shop to another computer':
         'Dukan doosre computer par le jayein',
     'Press Download package, copy the file to the new computer.':
@@ -459,8 +435,6 @@ TEXT = {
         'Raseed dhoondein.',
     'Click the sale.':
         'Sale par dabayein.',
-    'Press Void sale and confirm. Stock goes back.':
-        'Void sale dabayein aur confirm karein. Stock wapas aa jata hai.',
     'Return goods or refund':
         'Maal wapsi ya paise wapas',
     'Press Return items.':
@@ -477,14 +451,10 @@ TEXT = {
         'Save dabayein (ya confirm karein).',
     'Remove a product':
         'Product hatayein',
-    'Press Edit beside the product.':
-        'Product ke saath Edit dabayein.',
     'Press Archive and confirm. It can be restored from Recycle bin.':
         'Archive dabayein aur confirm karein. Recycle bin se wapas aa sakta hai.',
     'Remove a customer or supplier':
         'Gahak ya supplier hatayein',
-    'Press Edit beside the person (suppliers are under Stock, Suppliers).':
-        'Bande ke saath Edit dabayein (supplier Stock, Suppliers mein hain).',
     'Press Archive and confirm.':
         'Archive dabayein aur confirm karein.',
     'Bring back an archived record':
@@ -493,10 +463,6 @@ TEXT = {
         'Record ke saath Restore dabayein.',
     'Archive a list or field':
         'List ya khaana archive karein',
-    'Open the list in Lists.':
-        'Lists mein woh list kholein.',
-    'Use Archive beside a field, or Archive list.':
-        'Khaane ke saath Archive dabayein, ya Archive list.',
     'Change shop name, currency, tax or receipt text':
         'Dukan ka naam, currency, tax ya raseed ki likhai badlein',
     'Edit the field (shop name, currency, tax, receipt text).':
@@ -507,8 +473,6 @@ TEXT = {
         'Sale side par rakhein aur wapas layein',
     'With products in the cart, press Hold sale.':
         'Cart mein cheezein hon to Hold sale dabayein.',
-    'To bring it back, press Held sales, then Resume.':
-        'Wapas lane ke liye Held sales dabayein, phir Resume.',
     'Take payment in two ways':
         'Do tareeqon se payment lein',
     'Press Charge.':
@@ -519,8 +483,6 @@ TEXT = {
         'Complete sale dabayein.',
     'See money in and out':
         'Paisa aana jana dekhein',
-    'Choose the dates.':
-        'Tareekhein chunein.',
     'Press Cash flow.':
         'Cash flow dabayein.',
     'Receive an order':
@@ -533,8 +495,6 @@ TEXT = {
         'Add to stock dabayein.',
     'Make a purchase order':
         'Purchase order banayein',
-    'Press + New order.':
-        '+ New order dabayein.',
     'Choose the supplier, then products and quantities.':
         'Supplier chunein, phir cheezein aur ginti.',
     'Press Save order.':
@@ -575,8 +535,6 @@ TEXT = {
         'Save WhatsApp setup dabayein.',
     'Send on WhatsApp':
         'WhatsApp par bhejein',
-    "Open the customer's Ledger.":
-        'Gahak ka Ledger kholein.',
     'Press it, check the number, then Send message.':
         'Button dabayein, number check karein, phir Send message dabayein.',
     'Finish setting up the shop':
@@ -585,8 +543,6 @@ TEXT = {
         'Setup poora hone tak Home se khulta hai. Kisi bhi screen ke tips ke liye upar Help dabayein.',
     'Add a category':
         'Category daalein',
-    'Press + Add.':
-        '+ Add dabayein.',
     'Type the name.':
         'Naam likhein.',
     'Give udhaar (credit sale)':
@@ -599,16 +555,12 @@ TEXT = {
         'All on udhaar dabayein, ya jitne paise mile likhein aur baqi udhaar mein daalne par tick karein.',
     'Give a discount':
         'Riayat dein',
-    'Type the discount on the whole sale; for one product use Off this line under it.':
-        'Poori sale ki riayat likhein; ek cheez ke liye us ke neeche Off this line istemal karein.',
     'Receive udhaar money':
         'Udhaar ke paise wasool karein',
     'Press Receive payment.':
         'Receive payment dabayein.',
     'See who owes money':
         'Dekhein kis par udhaar hai',
-    'Press Outstanding.':
-        'Outstanding dabayein.',
     'Print or reprint a receipt':
         'Raseed print karein',
     'Press Print receipt.':
@@ -633,8 +585,6 @@ TEXT = {
         'Sale price badlein.',
     'Correct stock':
         'Stock theek karein',
-    'Press + Adjust stock.':
-        '+ Adjust stock dabayein.',
     'Choose the product.':
         'Product chunein.',
     'Type + to add or - to remove, and a reason.':
@@ -643,14 +593,10 @@ TEXT = {
         'Apply dabayein.',
     'Record a purchase':
         'Khareedari likhein',
-    'Press + Record purchase.':
-        '+ Record purchase dabayein.',
     'Choose product and supplier, enter quantity and unit cost.':
         'Product aur supplier chunein, ginti aur unit cost likhein.',
     'Add an expense':
         'Kharcha likhein',
-    'Press + Add expense.':
-        '+ Add expense dabayein.',
     'Type the category.':
         'Category likhein.',
     'Add a customer':
@@ -665,8 +611,6 @@ TEXT = {
         'Summary dabayein.',
     'Create your own list':
         'Apni list banayein',
-    'Press + Create a list.':
-        '+ Create a list dabayein.',
     'Name it and add fields.':
         'List ka naam dein aur khaane daalein.',
     'Press Create list.':
@@ -747,8 +691,6 @@ TEXT = {
         'wapas sign in par jayein',
     'Change your own password':
         'Apna password badlein',
-    'Press My password at the bottom of the menu.':
-        'Menu ke neeche My password dabayein.',
     'Type your current password.':
         'Apna maujooda password likhein.',
     'Press Change password.':
@@ -758,7 +700,7 @@ TEXT = {
     'Read online sends the picture to the paid reader if you want drafts.':
         'Drafts chahiye to Read online tasveer paid reader ko bhejta hai.',
     'see your figures on the website':
-        'apne hisab website par dekhein',
+        'apna hisab website par dekhein',
     'copy your private link':
         'apna private link copy karein',
     'older links stop working':
@@ -769,8 +711,16 @@ TEXT = {
         'Apni dukan web par dekhein',
     'Press Turn on web dashboard.':
         'Turn on web dashboard dabayein.',
-    'Open the link or scan the code on your phone. Keep it private.':
-        'Phone par link kholein ya code scan karein. Ise private rakhein.',
+    'Type your password.':
+        'Apna password likhein.',
+    'On the website press Sign in, choose Shop owner, and use the same username and password.':
+        'Website par Sign in dabayein, Shop owner chunein, aur wohi username aur password use karein.',
+    'stop showing your figures on the website':
+        'website par hisab dikhana band karein',
+    "The web dashboard shows today's figures on the website. You sign in there with the same username and password as in the app, while the shop computer is on and online.":
+        'Web dashboard website par aaj ka hisab dikhata hai. Wahan app wala hi username aur password chalta hai, jab dukan ka computer on aur online ho.',
+    "The web dashboard shows your shop's figures on another phone or computer. Turn it on under Settings, Business with your password, then sign in on the website as Shop owner with the same username and password. Nothing can be changed from there.":
+        'Web dashboard doosre phone ya computer par dukan ka hisab dikhata hai. Settings, Business mein apne password se on karein, phir website par Shop owner bankar wohi username aur password se sign in karein. Wahan se kuch badla nahi ja sakta.',
     'return, then sell what they take instead':
         'wapsi lein, phir jo woh le jayein woh bechein',
     'Exchange goods':
@@ -781,8 +731,6 @@ TEXT = {
         'Return items dabayein aur jo wapas aaya likhein.',
     'Press Return and exchange, then sell what they take instead.':
         'Return and exchange dabayein, phir jo woh le jayein bechein.',
-    'This is the first page. It shows today at a glance: how much you sold, what is running out and, for the owner, profit, cash in the drawers and money owed.':
-        'Yeh pehla safha hai. Aaj ka haal ek nazar mein: kitni sale hui, kaunsa maal khatam ho raha hai, aur malik ke liye munafa, galle ka paisa aur udhaar.',
     'Here you talk to your helper. Type or speak what you want in your own words. It answers questions, opens pages and prepares work, and it changes nothing until you press Confirm.':
         'Yahan aap apne madadgar se baat karte hain. Apne alfaz mein likhein ya bolein. Woh jawab deta hai, safhe kholta hai aur kaam tayyar karta hai, aur Confirm dabaye baghair kuch nahi badalta.',
     'This page decides who may use the helper. The owner first asks for approval, then gives it to staff one by one. A second shop can also be joined here.':
@@ -793,18 +741,8 @@ TEXT = {
         'Aap ka har bill yahan rakha hai. Koi bill kholein to dobara print karein, maal wapas lein, baqi paise lein, ya ghalat sale cancel karein.',
     'The list of everything you sell, with its price, cost and how many are left. Add new things here and change prices here.':
         'Har bikne wali cheez ki list: qeemat, lagat aur kitni bachi hai. Nayi cheez yahan daalein aur qeemat yahan badlein.',
-    'Use this when the shelf and the computer do not match, for example after counting, damage or loss. Write how many to add or remove, and why.':
-        'Jab shelf aur computer ka hisab na mile, jaise ginti, kharabi ya gumshudgi ke baad, to yeh istemal karein. Likhein kitne barhane ya ghatane hain, aur kyun.',
     'Groups such as Drinks or Biscuits, so that products are easier to find.':
         'Groups jaise Drinks ya Biscuit, taake cheezein asani se milein.',
-    'A list of what you have asked a supplier to send. Nothing is added to stock until you press Receive when the goods arrive.':
-        'Supplier se jo maal manga hai us ki list. Jab tak maal aane par Receive na dabayein, stock mein kuch nahi barhta.',
-    'Goods you have bought. Saving a purchase adds them to stock, and whatever you did not pay is written as money you owe the supplier.':
-        'Aap ka khareeda hua maal. Khareedari save karne se stock barhta hai, aur jo paise nahi diye woh supplier ka udhaar likha jata hai.',
-    'The people you buy from. Their Ledger shows how much you owe each one and lets you record money you paid.':
-        'Jin se aap maal lete hain. Un ke Ledger mein dikhta hai kis ko kitna dena hai, aur diye hue paise wahin likhte hain.',
-    'Your regular customers and their udhaar. Open Ledger to see what someone owes and to record money they pay.':
-        'Aap ke pakke gahak aur un ka udhaar. Ledger kholein to dikhta hai kis ne kitna dena hai, aur mile hue paise likhte hain.',
     'Money spent to run the shop, like rent, electricity or tea. These are taken out when profit is worked out. A wrong entry is corrected, never rubbed out.':
         'Dukan chalane ka kharcha, jaise kiraya, bijli ya chai. Munafa nikalte waqt yeh ghataye jate hain. Ghalat entry theek ki jati hai, mitai nahi jati.',
     'Your cash box for the day. Count the money when you start, note any cash you put in or take out, and count again when you finish. The app shows if money is short or extra.':
@@ -825,8 +763,6 @@ TEXT = {
         'Har mulazim ko apna sign in dein. Business Owner doosre Shop Owner, Manager aur Cashier bana sakta hai. Shop Owner sirf Manager aur Cashier. Cashier sab se kam dekhta aur karta hai.',
     'Connect an Android phone to the shop. Show the code here and scan it with the phone. Remove a phone at once if it is lost.':
         'Android phone ko dukan se jorein. Yahan code dikhayein aur phone se scan karein. Phone gum ho to foran Remove karein.',
-    "The shop's name and the web dashboard. The dashboard gives you a private link that shows today's figures on your phone from anywhere, while the shop computer is on and online.":
-        'Dukan ka naam aur web dashboard. Dashboard ek private link deta hai jis se aap kahin se bhi phone par aaj ka hisab dekhte hain, jab dukan ka computer on aur online ho.',
     'Safe copies of all your shop data. Make a backup and keep one on a USB or another place. This page also moves the shop to a new computer and exports records to a spreadsheet.':
         'Dukan ke poore data ki mehfooz copy. Backup banayein aur ek copy USB ya doosri jagah rakhein. Yahin se dukan naye computer par jati hai aur record spreadsheet mein nikalte hain.',
     'Make your own lists for anything else you need to note, such as repairs or deliveries, with the columns you choose.':
@@ -853,14 +789,10 @@ TEXT = {
         'Low stock alert woh ginti hai jis par app aap ko maal mangwane ki yaad dilati hai.',
     'A barcode is the printed lines on a packet. Scan it on New sale and the product is found. SKU is your own short code for a product.':
         'Barcode packet par chapi lakeerein hain. New sale par scan karein to cheez mil jati hai. SKU cheez ka aap ka apna chhota code hai.',
-    'Void cancels a whole wrong sale. The goods go back into stock and the money is recorded as given back. Only a manager or an owner can do it, and it cannot be undone.':
-        'Void poori ghalat sale cancel karta hai. Maal stock mein wapas aata hai aur paise wapas diye hue likhe jate hain. Sirf manager ya malik kar sakta hai, aur yeh wapas nahi hota.',
     'A return takes back some or all goods of a sale. Udhaar is reduced first and the rest is given back as money. Mark damaged goods so they do not return to stock.':
         'Return mein sale ka kuch ya poora maal wapas lete hain. Pehle udhaar kam hota hai aur baqi paise wapas hote hain. Kharab maal par nishan lagayein taake woh stock mein na aaye.',
     'An exchange means the customer brings something back and takes something else. Record the return with Return and exchange, then make a new sale.':
         'Exchange ka matlab gahak ek cheez wapas de aur doosri le jaye. Return and exchange se wapsi likhein, phir nayi sale banayein.',
-    'Hold sale keeps a half done bill aside so you can serve the next person. Bring it back from Held sales.':
-        'Hold sale adhoora bill side par rakhta hai taake agle gahak ko dekh sakein. Held sales se wapas layein.',
     'A purchase order is a note of what you asked a supplier for. It changes no stock until the goods are received.':
         'Purchase order likha hua hai ke supplier se kya manga. Maal milne tak stock nahi badalta.',
     'Margin is how much you earn on a product: the selling price minus the cost, as a share of the price.':
@@ -877,8 +809,6 @@ TEXT = {
         'Recovery code Business Owner ki spare chabi hai. Password bhool jayein to sign in safhe par Forgot password dabayein aur yeh likhein. Naya code My password se banta hai. Mulazim malik se naya password lein.',
     'The Business Owner is the first account and can do everything, including adding other owners. A Shop Owner runs the shop and adds staff. A Manager handles stock, returns and reports. A Cashier sells.':
         'Business Owner pehla account hai aur sab kuch kar sakta hai, doosre malik bhi bana sakta hai. Shop Owner dukan chalata hai aur mulazim banata hai. Manager stock, wapsi aur report dekhta hai. Cashier bechta hai.',
-    "The web dashboard shows your shop's figures on another phone or computer through a private link. Turn it on under Manage, Business. Anyone with the link can see them, so make a New link if it leaks.":
-        'Web dashboard private link se doosre phone ya computer par dukan ka hisab dikhata hai. Manage, Business se on karein. Jis ke paas link ho woh dekh sakta hai, is liye link bahar jaye to New link banayein.',
     "Selling, stock, udhaar, reports and backups work without internet. The helper's harder questions, online reading, WhatsApp, the web dashboard and phones away from the shop need internet.":
         'Sale, stock, udhaar, report aur backup internet ke baghair chalte hain. Madadgar ke mushkil sawal, online parhna, WhatsApp, web dashboard aur dukan se door phone ke liye internet chahiye.',
     'The assistant is your helper inside the app. It answers about your shop, shows which button to press, and prepares work that you confirm. It never deletes or changes money settings by itself.':
@@ -1065,8 +995,6 @@ TEXT = {
         'pehli tareekh se sale, wapsi nikaal kar',
     'sales − tax − cost of goods, 30 days':
         'sale − tax − maal ki lagat, 30 din',
-    'gross profit + other income − expenses, 30 days':
-        'kul munafa + doosri aamdani − kharchay, 30 din',
     'your own sales incl. tax':
         'aap ki apni sale tax samet',
     "today's net profit":
@@ -1157,10 +1085,6 @@ TEXT = {
         'Yahan dikhta hai ke har ginti kyun badli. Jab shelf aur computer na milein, jaise ginti, kharabi ya nuqsan ke baad, to Adjust stock istemal karein.',
     'The people you buy from, those you owe first. Press one to see how much you owe and to record money you paid.':
         'Jin se aap maal khareedte hain, jin ka udhaar baqi hai woh pehle. Kisi ko dabayein: kitna dena hai dekhein aur diye hue paise likhein.',
-    "The web dashboard gives you a private link that shows today's figures on your phone from anywhere, while the shop computer is on and online.":
-        'Web dashboard aap ko ek niji link deta hai jis se aaj ke hisaab phone par kahin se bhi dikhte hain, jab tak dukan ka computer on aur online ho.',
-    "The web dashboard shows your shop's figures on another phone or computer through a private link. Turn it on under Settings, Business. Anyone with the link can see them, so make a New link if it leaks.":
-        'Web dashboard niji link se doosre phone ya computer par dukan ke hisaab dikhata hai. Settings, Business mein on karein. Link wala koi bhi dekh sakta hai, is liye link phail jaye to New link banayein.',
     'This is the first page. It shows today at a glance: how much you sold, the cash in the drawer, what needs your attention and, for the owner, money owed and profit for the last 30 days.':
         'Yeh pehla safha hai. Aaj ka haal ek nazar mein: kitni sale hui, galle mein kitna cash hai, kis cheez par tawajjo chahiye, aur owner ke liye udhaar aur pichhle 30 din ka munafa.',
     'To bring it back, press Held, then Resume.':

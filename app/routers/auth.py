@@ -17,7 +17,7 @@ from ..routers.deps import current_user
 from ..audit import log as audit_log
 
 from ..db import connect, get_setting, set_setting, tx
-from .. import accounts, cloud
+from .. import accounts, cloud, web_dashboard
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -75,8 +75,10 @@ def change_password(request: Request, response: Response, payload: dict = Body(.
             conn.execute("UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?", (hashed, user["id"]))
             conn.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
             audit_log(conn, user["id"], "password_changed", "user", user["id"], {}, business_id=user["business_id"])
+            web_dashboard.rekey(conn, user["business_id"], user["username"], password)
     finally:
         conn.close()
+    accounts.push(user["id"])  # the online copy of the sign-in follows
     return {"ok": True, "token": _signed_in(response, request, user["id"])}
 
 
@@ -134,6 +136,7 @@ def recover(request: Request, payload: dict = Body(...)):
             conn.execute("UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?", (hashed, found["id"]))
             conn.execute("DELETE FROM sessions WHERE user_id=?", (found["id"],))
             set_setting(conn, _code_setting(found["business_id"]), stored)
+            web_dashboard.rekey(conn, found["business_id"], username, password)
             audit_log(conn, found["id"], "password_recovered", "user", found["id"], {"from": ip},
                       business_id=found["business_id"])
     finally:
