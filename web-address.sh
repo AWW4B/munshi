@@ -3,8 +3,8 @@
 # to the website server. The old Caddyfile is restored if the change is invalid.
 set -euo pipefail
 HOST="$1"
-# the old address keeps working, so apps installed before the new name still reach the service
-ALIAS="${2-munshipos.duckdns.org}"
+# an optional second address; none by default, so only the one address is served
+ALIAS="${2-}"
 [ "$ALIAS" != "$HOST" ] || ALIAS=""
 FILE=/etc/caddy/universapos.caddy
 cp -p /etc/caddy/Caddyfile /tmp/Caddyfile.previous
