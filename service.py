@@ -821,7 +821,7 @@ def owner_register(request: Request, payload: dict = Body(...)):
     if known and json.loads(known)["hash"] not in (stored, previous):
         raise HTTPException(409, "That username is already used.")
     record = {"username": username, "hash": stored, "business": str(payload.get("business_name") or "")[:120],
-              "display_name": str(payload.get("display_name") or username)[:120]}
+              "display_name": str(payload.get("display_name") or username)[:120], "shop_id": str(payload.get("shop_id") or "")[:80]}
     with store.core.tx() as db:
         put_setting(db, key, json.dumps(record))
     return {"ok": True}
@@ -838,7 +838,8 @@ def owner_login(request: Request, payload: dict = Body(...)):
     record = json.loads(known) if known else None
     if not record or not _owner_password_ok(password, record["hash"]):
         raise HTTPException(401, "Wrong username or password.")
-    return {"username": record["username"], "hash": record["hash"], "business_name": record["business"], "display_name": record["display_name"]}
+    return {"username": record["username"], "hash": record["hash"], "business_name": record["business"], "display_name": record["display_name"],
+            "shop_id": record.get("shop_id", "")}
 
 
 # A message from the Support page: kept as lines in a file the platform team reads. Not a database table.
