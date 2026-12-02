@@ -3,6 +3,7 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+- Signing in with an account from another computer now sets the shop up online straight away, so an account that has the assistant approved in advance (such as a judge's) has it ready at once.
 
 ## 1.0.0 - 2026-12-02
 - New name and logo: the product is now **Tez Khata**, in the app, on the phone and on the website. The logo is see-through, so it suits light and dark backgrounds; on the website it lifts a little when you point at it.
