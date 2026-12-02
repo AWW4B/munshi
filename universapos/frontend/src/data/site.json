@@ -1,17 +1,45 @@
 {
- "version": "0.8.0",
- "date": "2026-12-01",
+ "version": "0.9.0",
+ "date": "2026-12-02",
  "files": {
   "UniversalPOS-setup.exe": {
-   "mb": 31.9,
-   "sha256": "37d3185a86b480826b4f78d777b2747a8c1882127b245547d5a763b4f7ac0501"
+   "mb": 32.1,
+   "sha256": "5351f9f0d902fc5d626404251600b009b7967e5ea97c2e86cea65a6f3894636a"
   },
   "UniversalPOS.apk": {
-   "mb": 3.8,
-   "sha256": "5d92a3330b11dc6ed61d435a700dd07084dd1d6d628a6798f51d0966501ca28b"
+   "mb": 3.9,
+   "sha256": "8bf53cb508962d51e3ffe81faa7224365d2895a5560aabed1856cff0a9148ea6"
   }
  },
  "history": [
+  {
+   "version": "0.9.0",
+   "date": "2026-12-02",
+   "notes": [
+    "A new look for the desktop app and the phone screen: one calm colour, one typeface, one main button on each screen, day-first dates (\"2 Dec 2026, 8:54 pm\") and amounts with a clear minus (\"− Rs. 420\").",
+    "Menu: Home, Sell, Stock, Customers, Money, Settings. The assistant opens from the top bar as a panel on the right; your name at the top right holds My password and Sign out.",
+    "Home shows today's sales against a usual day, cash in the drawer, who owes you and whom you owe, profit for the last 30 days with every part, what needs you, and sales per day with their values.",
+    "New sale: search first, categories as buttons, prices with \"Rs.\", stock shown only when low or out, plus and minus for quantity, the customer's discount named on the bill, and a Charge button that shows the amount.",
+    "Stock: Products (with Categories), Buying (what is on its way, then what arrived), Suppliers, Stock history in plain words. Customers: who owes you first, with Receive payment where money is due. Paper ledger is now \"Import paper register\" on Customers.",
+    "Money: Cash drawer says what it should hold and tells you at once if your count is short or over; Money in and out puts Expenses and Other income together with this month and last month; Reports compare each period with the one before; Analytics is now called Advice.",
+    "Settings has four groups: Shop, People, Connections, Data. Shop details shows a receipt preview. Backups say when they were made, Activity reads as sentences, the Staff list says what each role may do.",
+    "One rule for low stock everywhere (out at zero, low at the minimum you set). A bill with nothing paid says Unpaid, not Partial. The sample data no longer includes a customer named \"Walk-in Customer\".",
+    "A phone is no longer preset to act as the owner: choose who will use it.",
+    "The phone shows Sales today with a usual day, the money you hold and owe, what needs you and today's bills; the assistant sits at the bottom with a microphone, and a confirmation shows once and folds away.",
+    "Past sales: Today, Yesterday, 7 days, All or Custom, with totals and the amount still due.",
+    "Other income can be exported to a spreadsheet.",
+    "The assistant is one press away on every screen: \"Ask your assistant\" and a microphone at the bottom, with a question worth asking on that screen.",
+    "One chat for each person, kept for good on the shop computer, also shown on the phone. Older messages are one press away (\"Earlier messages\"). The assistant is told a short summary of what is older plus the last 20 messages, so it follows what you said before without sending the whole chat.",
+    "After 200 messages the older part of the chat is compressed into a log on this computer and the last 20 carry on; you do not notice. Under Voice you choose who writes the summary: the online model (default), a small free model you can download to this computer (about 1.1 GB; needs a newer processor), or simple rules.",
+    "Inter, the typeface, now comes inside the app: no download, and it works offline.",
+    "The web dashboard no longer has a link or key. Turn it on in the app with your password, then on the website choose Sign in, Shop owner, and use the same username and password.",
+    "The assistant shows what it is doing: listening (red), writing down what you said, thinking. On the computer press Ctrl+K to ask, Ctrl+M to speak, Esc to close; the box is ready to type in after every answer. On the phone the microphone turns red while it listens.",
+    "The assistant understands more ways of saying things: sales in Roman Urdu (\"sella rice bechna h 10 kilo ali ko\", \"ali ne cake rusk khareda\"), numbers said in Urdu words (\"panch sau\"), Urdu-script names matched to your own products and customers, and \"add a staff member\" in Urdu. A sold item with no number is one. Answers about products show product names, never ids.",
+    "Sign in comes first on a new computer. An owner account made on another computer signs in here with its username and password (the first time needs internet; your shop's records come back from a backup under Settings, Data). Only the username, shop name and a scrambled password go online. With no internet you can still create a new shop.",
+    "Signing out asks first, so an accidental press does not log you out. The first-shop form no longer has an optional name, and the setup guide no longer asks for a receipt footer.",
+    "Website: one Sign in. Choose Shop owner, Platform team or Server admin, then give the ID and password. The Support page has a form that sends a message to the platform team. The docs explain what is new, how to use your voice, and every feature with pictures. Pictures open large and sharp, and can be zoomed and moved. A dark look follows your device or the moon button."
+   ]
+  },
   {
    "version": "0.8.0",
    "date": "2026-12-01",
@@ -750,8 +778,9 @@
       {
        "title": "See my shop on the web",
        "steps": [
+        "Type your password.",
         "Press Turn on web dashboard.",
-        "Open the link or scan the code on your phone. Keep it private."
+        "On the website press Sign in, choose Shop owner, and use the same username and password."
        ]
       }
      ]

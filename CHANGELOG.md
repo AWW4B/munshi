@@ -3,6 +3,8 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+
+## 0.9.0 - 2026-12-02
 - A new look for the desktop app and the phone screen: one calm colour, one typeface, one main button on each screen, day-first dates ("2 Dec 2026, 8:54 pm") and amounts with a clear minus ("− Rs. 420").
 - Menu: Home, Sell, Stock, Customers, Money, Settings. The assistant opens from the top bar as a panel on the right; your name at the top right holds My password and Sign out.
 - Home shows today's sales against a usual day, cash in the drawer, who owes you and whom you owe, profit for the last 30 days with every part, what needs you, and sales per day with their values.
