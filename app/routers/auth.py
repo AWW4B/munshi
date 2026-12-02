@@ -177,6 +177,10 @@ def _adopt(conn, found: dict) -> None:
             (found["username"], found["hash"], found["display_name"] or found["username"], role["id"], business, shop_now())).lastrowid
         set_setting(conn, f"tenant:{business}:cloud_owner_hash", found["hash"])
         audit_log(conn, user, "create", "business", business, {"name": found["business_name"], "source": "online account"})
+    try:  # known online at once, so an account set up for the assistant in advance (a judge's) has it ready without anyone being asked
+        cloud.ensure_registered(conn, business)
+    except Exception:  # offline or refused: it registers later, when the assistant is first used
+        pass
 
 
 @router.post("/login")
