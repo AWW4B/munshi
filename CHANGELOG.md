@@ -3,6 +3,8 @@
 Each release takes the lines under "Unreleased" (see `tools/release.py`). Write them for shopkeepers.
 
 ## Unreleased
+
+## 1.0.1 - 2026-12-02
 - Signing in with an account from another computer now sets the shop up online straight away, so an account that has the assistant approved in advance (such as a judge's) has it ready at once.
 
 ## 1.0.0 - 2026-12-02

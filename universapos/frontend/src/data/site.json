@@ -1,17 +1,24 @@
 {
- "version": "1.0.0",
+ "version": "1.0.1",
  "date": "2026-12-02",
  "files": {
   "TezKhata-setup.exe": {
    "mb": 32.1,
-   "sha256": "e936d48e0c0a0793b9e96c902c2fa2f7fd040b7e7dd49c0dedb0ff12c15f2b19"
+   "sha256": "200a0f5c74f9037af97cf9bd0f0f7ad89a0ccb34c5a04fd9fc949442d080d013"
   },
   "TezKhata.apk": {
    "mb": 3.9,
-   "sha256": "bc63bbf03155d5ebc8f9fd2b29c940b2dc957f545c64b4c407738b94406efc90"
+   "sha256": "4df1efab4b88c15e92a8ee4a82112f070496afce221ef3c2b9b2eb93c1bc1539"
   }
  },
  "history": [
+  {
+   "version": "1.0.1",
+   "date": "2026-12-02",
+   "notes": [
+    "Signing in with an account from another computer now sets the shop up online straight away, so an account that has the assistant approved in advance (such as a judge's) has it ready at once."
+   ]
+  },
   {
    "version": "1.0.0",
    "date": "2026-12-02",
