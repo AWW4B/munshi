@@ -9,6 +9,7 @@ figures. Requests pass through to OpenAI; only counts, timings and status are ke
 
     python service.py                                  run (127.0.0.1:8700)
     python service.py create-account NAME ROLE         platform account, password on stdin
+    python service.py create-judge NAME                a Business Owner sign-in whose assistant is approved on its own, password on stdin
     python service.py shops                            list businesses, their shops, access and cost
     python service.py access SHOP_ID approved|denied|revoked   (applies to the whole business)
 """
@@ -824,6 +825,12 @@ def owner_register(request: Request, payload: dict = Body(...)):
               "display_name": str(payload.get("display_name") or username)[:120], "shop_id": str(payload.get("shop_id") or "")[:80]}
     with store.core.tx() as db:
         put_setting(db, key, json.dumps(record))
+    # a judge's account: its shop is approved for the assistant as soon as it is known, with nobody to ask
+    if record["shop_id"] and setting("judge:" + key) == "1":
+        try:
+            set_access(record["shop_id"], "approved", "judge:" + username.lower())
+        except HTTPException:
+            pass
     return {"ok": True}
 
 
@@ -1073,6 +1080,18 @@ def main(args: list):
         except HTTPException as refused:
             sys.exit(refused.detail)
         print(f"created {args[1].lower()} ({ROLES[args[2]]})")
+    elif args[0] == "create-judge" and len(args) == 2:
+        import getpass
+        password = getpass.getpass("Password: ") if sys.stdin.isatty() else sys.stdin.readline().strip()
+        if len(password) < 8 or not args[1].strip() or " " in args[1]:
+            sys.exit("A username without spaces and a password of 8 or more characters.")
+        salt = secrets.token_hex(16)
+        stored = f"pbkdf2$600000${salt}${hashlib.pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(salt), 600_000).hex()}"
+        key = _owner_key(args[1])
+        with store.core.tx() as db:
+            put_setting(db, key, json.dumps({"username": args[1].strip(), "hash": stored, "business": "Judge Shop", "display_name": "Judge", "shop_id": ""}))
+            put_setting(db, "judge:" + key, "1")
+        print(f"created the judge sign-in {args[1].strip()}")
     elif args == ["shops"]:
         for b in business_list():
             print(b["id"], b["status"], b["total"]["calls"], b["total"]["cost_usd"], b["name"])
