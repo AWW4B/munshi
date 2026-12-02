@@ -4,19 +4,17 @@ Munshi is a voice-first AI agent for a POS. Judges should test the **agent**, no
 
 ## How to get in
 
-Shops are created and run in the **Windows desktop app**. The website (https://munshipos.duckdns.org) is the download and help site; it does not hold a shop.
-download app from https://tezkhata.duckdns.org/ then login using
-username:judge
-password:PfOVH7senO2k9V
-- The assistant also needs the platform team's approval for the demo business and the online model key to be set on the server. Both are done by the team, not by the judge.
-- No demo username or password has been created. A shop is made on first launch of the app with a name, username and password the person chooses, so no shared credential is needed. Do not share a real shop's login. A test shop must not be registered on the live service without the owner's say-so.
+- Shops are created and run in the **Windows desktop app**. The website (https://munshipos.duckdns.org) is the download and help site; it does not hold a shop.
+- download app from https://tezkhata.duckdns.org/ then login using
+- username:judge
+- password:PfOVH7senO2k9V
+- then go in settings go to data and backups and at the bottom there is a load demo data click that then you can test the app and assistant
 
 **Steps once the release is published**
 
 1. Install the app. Windows may say "Windows protected your PC": press More info, then Run anyway (the installer is not signed).
-2. Create a shop (shop name, username, password of 8 or more characters). Write down the recovery code it shows.
 3. Open Settings, Data, Backups and press **Load demo data**. This fills an empty shop with about 50 products, 24 customers (some owe money), 8 suppliers and 45 days of sales, buying and expenses. It is made-up data.
-4. Press **Ask your assistant** at the bottom of any screen. Type, or press the microphone and speak.
+4. Press **Ask your assistant** at the bottom of any screen. Type and test assistant and app
 
 ## Five sample inputs
 
@@ -37,6 +35,3 @@ Typed input is what the team has tested. How spoken Urdu sounds, and recognition
 - It asks before it changes anything.
 - Replies are in Roman Urdu unless the person chooses English (Voice settings).
 
-## Not in the demo
-
-Punjabi or Pashto (answered in Roman Urdu), Urdu script screen labels (buttons and labels are still English), a real handwriting reader, real WhatsApp sending.
