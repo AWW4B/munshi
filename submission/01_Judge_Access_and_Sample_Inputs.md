@@ -30,6 +30,7 @@ Typed input is what the team has tested. How spoken Urdu sounds, and recognition
 | 3 | "Kis ka udhaar baqi hai?" (who still owes me?) | Any | The assistant opens Customers, with those who owe listed first, and says who and how much. Nothing is changed. |
 | 4 | "500 ka chai ka kharcha likho" (or "add expense 500 for tea") | Any | The assistant says what it will do and asks for **Confirm**. After Confirm the judge watches it open the expense form, type the amount and note, and save. The new expense appears under Money in and out. |
 | 5 | "Supplier ko payment kaise karte hain?" (how do I pay a supplier?) | Any | For a money job the assistant does **not** do it. It opens the right screen and shows, step by step, where to click. The judge presses the final button. |
+| 6 | "Sella Rice ka stock 500 minus kardo" (Reduce Sella Rice stock by 500) | Any | stock successfully removed |
 
 ## What the judge should notice
 
